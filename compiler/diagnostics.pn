@@ -1,10 +1,11 @@
-// compiler/diagnostics.pn — Structured pre-compile error and warning diagnostics.
+// compiler/diagnostics.pn — Fast lazy pre-compile diagnostics for Pano.
+// Source lines are split ONLY when at least one diagnostic is actually formatted.
 
 export fn make_context(path: string, source: string) -> any {
     return {
         "path": path,
         "source": source,
-        "lines": source.split("\n"),
+        "lines": null,
         "items": [],
         "errors": 0,
         "warnings": 0,
@@ -107,8 +108,12 @@ export fn suggest_identifier(name: string, candidates: any) -> string {
 }
 
 export fn format_human(ctx: any) -> string {
-    let lines = ctx["lines"]
     let items = ctx["items"]
+    if len(items) == 0 { return "" }
+    if ctx["lines"] == null {
+        ctx["lines"] = ctx["source"].split("\n")
+    }
+    let lines = ctx["lines"]
     let path = ctx["path"]
     var out = ""
     var i = 0

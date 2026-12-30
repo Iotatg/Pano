@@ -89,8 +89,32 @@ def main() -> int:
     rfmt = run([str(PANO), "fmt", str(ROOT / "examples" / "hello.pn")])
     check("pano fmt", rfmt.returncode == 0 and "Hello" in rfmt.stdout, rfmt.stderr)
 
-    # 6. stdlib & os demos (via bootstrap runtime for multi-file module imports)
+    # 5b. native_demo.pn (header-free typed C11: strings, bools, floats, arrays, range loops)
+    if shutil.which("gcc"):
+        nd_bin = "/tmp/pano_native_demo_test"
+        rb = run([str(PANO_BUILD), str(ROOT / "examples" / "native_demo.pn"), "-o", nd_bin])
+        rn = run([nd_bin]) if rb.returncode == 0 else rb
+        check(
+            "pano-build native_demo.pn",
+            rb.returncode == 0
+            and "Hello, Pano!" in rn.stdout
+            and "equal true" in rn.stdout
+            and "sum_100 5050" in rn.stdout
+            and "arr_sum 60" in rn.stdout,
+            rn.stdout + rn.stderr,
+        )
+        if os.path.exists(nd_bin):
+            os.unlink(nd_bin)
+
+    # 5c. Batch check all compiler/*.pn files in one single native process
+    comp_strs = [str(f) for f in comp_files]
+    rbatch = run([str(PANO), "check", "--batch", *comp_strs])
+    check("batch check compiler/*.pn", rbatch.returncode == 0 and "0 error(s), 0 warning(s)" in rbatch.stdout, rbatch.stdout + rbatch.stderr)
+
+    # 6. pure-Pano stdlib test suite (tests/test_all.pn) + demos
     if BOOTSTRAP.exists():
+        rall = run([str(BOOTSTRAP), "run", str(ROOT / "tests" / "test_all.pn")])
+        check("tests/test_all.pn (pure Pano)", rall.returncode == 0 and "0 failed" in rall.stdout, rall.stdout + rall.stderr)
         rstd = run([str(BOOTSTRAP), "run", str(ROOT / "examples" / "std_demo.pn")])
         check("examples/std_demo.pn", rstd.returncode == 0 and "contract_ok=true" in rstd.stdout and "cb_allow=false" in rstd.stdout, rstd.stdout + rstd.stderr)
         ros = run([str(BOOTSTRAP), "run", str(ROOT / "examples" / "os_demo.pn")])

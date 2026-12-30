@@ -13,7 +13,7 @@ fi
 INPUT="$1"
 shift
 OUT=""
-OPT="-O0"
+FLAGS=(-O0 -pipe)
 while [ $# -gt 0 ]; do
     case "$1" in
         -o)
@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --release)
-            OPT="-O3"
+            FLAGS=(-O3 -march=native -pipe)
             shift
             ;;
         *)
@@ -35,6 +35,6 @@ if [ -z "$OUT" ]; then
     OUT="${INPUT%.pn}"
 fi
 
-# Static check + C11 emit happen in one native pass; aborts before gcc on error.
+# Static check + header-free C11 emit happen in one native pass; aborts on error.
 C_SRC="$("$PANO" emit-c "$INPUT")"
-printf '%s\n' "$C_SRC" | gcc -x c - "$OPT" -o "$OUT"
+printf '%s\n' "$C_SRC" | gcc -x c - "${FLAGS[@]}" -o "$OUT"

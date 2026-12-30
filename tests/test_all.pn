@@ -1,0 +1,127 @@
+// tests/test_all.pn — Pure-Pano test suite covering every stdlib module.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { gcd, lcm, is_prime, clamp, pow_int, average } from "../std/math"
+import { pad_left, pad_right, reverse_text, snake_case, camel_case, slugify, contains_text } from "../std/text"
+import { contains_item, unique_items, reverse_items, flatten_once, chunk_items } from "../std/collections"
+import { normalize, join_path, basename, dirname, extname } from "../std/path"
+import { stringify, parse } from "../std/json"
+import { hex_from_bytes, bytes_from_hex, djb2_hash, timing_safe_eq } from "../std/crypto"
+import { status_reason, parse_query, build_response, sse_event } from "../std/http"
+import { check_contract, new_budget, consume_budget, remaining_budget, diff_values, redact_secrets } from "../std/guard"
+import { new_policy, check_capability, require_range, wrap_secret, display_secret, expose_secret } from "../std/safety"
+import { new_channel, channel_send, channel_recv, new_lock, lock_acquire, lock_release } from "../std/concurrency"
+import { new_circuit_breaker, breaker_allow, breaker_record_failure, breaker_record_success } from "../std/policy"
+import { create_kernel, alloc_page, free_page, free_page_count, vfs_write, vfs_read, spawn_process, tick_scheduler, ipc_send, ipc_recv, shell_exec } from "../std/os"
+import { write_u16_le, read_u16_le, write_u32_le, read_u32_le, checksum16, elf64_magic } from "../std/sys"
+
+let s = new_suite("pano-stdlib")
+
+// math
+assert_eq(s, "gcd", gcd(24, 36), 12)
+assert_eq(s, "lcm", lcm(4, 6), 12)
+assert_true(s, "prime 29", is_prime(29))
+assert_true(s, "not prime 15", not is_prime(15))
+assert_eq(s, "clamp high", clamp(25.0, 0.0, 10.0), 10.0)
+assert_eq(s, "pow_int", pow_int(2, 10), 1024)
+assert_eq(s, "average", average([10, 20, 30]), 20.0)
+
+// text
+assert_eq(s, "pad_left", pad_left("7", 3, "0"), "007")
+assert_eq(s, "pad_right", pad_right("hi", 5, "."), "hi...")
+assert_eq(s, "reverse_text", reverse_text("pano"), "onap")
+assert_eq(s, "snake_case", snake_case("Hello Pano Lang"), "hello_pano_lang")
+assert_eq(s, "camel_case", camel_case("hello pano lang"), "helloPanoLang")
+assert_eq(s, "slugify", slugify("Fast Compiler!"), "fast-compiler")
+assert_true(s, "contains_text", contains_text("hello world", "world"))
+
+// collections
+assert_true(s, "contains_item", contains_item([1, 2, 3], 2))
+assert_eq(s, "unique_items", unique_items([1, 2, 2, 3, 1]), [1, 2, 3])
+assert_eq(s, "reverse_items", reverse_items([1, 2, 3]), [3, 2, 1])
+assert_eq(s, "flatten_once", flatten_once([[1, 2], [3]]), [1, 2, 3])
+assert_eq(s, "chunk_items", len(chunk_items([1, 2, 3, 4, 5], 2)), 3)
+
+// path
+assert_eq(s, "normalize", normalize("/a/b/../c//d"), "/a/c/d")
+assert_eq(s, "join_path", join_path("/usr", "local/bin"), "/usr/local/bin")
+assert_eq(s, "basename", basename("/a/b/main.pn"), "main.pn")
+assert_eq(s, "dirname", dirname("/a/b/main.pn"), "/a/b")
+assert_eq(s, "extname", extname("/a/b/main.pn"), ".pn")
+
+// json
+let j = stringify({"a": 1, "b": [true, "hi"]})
+let parsed = parse(j)
+assert_eq(s, "json roundtrip a", parsed["a"], 1)
+assert_eq(s, "json roundtrip b1", parsed["b"][1], "hi")
+
+// crypto
+let raw = [0, 15, 16, 255]
+assert_eq(s, "hex_from_bytes", hex_from_bytes(raw), "000f10ff")
+assert_eq(s, "bytes_from_hex", bytes_from_hex("000f10ff"), raw)
+assert_true(s, "djb2 deterministic", djb2_hash("pano") == djb2_hash("pano"))
+assert_true(s, "timing_safe_eq true", timing_safe_eq("secret", "secret"))
+assert_true(s, "timing_safe_eq false", not timing_safe_eq("secret", "secrex"))
+
+// http
+assert_eq(s, "status_reason", status_reason(404), "Not Found")
+let qp = parse_query("?a=1&b=pano")
+assert_eq(s, "parse_query a", qp["a"], "1")
+assert_eq(s, "parse_query b", qp["b"], "pano")
+assert_true(s, "build_response", contains_text(build_response(200, "text/plain", "ok"), "Content-Length: 2"))
+assert_true(s, "sse_event", contains_text(sse_event("ping", "1"), "event: ping"))
+
+// guard & safety
+assert_true(s, "contract ok", check_contract({"k": 1}, {"type": "dict", "required": ["k"]})["ok"])
+let b = new_budget(5)
+assert_true(s, "budget ok", consume_budget(b, 3))
+assert_true(s, "budget deny", not consume_budget(b, 4))
+assert_eq(s, "budget rem", remaining_budget(b), 2)
+assert_eq(s, "diff_values", len(diff_values({"a": 1}, {"a": 2, "b": 3})), 2)
+assert_eq(s, "redact", redact_secrets("key=xyz", ["xyz"]), "key=[REDACTED]")
+let pol = new_policy(true, false, false)
+assert_true(s, "cap allow", check_capability(pol, "fs"))
+assert_true(s, "cap deny", not check_capability(pol, "net"))
+assert_eq(s, "range ok", require_range(5, 1, 10, "x"), 5)
+let sec = wrap_secret("topsecret")
+assert_eq(s, "secret display", display_secret(sec), "[REDACTED]")
+assert_eq(s, "secret expose", expose_secret(sec), "topsecret")
+
+// concurrency & policy
+let ch = new_channel(1)
+assert_true(s, "chan send", channel_send(ch, "msg"))
+assert_true(s, "chan full", not channel_send(ch, "overflow"))
+assert_eq(s, "chan recv", channel_recv(ch)["value"], "msg")
+let lk = new_lock()
+assert_true(s, "lock acq", lock_acquire(lk, "t1"))
+assert_true(s, "lock busy", not lock_acquire(lk, "t2"))
+assert_true(s, "lock rel", lock_release(lk, "t1"))
+let cb = new_circuit_breaker(2)
+breaker_record_failure(cb)
+breaker_record_failure(cb)
+assert_true(s, "cb open", not breaker_allow(cb))
+breaker_record_success(cb)
+assert_true(s, "cb closed", breaker_allow(cb))
+
+// os & sys
+let k = create_kernel(4)
+let pid = spawn_process(k, "init", 10)
+let pg = alloc_page(k, pid)
+assert_eq(s, "os free after alloc", free_page_count(k), 3)
+assert_true(s, "os free page", free_page(k, pg))
+vfs_write(k, "/motd", "hi")
+assert_eq(s, "os vfs", vfs_read(k, "/motd"), "hi")
+assert_eq(s, "os sched", tick_scheduler(k), pid)
+ipc_send(k, "p", "ok")
+assert_eq(s, "os ipc", ipc_recv(k, "p"), "ok")
+assert_eq(s, "os uname", shell_exec(k, "uname"), "PanoOS 1.0 (userspace microkernel)")
+let u16 = write_u16_le(513)
+assert_eq(s, "u16 le", read_u16_le(u16, 0), 513)
+let u32 = write_u32_le(305419896)
+assert_eq(s, "u32 le", read_u32_le(u32, 0), 305419896)
+assert_true(s, "elf magic len", len(elf64_magic()) == 8)
+assert_true(s, "checksum16 > 0", checksum16(elf64_magic()) > 0)
+
+if not report(s) {
+    exit(1)
+}

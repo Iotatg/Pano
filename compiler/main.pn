@@ -9,12 +9,13 @@ import { emit_c } from "./codegen"
 import { execute } from "./vm"
 import { format_source } from "./fmt"
 
-let VERSION = "1.0.0-alpha"
+let VERSION = "1.0.0-beta"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
     print("usage:")
-    print("  pano check <file.pn> [--json] [--strict]")
+    print("  pano check <file.pn> [--json] [--strict] [--quiet]")
+    print("  pano check --batch <file1.pn> <file2.pn> ...")
     print("  pano run <file.pn>")
     print("  pano emit-c <file.pn> [-o out.c]")
     print("  pano ast <file.pn>")
@@ -41,6 +42,41 @@ if len(argv) < 2 {
     exit(2)
 }
 
+// Fast multi-file batch check in a single native process (zero repeated exec!).
+if cmd == "check" and argv[1] == "--batch" {
+    let t_all = now()
+    var total_errors = 0
+    var total_warnings = 0
+    var checked = 0
+    var fi = 2
+    while fi < len(argv) {
+        let fpath = argv[fi]
+        if not file_exists(fpath) {
+            print("error: file not found: " + fpath)
+            total_errors = total_errors + 1
+            fi = fi + 1
+            continue
+        }
+        let src = read_file(fpath)
+        let fctx = make_context(fpath, src)
+        let ftoks = tokenize(fctx)
+        let fprog = parse(fctx, ftoks)
+        check(fctx, fprog)
+        if fctx["errors"] > 0 or fctx["warnings"] > 0 {
+            let rep = format_human(fctx)
+            if len(rep) > 0 { print(rep) }
+        }
+        total_errors = total_errors + fctx["errors"]
+        total_warnings = total_warnings + fctx["warnings"]
+        checked = checked + 1
+        fi = fi + 1
+    }
+    let dt_all = (now() - t_all) * 1000.0
+    print("checked " + str(checked) + " file(s) in " + str(dt_all) + " ms — " + str(total_errors) + " error(s), " + str(total_warnings) + " warning(s)")
+    if total_errors > 0 { exit(1) }
+    exit(0)
+}
+
 let path = argv[1]
 if not file_exists(path) {
     print("error: file not found: " + path)
@@ -49,12 +85,14 @@ if not file_exists(path) {
 
 var as_json = false
 var strict = false
+var quiet = false
 var write_fmt = false
 var out_path = ""
 var i = 2
 while i < len(argv) {
     if argv[i] == "--json" { as_json = true }
     else if argv[i] == "--strict" { strict = true }
+    else if argv[i] == "--quiet" or argv[i] == "-q" { quiet = true }
     else if argv[i] == "--write" { write_fmt = true }
     else if argv[i] == "-o" and i + 1 < len(argv) {
         out_path = argv[i + 1]
@@ -104,7 +142,9 @@ if cmd == "check" {
     } else {
         let report = format_human(ctx)
         if len(report) > 0 { print(report) }
-        print("checked " + path + " in " + str(elapsed_ms) + " ms — " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s)")
+        if not quiet {
+            print("checked " + path + " in " + str(elapsed_ms) + " ms — " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s)")
+        }
     }
     if ctx["errors"] > 0 or (strict and ctx["warnings"] > 0) { exit(1) }
     exit(0)

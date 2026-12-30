@@ -1,0 +1,27 @@
+// examples/native_demo.pn — Typed arrays, strings, floats, bools, and range loops
+// compiled natively via `bin/pano-build` with header-free C11 emission.
+
+fn sum_to(n: int) -> int {
+    var total = 0
+    for i in range(1, n + 1) {
+        total += i
+    }
+    return total
+}
+
+let greeting = "Hello" + ", " + "Pano!"
+print(greeting)
+print("equal", greeting == "Hello, Pano!")
+print("len", len(greeting))
+print("sum_100", sum_to(100))
+
+var nums = [10, 20, 30]
+nums.push(40)
+print("arr_len", len(nums), "last", nums.pop())
+
+var acc = 0
+for x in nums {
+    acc += x
+}
+print("arr_sum", acc)
+print("pi", 3.14159)

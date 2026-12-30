@@ -1,0 +1,61 @@
+// std/crypto.pn — Pure-Pano encoding, hashing, and constant-time compare helpers.
+
+let HEX_DIGITS = "0123456789abcdef"
+
+fn hex_val(ch: string) -> int {
+    let c = ord(ch)
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    return -1
+}
+
+export fn hex_from_bytes(bytes: any) -> string {
+    var out = ""
+    var i = 0
+    while i < len(bytes) {
+        let b = bytes[i] % 256
+        out = out + HEX_DIGITS[b div 16] + HEX_DIGITS[b % 16]
+        i = i + 1
+    }
+    return out
+}
+
+export fn bytes_from_hex(text: string) -> any {
+    if len(text) % 2 != 0 { throw "bytes_from_hex: odd hex string length" }
+    var out = []
+    var i = 0
+    while i < len(text) {
+        let hi = hex_val(text[i])
+        let lo = hex_val(text[i + 1])
+        if hi < 0 or lo < 0 { throw "bytes_from_hex: invalid hex character" }
+        out.push(hi * 16 + lo)
+        i = i + 2
+    }
+    return out
+}
+
+export fn djb2_hash(text: string) -> int {
+    let bytes = utf8_bytes(text)
+    var h = 5381
+    var i = 0
+    while i < len(bytes) {
+        h = (h * 33 + bytes[i]) % 4294967296
+        i = i + 1
+    }
+    return h
+}
+
+export fn timing_safe_eq(a: string, b: string) -> bool {
+    let ba = utf8_bytes(a)
+    let bb = utf8_bytes(b)
+    var diff = 0
+    if len(ba) != len(bb) { diff = 1 }
+    let limit = min([len(ba), len(bb)])
+    var i = 0
+    while i < limit {
+        if ba[i] != bb[i] { diff = diff + 1 }
+        i = i + 1
+    }
+    return diff == 0
+}
