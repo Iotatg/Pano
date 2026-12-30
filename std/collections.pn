@@ -1,0 +1,86 @@
+// std/collections.pn — Functional and container utilities for lists and dicts.
+
+export fn contains_item(items: any, target: any) -> bool {
+    var i = 0
+    while i < len(items) {
+        if items[i] == target { return true }
+        i = i + 1
+    }
+    return false
+}
+
+export fn unique_items(items: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) {
+        if not contains_item(out, items[i]) {
+            out.push(items[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn reverse_items(items: any) -> any {
+    var out = []
+    var i = len(items) - 1
+    while i >= 0 {
+        out.push(items[i])
+        i = i - 1
+    }
+    return out
+}
+
+export fn flatten_once(nested: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(nested) {
+        let group = nested[i]
+        var j = 0
+        while j < len(group) {
+            out.push(group[j])
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn chunk_items(items: any, size: int) -> any {
+    if size <= 0 { throw "chunk_items: size must be > 0" }
+    var out = []
+    var i = 0
+    while i < len(items) {
+        var bucket = []
+        var j = 0
+        while j < size and i + j < len(items) {
+            bucket.push(items[i + j])
+            j = j + 1
+        }
+        out.push(bucket)
+        i = i + size
+    }
+    return out
+}
+
+export fn map_items(items: any, transform: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) {
+        out.push(transform(items[i]))
+        i = i + 1
+    }
+    return out
+}
+
+export fn filter_items(items: any, predicate: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) {
+        if predicate(items[i]) {
+            out.push(items[i])
+        }
+        i = i + 1
+    }
+    return out
+}

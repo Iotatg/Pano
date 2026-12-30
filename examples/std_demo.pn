@@ -1,0 +1,36 @@
+// examples/std_demo.pn — Exercises the English-named Pano standard library.
+
+import { gcd, lcm, is_prime, clamp } from "../std/math"
+import { snake_case, camel_case, slugify, pad_left } from "../std/text"
+import { unique_items, chunk_items } from "../std/collections"
+import { join_path, basename, extname } from "../std/path"
+import { check_contract, new_budget, consume_budget, remaining_budget, redact_secrets } from "../std/guard"
+import { new_policy, check_capability } from "../std/safety"
+import { new_channel, channel_send, channel_recv } from "../std/concurrency"
+import { new_circuit_breaker, breaker_allow, breaker_record_failure } from "../std/policy"
+
+print("gcd=" + str(gcd(24, 36)) + " lcm=" + str(lcm(4, 6)) + " prime=" + str(is_prime(29)))
+print("clamp=" + str(clamp(12.0, 0.0, 10.0)))
+print(snake_case("Hello Pano World") + " | " + camel_case("hello pano world") + " | " + slugify("Fast Compiler!"))
+print(pad_left("42", 5, "0"))
+print(unique_items([1, 2, 2, 3, 1]))
+print(chunk_items([1, 2, 3, 4, 5], 2))
+print(join_path("/usr/local", "bin/../bin/pano") + " | " + basename("/a/b/main.pn") + " | " + extname("/a/b/main.pn"))
+
+let res = check_contract({"name": "pano", "score": 95}, {"type": "dict", "required": ["name", "score"]})
+print("contract_ok=" + str(res["ok"]))
+let budget = new_budget(10)
+print("consume=" + str(consume_budget(budget, 4)) + " rem=" + str(remaining_budget(budget)))
+print(redact_secrets("token=sk-12345 ok", ["sk-12345"]))
+
+let pol = new_policy(true, false, false)
+print("fs=" + str(check_capability(pol, "fs")) + " net=" + str(check_capability(pol, "net")))
+
+let ch = new_channel(2)
+channel_send(ch, "job-1")
+print(channel_recv(ch)["value"])
+
+let cb = new_circuit_breaker(2)
+breaker_record_failure(cb)
+breaker_record_failure(cb)
+print("cb_allow=" + str(breaker_allow(cb)))

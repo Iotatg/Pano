@@ -1,0 +1,24 @@
+// compiler/ast.pn — AST node summary helpers for Pano.
+
+export fn summarize_program(prog: any) -> string {
+    let stmts = prog["stmts"]
+    var lines = ["Program(" + str(len(stmts)) + " statements)"]
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        let kind = s["k"]
+        if kind == "Fn" {
+            lines.push("  Fn " + s["name"] + "(" + str(len(s["params"])) + " params) -> " + s["ret"])
+        } else if kind == "Let" {
+            var kw = "let"
+            if s["mutable"] { kw = "var" }
+            lines.push("  " + kw + " " + s["name"])
+        } else if kind == "Struct" {
+            lines.push("  Struct " + s["name"] + "(" + str(len(s["fields"])) + " fields)")
+        } else {
+            lines.push("  " + kind)
+        }
+        i = i + 1
+    }
+    return lines.join("\n")
+}

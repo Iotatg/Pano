@@ -1,0 +1,151 @@
+// compiler/diagnostics.pn — Structured pre-compile error and warning diagnostics.
+
+export fn make_context(path: string, source: string) -> any {
+    return {
+        "path": path,
+        "source": source,
+        "lines": source.split("\n"),
+        "items": [],
+        "errors": 0,
+        "warnings": 0,
+    }
+}
+
+export fn report_error(ctx: any, code: string, message: string, line: int, col: int, help: string) {
+    ctx["items"].push({
+        "severity": "error",
+        "code": code,
+        "message": message,
+        "line": line,
+        "col": col,
+        "help": help,
+    })
+    ctx["errors"] = ctx["errors"] + 1
+}
+
+export fn report_warning(ctx: any, code: string, message: string, line: int, col: int, help: string) {
+    ctx["items"].push({
+        "severity": "warning",
+        "code": code,
+        "message": message,
+        "line": line,
+        "col": col,
+        "help": help,
+    })
+    ctx["warnings"] = ctx["warnings"] + 1
+}
+
+fn repeat_char(ch: string, count: int) -> string {
+    var out = ""
+    var i = 0
+    while i < count {
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn json_escape(text: string) -> string {
+    var out = ""
+    var i = 0
+    let n = len(text)
+    while i < n {
+        let ch = text[i]
+        if ch == "\\" { out = out + "\\\\" }
+        else if ch == "\"" { out = out + "\\\"" }
+        else if ch == "\n" { out = out + "\\n" }
+        else if ch == "\r" { out = out + "\\r" }
+        else if ch == "\t" { out = out + "\\t" }
+        else { out = out + ch }
+        i = i + 1
+    }
+    return out
+}
+
+export fn edit_distance(a: string, b: string) -> int {
+    let la = len(a)
+    let lb = len(b)
+    if abs(la - lb) > 2 { return 99 }
+    var prev = []
+    var j = 0
+    while j <= lb {
+        prev.push(j)
+        j = j + 1
+    }
+    var i = 1
+    while i <= la {
+        var cur = [i]
+        var k = 1
+        while k <= lb {
+            var cost = 1
+            if a[i - 1] == b[k - 1] { cost = 0 }
+            cur.push(min([prev[k] + 1, cur[k - 1] + 1, prev[k - 1] + cost]))
+            k = k + 1
+        }
+        prev = cur
+        i = i + 1
+    }
+    return prev[lb]
+}
+
+export fn suggest_identifier(name: string, candidates: any) -> string {
+    var best = ""
+    var best_dist = 3
+    var i = 0
+    while i < len(candidates) {
+        let candidate = candidates[i]
+        if candidate != name {
+            let dist = edit_distance(name, candidate)
+            if dist < best_dist {
+                best_dist = dist
+                best = candidate
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+export fn format_human(ctx: any) -> string {
+    let lines = ctx["lines"]
+    let items = ctx["items"]
+    let path = ctx["path"]
+    var out = ""
+    var i = 0
+    while i < len(items) {
+        let d = items[i]
+        let line = d["line"]
+        let col = d["col"]
+        out = out + d["severity"] + "[" + d["code"] + "]: " + d["message"] + "\n"
+        out = out + "  --> " + path + ":" + str(line) + ":" + str(col) + "\n"
+        if line >= 1 and line <= len(lines) {
+            let label = str(line)
+            let pad = repeat_char(" ", len(label))
+            let caret = repeat_char(" ", max([col - 1, 0]))
+            out = out + pad + " |\n"
+            out = out + label + " | " + lines[line - 1] + "\n"
+            out = out + pad + " | " + caret + "^\n"
+        }
+        if len(d["help"]) > 0 {
+            let pad2 = repeat_char(" ", len(str(line)))
+            out = out + pad2 + " = help: " + d["help"] + "\n"
+        }
+        out = out + "\n"
+        i = i + 1
+    }
+    return out
+}
+
+export fn format_json(ctx: any, elapsed_ms: float) -> string {
+    let items = ctx["items"]
+    var entries = []
+    var i = 0
+    while i < len(items) {
+        let d = items[i]
+        entries.push("{\"severity\":\"" + json_escape(d["severity"]) + "\",\"code\":\"" + json_escape(d["code"]) + "\",\"message\":\"" + json_escape(d["message"]) + "\",\"line\":" + str(d["line"]) + ",\"col\":" + str(d["col"]) + ",\"help\":\"" + json_escape(d["help"]) + "\"}")
+        i = i + 1
+    }
+    var ok = "true"
+    if ctx["errors"] > 0 { ok = "false" }
+    return "{\"ok\":" + ok + ",\"file\":\"" + json_escape(ctx["path"]) + "\",\"errors\":" + str(ctx["errors"]) + ",\"warnings\":" + str(ctx["warnings"]) + ",\"elapsed_ms\":" + str(elapsed_ms) + ",\"diagnostics\":[" + entries.join(",") + "]}"
+}

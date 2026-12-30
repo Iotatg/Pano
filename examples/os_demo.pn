@@ -1,0 +1,20 @@
+// examples/os_demo.pn — Userspace microkernel demo using std/os and std/sys.
+
+import { create_kernel, alloc_page, vfs_write, spawn_process, tick_scheduler, ipc_send, ipc_recv, shell_exec } from "../std/os"
+import { write_u32_le, read_u32_le, checksum16, elf64_magic } from "../std/sys"
+
+let k = create_kernel(8)
+let pid = spawn_process(k, "init", 10)
+alloc_page(k, pid)
+alloc_page(k, pid)
+vfs_write(k, "/etc/motd", "Welcome to PanoOS")
+ipc_send(k, "boot", "ready")
+
+print(shell_exec(k, "uname"))
+print(shell_exec(k, "mem"))
+print(shell_exec(k, "ps"))
+print(shell_exec(k, "cat /etc/motd"))
+print("tick_pid=" + str(tick_scheduler(k)) + " ipc=" + ipc_recv(k, "boot"))
+
+let buf = write_u32_le(305419896)
+print("u32=" + str(read_u32_le(buf, 0)) + " csum=" + str(checksum16(elf64_magic())))

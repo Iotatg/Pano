@@ -1,0 +1,35 @@
+// std/safety.pn — Capability checks, bounds guards, and secret masking.
+
+export fn new_policy(allow_fs: bool, allow_net: bool, allow_exec: bool) -> any {
+    return {"fs": allow_fs, "net": allow_net, "exec": allow_exec}
+}
+
+export fn check_capability(policy: any, capability: string) -> bool {
+    if not policy.has(capability) { return false }
+    return policy[capability]
+}
+
+export fn require_capability(policy: any, capability: string) {
+    if not check_capability(policy, capability) {
+        throw "permission denied: missing capability '" + capability + "'"
+    }
+}
+
+export fn require_range(value: int, low: int, high: int, label: string) -> int {
+    if value < low or value > high {
+        throw label + " out of bounds: " + str(value) + " not in " + str(low) + ".." + str(high)
+    }
+    return value
+}
+
+export fn wrap_secret(value: string) -> any {
+    return {"kind": "secret", "value": value}
+}
+
+export fn display_secret(box: any) -> string {
+    return "[REDACTED]"
+}
+
+export fn expose_secret(box: any) -> string {
+    return box["value"]
+}

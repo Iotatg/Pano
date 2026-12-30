@@ -1,0 +1,459 @@
+// compiler/checker.pn — Fast pre-compile static analyzer for Pano.
+// Catches scope, mutability, type, arity, return-path, div-by-zero,
+// unreachable-code, unused-variable, and shadowing bugs BEFORE codegen.
+
+import { report_error, report_warning, suggest_identifier } from "./diagnostics"
+
+fn builtin_signatures() -> any {
+    return {
+        "print": {"min": 0, "max": 99, "ret": "null"},
+        "len": {"min": 1, "max": 1, "ret": "int"},
+        "str": {"min": 1, "max": 1, "ret": "string"},
+        "int": {"min": 1, "max": 2, "ret": "int"},
+        "float": {"min": 1, "max": 1, "ret": "float"},
+        "bool": {"min": 1, "max": 1, "ret": "bool"},
+        "abs": {"min": 1, "max": 1, "ret": "any"},
+        "min": {"min": 1, "max": 99, "ret": "any"},
+        "max": {"min": 1, "max": 99, "ret": "any"},
+        "sum": {"min": 1, "max": 1, "ret": "any"},
+        "range": {"min": 1, "max": 3, "ret": "array"},
+        "type_of": {"min": 1, "max": 1, "ret": "string"},
+        "ord": {"min": 1, "max": 1, "ret": "int"},
+        "chr": {"min": 1, "max": 1, "ret": "string"},
+        "utf8_bytes": {"min": 1, "max": 1, "ret": "array"},
+        "utf8_string": {"min": 1, "max": 1, "ret": "string"},
+        "substring": {"min": 3, "max": 3, "ret": "string"},
+        "index_of": {"min": 2, "max": 3, "ret": "int"},
+        "starts_with": {"min": 2, "max": 2, "ret": "bool"},
+        "ends_with": {"min": 2, "max": 2, "ret": "bool"},
+        "trim": {"min": 1, "max": 1, "ret": "string"},
+        "lower": {"min": 1, "max": 1, "ret": "string"},
+        "upper": {"min": 1, "max": 1, "ret": "string"},
+        "replace": {"min": 3, "max": 4, "ret": "string"},
+        "split": {"min": 1, "max": 2, "ret": "array"},
+        "join": {"min": 2, "max": 2, "ret": "string"},
+        "read_file": {"min": 1, "max": 1, "ret": "string"},
+        "write_file": {"min": 2, "max": 2, "ret": "null"},
+        "append_file": {"min": 2, "max": 2, "ret": "null"},
+        "file_exists": {"min": 1, "max": 1, "ret": "bool"},
+        "read_bytes": {"min": 1, "max": 1, "ret": "array"},
+        "write_bytes": {"min": 2, "max": 2, "ret": "int"},
+        "list_dir": {"min": 1, "max": 1, "ret": "array"},
+        "make_dir": {"min": 1, "max": 1, "ret": "null"},
+        "args": {"min": 0, "max": 0, "ret": "array"},
+        "now": {"min": 0, "max": 0, "ret": "float"},
+        "exit": {"min": 0, "max": 1, "ret": "null"},
+    }
+}
+
+fn types_compatible(expected: string, actual: string) -> bool {
+    if expected == "" or expected == "any" or actual == "" or actual == "any" { return true }
+    if expected == actual { return true }
+    if expected == "float" and actual == "int" { return true }
+    return false
+}
+
+fn make_checker(ctx: any) -> any {
+    return {
+        "ctx": ctx,
+        "scopes": [{}],
+        "funcs": {},
+        "structs": {},
+        "builtins": builtin_signatures(),
+        "ret_stack": [],
+        "loop_depth": 0,
+    }
+}
+
+fn push_scope(c: any) {
+    c["scopes"].push({})
+}
+
+fn pop_scope(c: any) {
+    let sc = c["scopes"].pop()
+    if len(c["scopes"]) >= 1 {
+        for name in sc {
+            let info = sc[name]
+            if not info["used"] and not starts_with(name, "_") and info["kind"] == "var" {
+                report_warning(c["ctx"], "W402", "unused variable '" + name + "'", info["line"], info["col"], "prefix with '_' if intentionally unused")
+            }
+        }
+    }
+}
+
+fn collect_names(c: any) -> any {
+    var names = []
+    var i = 0
+    while i < len(c["scopes"]) {
+        let sc = c["scopes"][i]
+        for k in sc { names.push(k) }
+        i = i + 1
+    }
+    for fk in c["funcs"] { names.push(fk) }
+    for bk in c["builtins"] { names.push(bk) }
+    return names
+}
+
+fn lookup_var(c: any, name: string) -> any {
+    var i = len(c["scopes"]) - 1
+    while i >= 0 {
+        let sc = c["scopes"][i]
+        if sc.has(name) { return sc[name] }
+        i = i - 1
+    }
+    return null
+}
+
+fn define_var(c: any, name: string, ty: string, mutable: bool, kind: string, line: int, col: int) {
+    let top = c["scopes"][len(c["scopes"]) - 1]
+    if top.has(name) {
+        report_error(c["ctx"], "E302", "duplicate declaration '" + name + "' in this scope", line, col, "choose a different variable name")
+        return
+    }
+    if len(c["scopes"]) > 1 and lookup_var(c, name) != null {
+        report_warning(c["ctx"], "W403", "variable '" + name + "' shadows an outer binding", line, col, "rename it to avoid confusion")
+    }
+    top[name] = {"ty": ty, "mutable": mutable, "used": false, "kind": kind, "line": line, "col": col}
+}
+
+fn always_returns(stmts: any) -> bool {
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Return" or s["k"] == "Throw" { return true }
+        if s["k"] == "If" and len(s["else"]) > 0 {
+            if always_returns(s["then"]) and always_returns(s["else"]) {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+export fn check(ctx: any, prog: any) {
+    let c = make_checker(ctx)
+    let stmts = prog["stmts"]
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            let fname = s["name"]
+            if c["funcs"].has(fname) {
+                report_error(ctx, "E302", "duplicate function '" + fname + "'", s["line"], s["col"], "rename one of the functions")
+            } else {
+                var ptypes = []
+                var j = 0
+                while j < len(s["params"]) {
+                    ptypes.push(s["params"][j]["ty"])
+                    j = j + 1
+                }
+                c["funcs"][fname] = {"params": ptypes, "ret": s["ret"], "line": s["line"], "col": s["col"]}
+            }
+        } else if s["k"] == "Struct" {
+            c["structs"][s["name"]] = s["fields"]
+        } else if s["k"] == "Import" {
+            var ni = 0
+            while ni < len(s["names"]) {
+                define_var(c, s["names"][ni], "any", false, "import", s["line"], s["col"])
+                ni = ni + 1
+            }
+        }
+        i = i + 1
+    }
+    check_stmts(c, stmts)
+}
+
+fn check_stmts(c: any, stmts: any) {
+    var terminated = false
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if terminated {
+            report_warning(c["ctx"], "W401", "unreachable code", s["line"], s["col"], "remove dead statements after return/break/continue/throw")
+            break
+        }
+        check_stmt(c, s)
+        if s["k"] == "Return" or s["k"] == "Break" or s["k"] == "Continue" or s["k"] == "Throw" {
+            terminated = true
+        }
+        i = i + 1
+    }
+}
+
+fn check_stmt(c: any, s: any) {
+    let k = s["k"]
+    if k == "Let" {
+        let vt = check_expr(c, s["val"])
+        var declared = s["ty"]
+        if declared != "" and not types_compatible(declared, vt) {
+            report_error(c["ctx"], "E304", "type mismatch for '" + s["name"] + "': expected " + declared + ", got " + vt, s["line"], s["col"], "change the value or type annotation")
+        }
+        if declared == "" { declared = vt }
+        if declared == "" { declared = "any" }
+        define_var(c, s["name"], declared, s["mutable"], "var", s["line"], s["col"])
+        return
+    }
+    if k == "Assign" {
+        let rhs_ty = check_expr(c, s["val"])
+        let tgt = s["target"]
+        if tgt["k"] == "Ident" {
+            let info = lookup_var(c, tgt["name"])
+            if info == null {
+                let hint = suggest_identifier(tgt["name"], collect_names(c))
+                var hmsg = "declare '" + tgt["name"] + "' with 'var " + tgt["name"] + " = ...'"
+                if hint != "" { hmsg = "did you mean '" + hint + "'?" }
+                report_error(c["ctx"], "E301", "undefined variable '" + tgt["name"] + "'", tgt["line"], tgt["col"], hmsg)
+                return
+            }
+            info["used"] = true
+            if not info["mutable"] {
+                report_error(c["ctx"], "E303", "cannot assign to immutable variable '" + tgt["name"] + "'", tgt["line"], tgt["col"], "declare it with 'var " + tgt["name"] + " = ...' to allow mutation")
+            }
+            if not types_compatible(info["ty"], rhs_ty) {
+                report_error(c["ctx"], "E304", "cannot assign " + rhs_ty + " to '" + tgt["name"] + "' of type " + info["ty"], s["line"], s["col"], "ensure assigned value matches declared type")
+            }
+        } else if tgt["k"] == "Index" {
+            check_expr(c, tgt["obj"])
+            check_expr(c, tgt["idx"])
+        } else if tgt["k"] == "Field" {
+            check_expr(c, tgt["obj"])
+        }
+        return
+    }
+    if k == "Fn" {
+        push_scope(c)
+        c["ret_stack"].push(s["ret"])
+        var i = 0
+        while i < len(s["params"]) {
+            let prm = s["params"][i]
+            define_var(c, prm["name"], prm["ty"], true, "param", prm["line"], prm["col"])
+            i = i + 1
+        }
+        check_stmts(c, s["body"])
+        if s["ret"] != "any" and s["ret"] != "null" and not always_returns(s["body"]) {
+            report_error(c["ctx"], "E308", "function '" + s["name"] + "' may exit without returning " + s["ret"], s["line"], s["col"], "add a 'return' statement on every path")
+        }
+        c["ret_stack"].pop()
+        pop_scope(c)
+        return
+    }
+    if k == "Return" {
+        if len(c["ret_stack"]) == 0 {
+            report_error(c["ctx"], "E310", "'return' outside of function", s["line"], s["col"], "only use 'return' inside an 'fn' body")
+            return
+        }
+        let expected = c["ret_stack"][len(c["ret_stack"]) - 1]
+        var actual = "null"
+        if s["val"] != null { actual = check_expr(c, s["val"]) }
+        if not types_compatible(expected, actual) {
+            report_error(c["ctx"], "E307", "return type mismatch: expected " + expected + ", got " + actual, s["line"], s["col"], "return a value of type " + expected)
+        }
+        return
+    }
+    if k == "Break" or k == "Continue" {
+        if c["loop_depth"] == 0 {
+            report_error(c["ctx"], "E310", "'" + lower(k) + "' outside of loop", s["line"], s["col"], "use inside 'while' or 'for'")
+        }
+        return
+    }
+    if k == "If" {
+        let ct = check_expr(c, s["cond"])
+        if ct != "any" and ct != "bool" {
+            report_error(c["ctx"], "E304", "condition must be bool, got " + ct, s["line"], s["col"], "use a boolean comparison")
+        }
+        push_scope(c)
+        check_stmts(c, s["then"])
+        pop_scope(c)
+        if len(s["else"]) > 0 {
+            push_scope(c)
+            check_stmts(c, s["else"])
+            pop_scope(c)
+        }
+        return
+    }
+    if k == "While" {
+        let ct = check_expr(c, s["cond"])
+        if ct != "any" and ct != "bool" {
+            report_error(c["ctx"], "E304", "while condition must be bool, got " + ct, s["line"], s["col"], "use a boolean expression")
+        }
+        c["loop_depth"] = c["loop_depth"] + 1
+        push_scope(c)
+        check_stmts(c, s["body"])
+        pop_scope(c)
+        c["loop_depth"] = c["loop_depth"] - 1
+        return
+    }
+    if k == "For" {
+        check_expr(c, s["iter"])
+        c["loop_depth"] = c["loop_depth"] + 1
+        push_scope(c)
+        define_var(c, s["var"], "any", false, "loop", s["line"], s["col"])
+        check_stmts(c, s["body"])
+        pop_scope(c)
+        c["loop_depth"] = c["loop_depth"] - 1
+        return
+    }
+    if k == "Throw" or k == "Assert" {
+        check_expr(c, s["val"])
+        return
+    }
+    if k == "ExprStmt" {
+        check_expr(c, s["expr"])
+        return
+    }
+}
+
+fn check_expr(c: any, e: any) -> string {
+    let k = e["k"]
+    if k == "Int" { return "int" }
+    if k == "Float" { return "float" }
+    if k == "Str" { return "string" }
+    if k == "Bool" { return "bool" }
+    if k == "Null" { return "null" }
+    if k == "Array" {
+        var i = 0
+        while i < len(e["items"]) {
+            check_expr(c, e["items"][i])
+            i = i + 1
+        }
+        return "array"
+    }
+    if k == "Dict" {
+        var i = 0
+        while i < len(e["entries"]) {
+            let pair = e["entries"][i]
+            check_expr(c, pair[0])
+            check_expr(c, pair[1])
+            i = i + 1
+        }
+        return "dict"
+    }
+    if k == "Ident" {
+        let name = e["name"]
+        let info = lookup_var(c, name)
+        if info != null {
+            info["used"] = true
+            return info["ty"]
+        }
+        if c["funcs"].has(name) or c["builtins"].has(name) { return "fn" }
+        let hint = suggest_identifier(name, collect_names(c))
+        var hmsg = "declare '" + name + "' before use"
+        if hint != "" { hmsg = "did you mean '" + hint + "'?" }
+        report_error(c["ctx"], "E301", "undefined variable '" + name + "'", e["line"], e["col"], hmsg)
+        return "any"
+    }
+    if k == "Un" {
+        let et = check_expr(c, e["e"])
+        if e["op"] == "not" { return "bool" }
+        if e["op"] == "-" {
+            if et != "any" and et != "int" and et != "float" {
+                report_error(c["ctx"], "E304", "cannot negate " + et, e["line"], e["col"], "unary '-' expects int or float")
+            }
+            return et
+        }
+        return "any"
+    }
+    if k == "Bin" {
+        let lt = check_expr(c, e["l"])
+        let rt = check_expr(c, e["r"])
+        let op = e["op"]
+        if (op == "/" or op == "div" or op == "%") and e["r"]["k"] == "Int" and e["r"]["v"] == 0 {
+            report_error(c["ctx"], "E309", "division by zero", e["r"]["line"], e["r"]["col"], "divisor cannot be constant 0")
+        }
+        if op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or" {
+            return "bool"
+        }
+        if op == "+" {
+            if lt == "string" or rt == "string" { return "string" }
+            if lt == "int" and rt == "int" { return "int" }
+            if (lt == "int" or lt == "float") and (rt == "int" or rt == "float") { return "float" }
+            if lt == "array" and rt == "array" { return "array" }
+            if lt != "any" and rt != "any" {
+                report_error(c["ctx"], "E304", "invalid operands for '+': " + lt + " and " + rt, e["line"], e["col"], "convert with str(...) or match types")
+            }
+            return "any"
+        }
+        if op == "-" or op == "*" or op == "/" or op == "div" or op == "%" {
+            if lt != "any" and lt != "int" and lt != "float" {
+                report_error(c["ctx"], "E304", "operator '" + op + "' requires numeric left operand, got " + lt, e["line"], e["col"], "use int or float")
+            }
+            if rt != "any" and rt != "int" and rt != "float" {
+                report_error(c["ctx"], "E304", "operator '" + op + "' requires numeric right operand, got " + rt, e["line"], e["col"], "use int or float")
+            }
+            if lt == "int" and rt == "int" { return "int" }
+            if (lt == "int" or lt == "float") and (rt == "int" or rt == "float") { return "float" }
+            return "any"
+        }
+        return "any"
+    }
+    if k == "Call" {
+        let callee = e["callee"]
+        var arg_types = []
+        var i = 0
+        while i < len(e["args"]) {
+            arg_types.push(check_expr(c, e["args"][i]))
+            i = i + 1
+        }
+        if callee["k"] == "Ident" {
+            let name = callee["name"]
+            if c["funcs"].has(name) {
+                let sig = c["funcs"][name]
+                let expected_n = len(sig["params"])
+                if len(arg_types) != expected_n {
+                    report_error(c["ctx"], "E305", "function '" + name + "' expects " + str(expected_n) + " argument(s), got " + str(len(arg_types)), e["line"], e["col"], "pass exactly " + str(expected_n) + " argument(s)")
+                } else {
+                    var j = 0
+                    while j < expected_n {
+                        if not types_compatible(sig["params"][j], arg_types[j]) {
+                            report_error(c["ctx"], "E306", "argument " + str(j + 1) + " of '" + name + "': expected " + sig["params"][j] + ", got " + arg_types[j], e["args"][j]["line"], e["args"][j]["col"], "pass a value of type " + sig["params"][j])
+                        }
+                        j = j + 1
+                    }
+                }
+                return sig["ret"]
+            }
+            if c["builtins"].has(name) {
+                let b = c["builtins"][name]
+                if len(arg_types) < b["min"] or len(arg_types) > b["max"] {
+                    report_error(c["ctx"], "E305", "builtin '" + name + "' expects " + str(b["min"]) + ".." + str(b["max"]) + " arg(s), got " + str(len(arg_types)), e["line"], e["col"], "fix argument count")
+                }
+                return b["ret"]
+            }
+            let info = lookup_var(c, name)
+            if info != null {
+                info["used"] = true
+                if info["ty"] != "any" and info["ty"] != "fn" {
+                    report_error(c["ctx"], "E311", "'" + name + "' of type " + info["ty"] + " is not callable", e["line"], e["col"], "only functions can be called with '(...)'")
+                }
+                return "any"
+            }
+            let hint = suggest_identifier(name, collect_names(c))
+            var hmsg = "define 'fn " + name + "(...) { ... }' before calling it"
+            if hint != "" { hmsg = "did you mean '" + hint + "'?" }
+            report_error(c["ctx"], "E301", "undefined function '" + name + "'", callee["line"], callee["col"], hmsg)
+            return "any"
+        }
+        check_expr(c, callee)
+        return "any"
+    }
+    if k == "Index" {
+        check_expr(c, e["obj"])
+        check_expr(c, e["idx"])
+        return "any"
+    }
+    if k == "Method" {
+        check_expr(c, e["obj"])
+        var i = 0
+        while i < len(e["args"]) {
+            check_expr(c, e["args"][i])
+            i = i + 1
+        }
+        return "any"
+    }
+    if k == "Field" {
+        check_expr(c, e["obj"])
+        return "any"
+    }
+    return "any"
+}

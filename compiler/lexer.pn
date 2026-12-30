@@ -1,0 +1,192 @@
+// compiler/lexer.pn — Fast O(n) single-pass byte-array lexer for Pano.
+
+import { make_token, is_keyword } from "./token"
+import { report_error } from "./diagnostics"
+
+fn slice_ascii(raw: any, start: int, end: int) -> string {
+    var out = ""
+    var i = start
+    while i < end {
+        out = out + chr(raw[i])
+        i = i + 1
+    }
+    return out
+}
+
+export fn tokenize(ctx: any) -> any {
+    let raw = utf8_bytes(ctx["source"])
+    let n = len(raw)
+    var tokens = []
+    var i = 0
+    var line = 1
+    var col = 1
+
+    while i < n {
+        let c = raw[i]
+        // Whitespace: space (32), tab (9), carriage return (13)
+        if c == 32 or c == 9 or c == 13 {
+            i = i + 1
+            col = col + 1
+            continue
+        }
+        // Newline (10)
+        if c == 10 {
+            tokens.push(make_token("NEWLINE", "\\n", line, col))
+            i = i + 1
+            line = line + 1
+            col = 1
+            continue
+        }
+        // Single-line comment // or #
+        if (c == 47 and i + 1 < n and raw[i + 1] == 47) or c == 35 {
+            while i < n and raw[i] != 10 {
+                i = i + 1
+            }
+            continue
+        }
+        // Block comment /* ... */
+        if c == 47 and i + 1 < n and raw[i + 1] == 42 {
+            let start_line = line
+            let start_col = col
+            i = i + 2
+            col = col + 2
+            var closed = false
+            while i + 1 < n {
+                if raw[i] == 42 and raw[i + 1] == 47 {
+                    i = i + 2
+                    col = col + 2
+                    closed = true
+                    break
+                }
+                if raw[i] == 10 {
+                    line = line + 1
+                    col = 1
+                } else {
+                    col = col + 1
+                }
+                i = i + 1
+            }
+            if not closed {
+                report_error(ctx, "E102", "unterminated block comment", start_line, start_col, "add closing '*/'")
+            }
+            continue
+        }
+        // String literal "..." (UTF-8 safe via byte buffer)
+        if c == 34 {
+            let start_line = line
+            let start_col = col
+            i = i + 1
+            col = col + 1
+            var buf = []
+            var closed = false
+            while i < n {
+                let sc = raw[i]
+                if sc == 92 and i + 1 < n {
+                    let nx = raw[i + 1]
+                    if nx == 110 { buf.push(10) }
+                    else if nx == 116 { buf.push(9) }
+                    else if nx == 114 { buf.push(13) }
+                    else if nx == 92 { buf.push(92) }
+                    else if nx == 34 { buf.push(34) }
+                    else { buf.push(nx) }
+                    i = i + 2
+                    col = col + 2
+                    continue
+                }
+                if sc == 34 {
+                    i = i + 1
+                    col = col + 1
+                    closed = true
+                    break
+                }
+                if sc == 10 {
+                    line = line + 1
+                    col = 1
+                } else {
+                    col = col + 1
+                }
+                buf.push(sc)
+                i = i + 1
+            }
+            if not closed {
+                report_error(ctx, "E101", "unterminated string literal", start_line, start_col, "add closing '\"'")
+            }
+            tokens.push(make_token("STR", utf8_string(buf), start_line, start_col))
+            continue
+        }
+        // Integer and float literals (0..9 = 48..57)
+        if c >= 48 and c <= 57 {
+            let start = i
+            let start_col = col
+            var is_float = false
+            while i < n and raw[i] >= 48 and raw[i] <= 57 {
+                i = i + 1
+                col = col + 1
+            }
+            if i + 1 < n and raw[i] == 46 and raw[i + 1] >= 48 and raw[i + 1] <= 57 {
+                is_float = true
+                i = i + 1
+                col = col + 1
+                while i < n and raw[i] >= 48 and raw[i] <= 57 {
+                    i = i + 1
+                    col = col + 1
+                }
+            }
+            let text = slice_ascii(raw, start, i)
+            if is_float {
+                tokens.push(make_token("FLOAT", text, line, start_col))
+            } else {
+                tokens.push(make_token("INT", text, line, start_col))
+            }
+            continue
+        }
+        // Identifiers and keywords
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 {
+            let start = i
+            let start_col = col
+            while i < n {
+                let nc = raw[i]
+                if (nc >= 65 and nc <= 90) or (nc >= 97 and nc <= 122) or (nc >= 48 and nc <= 57) or nc == 95 {
+                    i = i + 1
+                    col = col + 1
+                } else {
+                    break
+                }
+            }
+            let word = slice_ascii(raw, start, i)
+            if is_keyword(word) {
+                tokens.push(make_token("KW", word, line, start_col))
+            } else {
+                tokens.push(make_token("IDENT", word, line, start_col))
+            }
+            continue
+        }
+        // Two-character operators
+        if i + 1 < n {
+            let two = chr(c) + chr(raw[i + 1])
+            if two == "==" or two == "!=" or two == "<=" or two == ">=" or two == "->" or two == "=>" or two == "+=" or two == "-=" or two == "*=" or two == "/=" or two == "&&" or two == "||" or two == "++" or two == "--" {
+                tokens.push(make_token("OP", two, line, col))
+                i = i + 2
+                col = col + 2
+                continue
+            }
+        }
+        // Single-character operators and delimiters
+        if c == 43 or c == 45 or c == 42 or c == 47 or c == 37 or c == 61 or c == 60 or c == 62 or c == 33 or c == 63 or c == 40 or c == 41 or c == 123 or c == 125 or c == 91 or c == 93 or c == 44 or c == 58 or c == 59 or c == 46 {
+            tokens.push(make_token("OP", chr(c), line, col))
+            i = i + 1
+            col = col + 1
+            continue
+        }
+        if c >= 128 {
+            i = i + 1
+            col = col + 1
+            continue
+        }
+        report_error(ctx, "E103", "unexpected character '" + chr(c) + "'", line, col, "remove or replace this character")
+        i = i + 1
+        col = col + 1
+    }
+    tokens.push(make_token("EOF", "", line, col))
+    return tokens
+}

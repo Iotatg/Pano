@@ -1,0 +1,64 @@
+// std/sys.pn — Low-level binary encoding and checksum helpers.
+
+export fn write_u16_le(value: int) -> any {
+    let v = value % 65536
+    return [v % 256, (v div 256) % 256]
+}
+
+export fn read_u16_le(buf: any, offset: int) -> int {
+    return buf[offset] + buf[offset + 1] * 256
+}
+
+export fn write_u32_le(value: int) -> any {
+    var v = value
+    var out = []
+    var i = 0
+    while i < 4 {
+        out.push(v % 256)
+        v = v div 256
+        i = i + 1
+    }
+    return out
+}
+
+export fn read_u32_le(buf: any, offset: int) -> int {
+    return buf[offset] + buf[offset + 1] * 256 + buf[offset + 2] * 65536 + buf[offset + 3] * 16777216
+}
+
+export fn checksum16(bytes: any) -> int {
+    var sum = 0
+    var i = 0
+    while i < len(bytes) {
+        sum = (sum + bytes[i]) % 65536
+        i = i + 1
+    }
+    return sum
+}
+
+export fn xor_checksum(bytes: any) -> int {
+    var acc = 0
+    var i = 0
+    while i < len(bytes) {
+        var a = acc
+        var b = bytes[i]
+        var bit = 1
+        var res = 0
+        var k = 0
+        while k < 8 {
+            if (a % 2) != (b % 2) {
+                res = res + bit
+            }
+            a = a div 2
+            b = b div 2
+            bit = bit * 2
+            k = k + 1
+        }
+        acc = res
+        i = i + 1
+    }
+    return acc
+}
+
+export fn elf64_magic() -> any {
+    return [127, 69, 76, 70, 2, 1, 1, 0]
+}

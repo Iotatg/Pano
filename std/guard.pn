@@ -1,0 +1,101 @@
+// std/guard.pn — Structured contracts, budgets, diffs, tool specs, and redaction.
+// Clean English design for reliable AI and automation systems.
+
+export fn check_contract(value: any, schema: any) -> any {
+    var errors = []
+    if schema.has("type") {
+        let wanted = schema["type"]
+        let actual = type_of(value)
+        if actual != wanted and not (wanted == "float" and actual == "int") {
+            errors.push("expected type " + wanted + ", got " + actual)
+        }
+    }
+    if schema.has("min") and (type_of(value) == "int" or type_of(value) == "float") {
+        if value < schema["min"] {
+            errors.push("value " + str(value) + " is below min " + str(schema["min"]))
+        }
+    }
+    if schema.has("max") and (type_of(value) == "int" or type_of(value) == "float") {
+        if value > schema["max"] {
+            errors.push("value " + str(value) + " exceeds max " + str(schema["max"]))
+        }
+    }
+    if schema.has("required") and type_of(value) == "dict" {
+        let fields = schema["required"]
+        var i = 0
+        while i < len(fields) {
+            if not value.has(fields[i]) {
+                errors.push("missing required field '" + fields[i] + "'")
+            }
+            i = i + 1
+        }
+    }
+    return {"ok": len(errors) == 0, "errors": errors}
+}
+
+export fn new_budget(limit: int) -> any {
+    return {"limit": limit, "used": 0}
+}
+
+export fn consume_budget(budget: any, cost: int) -> bool {
+    if budget["used"] + cost > budget["limit"] {
+        return false
+    }
+    budget["used"] = budget["used"] + cost
+    return true
+}
+
+export fn remaining_budget(budget: any) -> int {
+    return budget["limit"] - budget["used"]
+}
+
+export fn make_receipt(action: string, ok: bool, detail: string) -> any {
+    return {"action": action, "ok": ok, "detail": detail}
+}
+
+export fn diff_values(before: any, after: any) -> any {
+    if before == after { return [] }
+    if type_of(before) == "dict" and type_of(after) == "dict" {
+        var changes = []
+        for k in before {
+            if not after.has(k) {
+                changes.push({"path": str(k), "kind": "removed", "old": before[k]})
+            } else if before[k] != after[k] {
+                changes.push({"path": str(k), "kind": "changed", "old": before[k], "new": after[k]})
+            }
+        }
+        for k in after {
+            if not before.has(k) {
+                changes.push({"path": str(k), "kind": "added", "new": after[k]})
+            }
+        }
+        return changes
+    }
+    return [{"path": "$", "kind": "changed", "old": before, "new": after}]
+}
+
+export fn define_tool(name: string, description: string, schema: any, handler: any) -> any {
+    return {"name": name, "description": description, "schema": schema, "handler": handler}
+}
+
+export fn invoke_tool(tool: any, input: any) -> any {
+    let check = check_contract(input, tool["schema"])
+    if not check["ok"] {
+        return {"ok": false, "errors": check["errors"]}
+    }
+    let fn_ref = tool["handler"]
+    return {"ok": true, "output": fn_ref(input)}
+}
+
+export fn redact_secrets(text: string, secrets: any) -> string {
+    var out = text
+    var i = 0
+    while i < len(secrets) {
+        let secret = secrets[i]
+        if len(secret) > 0 {
+            out = replace(out, secret, "[REDACTED]")
+        }
+        i = i + 1
+    }
+    return out
+}

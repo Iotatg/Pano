@@ -1,0 +1,515 @@
+// compiler/parser.pn — Recursive-descent parser for Pano.
+
+import { report_error } from "./diagnostics"
+
+fn make_parser(ctx: any, tokens: any) -> any {
+    return {"ctx": ctx, "tokens": tokens, "pos": 0}
+}
+
+fn peek(p: any) -> any {
+    let tokens = p["tokens"]
+    let pos = p["pos"]
+    if pos >= len(tokens) { return tokens[len(tokens) - 1] }
+    return tokens[pos]
+}
+
+fn peek_nonl(p: any) -> any {
+    let tokens = p["tokens"]
+    var pos = p["pos"]
+    while pos < len(tokens) and tokens[pos]["kind"] == "NEWLINE" {
+        pos = pos + 1
+    }
+    if pos >= len(tokens) { return tokens[len(tokens) - 1] }
+    return tokens[pos]
+}
+
+fn advance(p: any) -> any {
+    let t = peek(p)
+    if p["pos"] < len(p["tokens"]) - 1 {
+        p["pos"] = p["pos"] + 1
+    }
+    return t
+}
+
+fn skip_newlines(p: any) {
+    while peek(p)["kind"] == "NEWLINE" or (peek(p)["kind"] == "OP" and peek(p)["value"] == ";") {
+        advance(p)
+    }
+}
+
+fn match_op(p: any, op: string) -> bool {
+    let t = peek(p)
+    if t["kind"] == "OP" and t["value"] == op {
+        advance(p)
+        return true
+    }
+    return false
+}
+
+fn match_kw(p: any, kw: string) -> bool {
+    let t = peek(p)
+    if t["kind"] == "KW" and t["value"] == kw {
+        advance(p)
+        return true
+    }
+    return false
+}
+
+fn expect_op(p: any, op: string, code: string, help: string) -> bool {
+    let t = peek(p)
+    if t["kind"] == "OP" and t["value"] == op {
+        advance(p)
+        return true
+    }
+    report_error(p["ctx"], code, "expected '" + op + "', found '" + t["value"] + "'", t["line"], t["col"], help)
+    return false
+}
+
+fn parse_type(p: any) -> string {
+    let t = peek(p)
+    if t["kind"] == "IDENT" or t["kind"] == "KW" {
+        advance(p)
+        var name = t["value"]
+        if match_op(p, "<") {
+            var depth = 1
+            while depth > 0 and peek(p)["kind"] != "EOF" {
+                let cur = advance(p)
+                if cur["kind"] == "OP" and cur["value"] == "<" { depth = depth + 1 }
+                else if cur["kind"] == "OP" and cur["value"] == ">" { depth = depth - 1 }
+            }
+        }
+        return name
+    }
+    report_error(p["ctx"], "E201", "expected type name, found '" + t["value"] + "'", t["line"], t["col"], "use int, float, string, bool, array, dict, or any")
+    return "any"
+}
+
+export fn parse(ctx: any, tokens: any) -> any {
+    let p = make_parser(ctx, tokens)
+    var stmts = []
+    skip_newlines(p)
+    while peek(p)["kind"] != "EOF" {
+        let before = p["pos"]
+        let stmt = parse_stmt(p)
+        if stmt != null {
+            stmts.push(stmt)
+        }
+        if p["pos"] == before {
+            advance(p)
+        }
+        skip_newlines(p)
+    }
+    return {"k": "Program", "stmts": stmts}
+}
+
+fn parse_block(p: any) -> any {
+    if not expect_op(p, "{", "E202", "blocks start with '{'") {
+        return []
+    }
+    var stmts = []
+    skip_newlines(p)
+    while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+        let before = p["pos"]
+        let stmt = parse_stmt(p)
+        if stmt != null { stmts.push(stmt) }
+        if p["pos"] == before { advance(p) }
+        skip_newlines(p)
+    }
+    expect_op(p, "}", "E202", "add matching '}'")
+    return stmts
+}
+
+fn parse_stmt(p: any) -> any {
+    skip_newlines(p)
+    let t = peek(p)
+    if t["kind"] == "KW" {
+        if t["value"] == "export" {
+            advance(p)
+            return parse_stmt(p)
+        }
+        if t["value"] == "let" or t["value"] == "var" or t["value"] == "const" {
+            let kw = advance(p)["value"]
+            let nt = peek(p)
+            if nt["kind"] != "IDENT" {
+                report_error(p["ctx"], "E201", "expected variable name after '" + kw + "'", nt["line"], nt["col"], "provide an identifier")
+                return null
+            }
+            let name = advance(p)["value"]
+            var ty = ""
+            if match_op(p, ":") {
+                ty = parse_type(p)
+            }
+            expect_op(p, "=", "E201", "initialize variable with '= <expr>'")
+            let val = parse_expr(p)
+            return {"k": "Let", "mutable": kw == "var", "name": name, "ty": ty, "val": val, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "fn" {
+            advance(p)
+            let nt = peek(p)
+            if nt["kind"] != "IDENT" {
+                report_error(p["ctx"], "E201", "expected function name after 'fn'", nt["line"], nt["col"], "give the function a name")
+                return null
+            }
+            let name = advance(p)["value"]
+            expect_op(p, "(", "E202", "add parameter list '(...)'")
+            var params = []
+            while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == ")") {
+                let pt = peek(p)
+                if pt["kind"] != "IDENT" {
+                    report_error(p["ctx"], "E201", "expected parameter name, found '" + pt["value"] + "'", pt["line"], pt["col"], "use an identifier")
+                    advance(p)
+                    break
+                }
+                let pname = advance(p)["value"]
+                var pty = "any"
+                if match_op(p, ":") {
+                    pty = parse_type(p)
+                }
+                params.push({"name": pname, "ty": pty, "line": pt["line"], "col": pt["col"]})
+                if not match_op(p, ",") { break }
+            }
+            expect_op(p, ")", "E202", "close parameter list with ')'")
+            var ret = "any"
+            if match_op(p, "->") {
+                ret = parse_type(p)
+            }
+            let body = parse_block(p)
+            return {"k": "Fn", "name": name, "params": params, "ret": ret, "body": body, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "struct" {
+            advance(p)
+            let nt = peek(p)
+            if nt["kind"] != "IDENT" {
+                report_error(p["ctx"], "E201", "expected struct name", nt["line"], nt["col"], "give the struct a name")
+                return null
+            }
+            let sname = advance(p)["value"]
+            expect_op(p, "{", "E202", "open struct body with '{'")
+            var fields = []
+            skip_newlines(p)
+            while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+                let ft = peek(p)
+                if ft["kind"] != "IDENT" {
+                    advance(p)
+                    skip_newlines(p)
+                    continue
+                }
+                let fname = advance(p)["value"]
+                var fty = "any"
+                if match_op(p, ":") {
+                    fty = parse_type(p)
+                }
+                fields.push({"name": fname, "ty": fty, "line": ft["line"], "col": ft["col"]})
+                match_op(p, ",")
+                skip_newlines(p)
+            }
+            expect_op(p, "}", "E202", "close struct body with '}'")
+            return {"k": "Struct", "name": sname, "fields": fields, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "return" {
+            advance(p)
+            let nxt = peek(p)
+            var val: any = null
+            if nxt["kind"] != "NEWLINE" and nxt["kind"] != "EOF" and not (nxt["kind"] == "OP" and (nxt["value"] == "}" or nxt["value"] == ";")) {
+                val = parse_expr(p)
+            }
+            return {"k": "Return", "val": val, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "break" {
+            advance(p)
+            return {"k": "Break", "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "continue" {
+            advance(p)
+            return {"k": "Continue", "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "if" {
+            advance(p)
+            let cond = parse_expr(p)
+            let then_body = parse_block(p)
+            var else_body = []
+            skip_newlines(p)
+            if match_kw(p, "else") {
+                if peek(p)["kind"] == "KW" and peek(p)["value"] == "if" {
+                    let elif_stmt = parse_stmt(p)
+                    if elif_stmt != null { else_body.push(elif_stmt) }
+                } else {
+                    else_body = parse_block(p)
+                }
+            }
+            return {"k": "If", "cond": cond, "then": then_body, "else": else_body, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "while" {
+            advance(p)
+            let cond = parse_expr(p)
+            let body = parse_block(p)
+            return {"k": "While", "cond": cond, "body": body, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "for" {
+            advance(p)
+            let vt = peek(p)
+            if vt["kind"] != "IDENT" {
+                report_error(p["ctx"], "E201", "expected loop variable name", vt["line"], vt["col"], "use 'for item in items { ... }'")
+                return null
+            }
+            let vname = advance(p)["value"]
+            if not match_kw(p, "in") {
+                let it = peek(p)
+                report_error(p["ctx"], "E201", "expected 'in' after loop variable", it["line"], it["col"], "use 'for " + vname + " in <iter> { ... }'")
+            }
+            let iter_expr = parse_expr(p)
+            let body = parse_block(p)
+            return {"k": "For", "var": vname, "iter": iter_expr, "body": body, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "import" {
+            advance(p)
+            var names = []
+            if match_op(p, "{") {
+                skip_newlines(p)
+                while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+                    let it = peek(p)
+                    if it["kind"] == "IDENT" or it["kind"] == "KW" {
+                        names.push(advance(p)["value"])
+                    } else {
+                        advance(p)
+                    }
+                    skip_newlines(p)
+                    if not match_op(p, ",") { break }
+                    skip_newlines(p)
+                }
+                match_op(p, "}")
+            }
+            while peek(p)["kind"] != "NEWLINE" and peek(p)["kind"] != "EOF" {
+                advance(p)
+            }
+            return {"k": "Import", "names": names, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "throw" {
+            advance(p)
+            let val = parse_expr(p)
+            return {"k": "Throw", "val": val, "line": t["line"], "col": t["col"]}
+        }
+        if t["value"] == "assert" {
+            advance(p)
+            let val = parse_expr(p)
+            return {"k": "Assert", "val": val, "line": t["line"], "col": t["col"]}
+        }
+    }
+    let expr = parse_expr(p)
+    let nt = peek(p)
+    if nt["kind"] == "OP" and (nt["value"] == "=" or nt["value"] == "+=" or nt["value"] == "-=" or nt["value"] == "*=" or nt["value"] == "/=") {
+        let op = advance(p)["value"]
+        let rhs = parse_expr(p)
+        if expr["k"] != "Ident" and expr["k"] != "Index" and expr["k"] != "Field" {
+            report_error(p["ctx"], "E203", "invalid assignment target", expr["line"], expr["col"], "assign to a variable, index, or field")
+            return null
+        }
+        return {"k": "Assign", "op": op, "target": expr, "val": rhs, "line": nt["line"], "col": nt["col"]}
+    }
+    return {"k": "ExprStmt", "expr": expr, "line": expr["line"], "col": expr["col"]}
+}
+
+fn parse_expr(p: any) -> any { return parse_or(p) }
+
+fn parse_or(p: any) -> any {
+    var left = parse_and(p)
+    while true {
+        let nxt = peek_nonl(p)
+        if (nxt["kind"] == "KW" and nxt["value"] == "or") or (nxt["kind"] == "OP" and nxt["value"] == "||") {
+            skip_newlines(p)
+            let op = advance(p)
+            skip_newlines(p)
+            let right = parse_and(p)
+            left = {"k": "Bin", "op": "or", "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else {
+            break
+        }
+    }
+    return left
+}
+
+fn parse_and(p: any) -> any {
+    var left = parse_eq(p)
+    while true {
+        let nxt = peek_nonl(p)
+        if (nxt["kind"] == "KW" and nxt["value"] == "and") or (nxt["kind"] == "OP" and nxt["value"] == "&&") {
+            skip_newlines(p)
+            let op = advance(p)
+            skip_newlines(p)
+            let right = parse_eq(p)
+            left = {"k": "Bin", "op": "and", "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else {
+            break
+        }
+    }
+    return left
+}
+
+fn parse_eq(p: any) -> any {
+    var left = parse_cmp(p)
+    while peek(p)["kind"] == "OP" and (peek(p)["value"] == "==" or peek(p)["value"] == "!=") {
+        let op = advance(p)
+        let right = parse_cmp(p)
+        left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+    }
+    return left
+}
+
+fn parse_cmp(p: any) -> any {
+    var left = parse_add(p)
+    while peek(p)["kind"] == "OP" and (peek(p)["value"] == "<" or peek(p)["value"] == "<=" or peek(p)["value"] == ">" or peek(p)["value"] == ">=") {
+        let op = advance(p)
+        let right = parse_add(p)
+        left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+    }
+    return left
+}
+
+fn parse_add(p: any) -> any {
+    var left = parse_mul(p)
+    while true {
+        let nxt = peek_nonl(p)
+        if nxt["kind"] == "OP" and (nxt["value"] == "+" or nxt["value"] == "-") {
+            if peek(p)["kind"] == "NEWLINE" and nxt["value"] == "-" { break }
+            skip_newlines(p)
+            let op = advance(p)
+            skip_newlines(p)
+            let right = parse_mul(p)
+            left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else {
+            break
+        }
+    }
+    return left
+}
+
+fn parse_mul(p: any) -> any {
+    var left = parse_unary(p)
+    while (peek(p)["kind"] == "OP" and (peek(p)["value"] == "*" or peek(p)["value"] == "/" or peek(p)["value"] == "%")) or (peek(p)["kind"] == "KW" and peek(p)["value"] == "div") {
+        let op = advance(p)
+        let right = parse_unary(p)
+        left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+    }
+    return left
+}
+
+fn parse_unary(p: any) -> any {
+    let t = peek(p)
+    if (t["kind"] == "OP" and (t["value"] == "-" or t["value"] == "!")) or (t["kind"] == "KW" and t["value"] == "not") {
+        advance(p)
+        let inner = parse_unary(p)
+        var op = t["value"]
+        if op == "!" { op = "not" }
+        return {"k": "Un", "op": op, "e": inner, "line": t["line"], "col": t["col"]}
+    }
+    return parse_postfix(p)
+}
+
+fn parse_postfix(p: any) -> any {
+    var expr = parse_primary(p)
+    while true {
+        if match_op(p, "(") {
+            var call_args = []
+            while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == ")") {
+                call_args.push(parse_expr(p))
+                if not match_op(p, ",") { break }
+            }
+            expect_op(p, ")", "E202", "close argument list with ')'")
+            expr = {"k": "Call", "callee": expr, "args": call_args, "line": expr["line"], "col": expr["col"]}
+        } else if match_op(p, "[") {
+            let idx = parse_expr(p)
+            expect_op(p, "]", "E202", "close index with ']'")
+            expr = {"k": "Index", "obj": expr, "idx": idx, "line": expr["line"], "col": expr["col"]}
+        } else if match_op(p, ".") {
+            let mt = peek(p)
+            if mt["kind"] != "IDENT" and mt["kind"] != "KW" {
+                report_error(p["ctx"], "E201", "expected member name after '.'", mt["line"], mt["col"], "provide a field or method name")
+                break
+            }
+            let mname = advance(p)["value"]
+            if match_op(p, "(") {
+                var margs = []
+                while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == ")") {
+                    margs.push(parse_expr(p))
+                    if not match_op(p, ",") { break }
+                }
+                expect_op(p, ")", "E202", "close method arguments with ')'")
+                expr = {"k": "Method", "obj": expr, "name": mname, "args": margs, "line": mt["line"], "col": mt["col"]}
+            } else {
+                expr = {"k": "Field", "obj": expr, "name": mname, "line": mt["line"], "col": mt["col"]}
+            }
+        } else {
+            break
+        }
+    }
+    return expr
+}
+
+fn parse_primary(p: any) -> any {
+    let t = peek(p)
+    if t["kind"] == "INT" {
+        advance(p)
+        return {"k": "Int", "v": int(t["value"]), "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "FLOAT" {
+        advance(p)
+        return {"k": "Float", "v": float(t["value"]), "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "STR" {
+        advance(p)
+        return {"k": "Str", "v": t["value"], "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "KW" and t["value"] == "true" {
+        advance(p)
+        return {"k": "Bool", "v": true, "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "KW" and t["value"] == "false" {
+        advance(p)
+        return {"k": "Bool", "v": false, "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "KW" and t["value"] == "null" {
+        advance(p)
+        return {"k": "Null", "line": t["line"], "col": t["col"]}
+    }
+    if t["kind"] == "IDENT" {
+        advance(p)
+        return {"k": "Ident", "name": t["value"], "line": t["line"], "col": t["col"]}
+    }
+    if match_op(p, "(") {
+        let e = parse_expr(p)
+        expect_op(p, ")", "E202", "add matching ')'")
+        return e
+    }
+    if match_op(p, "[") {
+        var items = []
+        skip_newlines(p)
+        while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "]") {
+            items.push(parse_expr(p))
+            skip_newlines(p)
+            if not match_op(p, ",") { break }
+            skip_newlines(p)
+        }
+        expect_op(p, "]", "E202", "add matching ']'")
+        return {"k": "Array", "items": items, "line": t["line"], "col": t["col"]}
+    }
+    if match_op(p, "{") {
+        var entries = []
+        skip_newlines(p)
+        while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+            let dk = parse_expr(p)
+            skip_newlines(p)
+            expect_op(p, ":", "E201", "separate dict key and value with ':'")
+            skip_newlines(p)
+            let dv = parse_expr(p)
+            entries.push([dk, dv])
+            skip_newlines(p)
+            if not match_op(p, ",") { break }
+            skip_newlines(p)
+        }
+        expect_op(p, "}", "E202", "add matching '}'")
+        return {"k": "Dict", "entries": entries, "line": t["line"], "col": t["col"]}
+    }
+    report_error(p["ctx"], "E201", "unexpected token '" + t["value"] + "'", t["line"], t["col"], "expected an expression")
+    advance(p)
+    return {"k": "Null", "line": t["line"], "col": t["col"]}
+}

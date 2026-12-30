@@ -1,0 +1,5 @@
+bin/pano
+__pycache__/
+*.pyc
+*.o
+*.out

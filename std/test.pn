@@ -1,0 +1,33 @@
+// std/test.pn — Lightweight assertion and test runner helpers.
+
+export fn new_suite(name: string) -> any {
+    return {"name": name, "passed": 0, "failed": 0, "errors": []}
+}
+
+export fn assert_true(suite: any, label: string, cond: bool) {
+    if cond {
+        suite["passed"] = suite["passed"] + 1
+    } else {
+        suite["failed"] = suite["failed"] + 1
+        suite["errors"].push("FAIL: " + label)
+    }
+}
+
+export fn assert_eq(suite: any, label: string, actual: any, expected: any) {
+    if actual == expected {
+        suite["passed"] = suite["passed"] + 1
+    } else {
+        suite["failed"] = suite["failed"] + 1
+        suite["errors"].push("FAIL: " + label + " (got " + str(actual) + ", expected " + str(expected) + ")")
+    }
+}
+
+export fn report(suite: any) -> bool {
+    print("suite " + suite["name"] + ": " + str(suite["passed"]) + " passed, " + str(suite["failed"]) + " failed")
+    var i = 0
+    while i < len(suite["errors"]) {
+        print("  " + suite["errors"][i])
+        i = i + 1
+    }
+    return suite["failed"] == 0
+}

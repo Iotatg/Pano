@@ -1,0 +1,245 @@
+// compiler/vm.pn — Fast direct evaluator for zero-compile-wait `pano run`.
+
+fn make_runtime(prog: any) -> any {
+    var funcs = {}
+    var i = 0
+    while i < len(prog["stmts"]) {
+        let s = prog["stmts"][i]
+        if s["k"] == "Fn" { funcs[s["name"]] = s }
+        i = i + 1
+    }
+    return {"envs": [{}], "funcs": funcs, "ret": false, "ret_val": null, "brk": false, "cont": false}
+}
+
+fn env_get(rt: any, name: string) -> any {
+    var i = len(rt["envs"]) - 1
+    while i >= 0 {
+        let frame = rt["envs"][i]
+        if frame.has(name) { return frame[name] }
+        i = i - 1
+    }
+    return null
+}
+
+fn env_set(rt: any, name: string, value: any) {
+    var i = len(rt["envs"]) - 1
+    while i >= 0 {
+        let frame = rt["envs"][i]
+        if frame.has(name) {
+            frame[name] = value
+            return
+        }
+        i = i - 1
+    }
+    rt["envs"][len(rt["envs"]) - 1][name] = value
+}
+
+fn run_block(rt: any, stmts: any) {
+    var i = 0
+    while i < len(stmts) {
+        run_stmt(rt, stmts[i])
+        if rt["ret"] or rt["brk"] or rt["cont"] { return }
+        i = i + 1
+    }
+}
+
+fn run_stmt(rt: any, s: any) {
+    let k = s["k"]
+    if k == "Let" {
+        rt["envs"][len(rt["envs"]) - 1][s["name"]] = eval_expr(rt, s["val"])
+        return
+    }
+    if k == "Assign" {
+        let val = eval_expr(rt, s["val"])
+        let tgt = s["target"]
+        if tgt["k"] == "Ident" {
+            let cur = env_get(rt, tgt["name"])
+            if s["op"] == "=" { env_set(rt, tgt["name"], val) }
+            else if s["op"] == "+=" { env_set(rt, tgt["name"], cur + val) }
+            else if s["op"] == "-=" { env_set(rt, tgt["name"], cur - val) }
+            else if s["op"] == "*=" { env_set(rt, tgt["name"], cur * val) }
+            else if s["op"] == "/=" { env_set(rt, tgt["name"], cur div val) }
+        } else if tgt["k"] == "Index" {
+            let obj = eval_expr(rt, tgt["obj"])
+            let idx = eval_expr(rt, tgt["idx"])
+            obj[idx] = val
+        }
+        return
+    }
+    if k == "Return" {
+        if s["val"] != null { rt["ret_val"] = eval_expr(rt, s["val"]) }
+        else { rt["ret_val"] = null }
+        rt["ret"] = true
+        return
+    }
+    if k == "Break" { rt["brk"] = true; return }
+    if k == "Continue" { rt["cont"] = true; return }
+    if k == "If" {
+        if eval_expr(rt, s["cond"]) { run_block(rt, s["then"]) }
+        else if len(s["else"]) > 0 { run_block(rt, s["else"]) }
+        return
+    }
+    if k == "While" {
+        while eval_expr(rt, s["cond"]) {
+            run_block(rt, s["body"])
+            if rt["ret"] { return }
+            if rt["brk"] { rt["brk"] = false; break }
+            if rt["cont"] { rt["cont"] = false }
+        }
+        return
+    }
+    if k == "For" {
+        let iter = eval_expr(rt, s["iter"])
+        var i = 0
+        while i < len(iter) {
+            rt["envs"][len(rt["envs"]) - 1][s["var"]] = iter[i]
+            run_block(rt, s["body"])
+            if rt["ret"] { return }
+            if rt["brk"] { rt["brk"] = false; break }
+            if rt["cont"] { rt["cont"] = false }
+            i = i + 1
+        }
+        return
+    }
+    if k == "Assert" {
+        if not eval_expr(rt, s["val"]) {
+            print("assertion failed at line " + str(s["line"]))
+            exit(1)
+        }
+        return
+    }
+    if k == "ExprStmt" {
+        eval_expr(rt, s["expr"])
+        return
+    }
+}
+
+fn eval_expr(rt: any, e: any) -> any {
+    let k = e["k"]
+    if k == "Int" or k == "Float" or k == "Str" or k == "Bool" { return e["v"] }
+    if k == "Null" { return null }
+    if k == "Ident" { return env_get(rt, e["name"]) }
+    if k == "Array" {
+        var out = []
+        var i = 0
+        while i < len(e["items"]) {
+            out.push(eval_expr(rt, e["items"][i]))
+            i = i + 1
+        }
+        return out
+    }
+    if k == "Dict" {
+        var out = {}
+        var i = 0
+        while i < len(e["entries"]) {
+            let pair = e["entries"][i]
+            out[eval_expr(rt, pair[0])] = eval_expr(rt, pair[1])
+            i = i + 1
+        }
+        return out
+    }
+    if k == "Un" {
+        let val = eval_expr(rt, e["e"])
+        if e["op"] == "not" { return not val }
+        return -val
+    }
+    if k == "Bin" {
+        let op = e["op"]
+        if op == "and" {
+            let lv = eval_expr(rt, e["l"])
+            if not lv { return false }
+            return eval_expr(rt, e["r"])
+        }
+        if op == "or" {
+            let lv = eval_expr(rt, e["l"])
+            if lv { return true }
+            return eval_expr(rt, e["r"])
+        }
+        let l = eval_expr(rt, e["l"])
+        let r = eval_expr(rt, e["r"])
+        if op == "+" { return l + r }
+        if op == "-" { return l - r }
+        if op == "*" { return l * r }
+        if op == "/" or op == "div" { return l div r }
+        if op == "%" { return l % r }
+        if op == "==" { return l == r }
+        if op == "!=" { return l != r }
+        if op == "<" { return l < r }
+        if op == "<=" { return l <= r }
+        if op == ">" { return l > r }
+        if op == ">=" { return l >= r }
+    }
+    if k == "Index" {
+        return eval_expr(rt, e["obj"])[eval_expr(rt, e["idx"])]
+    }
+    if k == "Call" {
+        let callee = e["callee"]
+        var vals = []
+        var i = 0
+        while i < len(e["args"]) {
+            vals.push(eval_expr(rt, e["args"][i]))
+            i = i + 1
+        }
+        if callee["k"] == "Ident" {
+            let name = callee["name"]
+            if name == "print" {
+                var parts = []
+                var j = 0
+                while j < len(vals) { parts.push(str(vals[j])); j = j + 1 }
+                print(parts.join(" "))
+                return null
+            }
+            if name == "len" { return len(vals[0]) }
+            if name == "str" { return str(vals[0]) }
+            if name == "int" { return int(vals[0]) }
+            if name == "float" { return float(vals[0]) }
+            if name == "abs" { return abs(vals[0]) }
+            if name == "type_of" { return type_of(vals[0]) }
+            if name == "range" {
+                if len(vals) == 1 { return range(vals[0]) }
+                if len(vals) == 2 { return range(vals[0], vals[1]) }
+                return range(vals[0], vals[1], vals[2])
+            }
+            if rt["funcs"].has(name) {
+                let fn_node = rt["funcs"][name]
+                var frame = {}
+                var p = 0
+                while p < len(fn_node["params"]) {
+                    frame[fn_node["params"][p]["name"]] = vals[p]
+                    p = p + 1
+                }
+                rt["envs"].push(frame)
+                run_block(rt, fn_node["body"])
+                let result = rt["ret_val"]
+                rt["ret"] = false
+                rt["ret_val"] = null
+                rt["envs"].pop()
+                return result
+            }
+        }
+    }
+    if k == "Method" {
+        let obj = eval_expr(rt, e["obj"])
+        if e["name"] == "push" { obj.push(eval_expr(rt, e["args"][0])); return null }
+        if e["name"] == "pop" { return obj.pop() }
+        if e["name"] == "len" { return len(obj) }
+        if e["name"] == "has" { return obj.has(eval_expr(rt, e["args"][0])) }
+        if e["name"] == "upper" { return upper(obj) }
+        if e["name"] == "lower" { return lower(obj) }
+        if e["name"] == "trim" { return trim(obj) }
+    }
+    return null
+}
+
+export fn execute(prog: any) {
+    let rt = make_runtime(prog)
+    var i = 0
+    while i < len(prog["stmts"]) {
+        let s = prog["stmts"][i]
+        if s["k"] != "Fn" and s["k"] != "Struct" and s["k"] != "Import" {
+            run_stmt(rt, s)
+            if rt["ret"] { break }
+        }
+        i = i + 1
+    }
+}

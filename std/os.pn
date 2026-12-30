@@ -1,0 +1,132 @@
+// std/os.pn — Deterministic userspace microkernel written purely in Pano.
+// Note: models page allocation, in-memory VFS, round-robin scheduler, IPC pipes,
+// and shell commands in userspace (not a bare-metal BIOS/UEFI bootloader).
+
+export fn create_kernel(total_pages: int) -> any {
+    var pages = []
+    var i = 0
+    while i < total_pages {
+        pages.push(0)
+        i = i + 1
+    }
+    return {
+        "pages": pages,
+        "files": {},
+        "procs": [],
+        "next_pid": 1,
+        "pipes": {},
+        "log": [],
+    }
+}
+
+export fn alloc_page(kernel: any, owner_pid: int) -> int {
+    let pages = kernel["pages"]
+    var i = 0
+    while i < len(pages) {
+        if pages[i] == 0 {
+            pages[i] = owner_pid
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+export fn free_page(kernel: any, page_id: int) -> bool {
+    let pages = kernel["pages"]
+    if page_id < 0 or page_id >= len(pages) { return false }
+    pages[page_id] = 0
+    return true
+}
+
+export fn free_page_count(kernel: any) -> int {
+    let pages = kernel["pages"]
+    var count = 0
+    var i = 0
+    while i < len(pages) {
+        if pages[i] == 0 { count = count + 1 }
+        i = i + 1
+    }
+    return count
+}
+
+export fn vfs_write(kernel: any, path: string, data: string) {
+    kernel["files"][path] = data
+}
+
+export fn vfs_read(kernel: any, path: string) -> string {
+    if not kernel["files"].has(path) { return "" }
+    return kernel["files"][path]
+}
+
+export fn vfs_exists(kernel: any, path: string) -> bool {
+    return kernel["files"].has(path)
+}
+
+export fn spawn_process(kernel: any, name: string, priority: int) -> int {
+    let pid = kernel["next_pid"]
+    kernel["next_pid"] = pid + 1
+    kernel["procs"].push({"pid": pid, "name": name, "priority": priority, "state": "ready", "ticks": 0})
+    return pid
+}
+
+export fn tick_scheduler(kernel: any) -> int {
+    var best_idx = -1
+    var best_prio = -1
+    let procs = kernel["procs"]
+    var i = 0
+    while i < len(procs) {
+        let p = procs[i]
+        if p["state"] == "ready" and p["priority"] > best_prio {
+            best_prio = p["priority"]
+            best_idx = i
+        }
+        i = i + 1
+    }
+    if best_idx < 0 { return -1 }
+    let chosen = procs[best_idx]
+    chosen["ticks"] = chosen["ticks"] + 1
+    return chosen["pid"]
+}
+
+export fn ipc_send(kernel: any, pipe_name: string, message: string) {
+    if not kernel["pipes"].has(pipe_name) {
+        kernel["pipes"][pipe_name] = []
+    }
+    kernel["pipes"][pipe_name].push(message)
+}
+
+export fn ipc_recv(kernel: any, pipe_name: string) -> string {
+    if not kernel["pipes"].has(pipe_name) { return "" }
+    let q = kernel["pipes"][pipe_name]
+    if len(q) == 0 { return "" }
+    let head = q[0]
+    var rest = []
+    var i = 1
+    while i < len(q) {
+        rest.push(q[i])
+        i = i + 1
+    }
+    kernel["pipes"][pipe_name] = rest
+    return head
+}
+
+export fn shell_exec(kernel: any, command: string) -> string {
+    let parts = trim(command).split(" ")
+    if len(parts) == 0 or parts[0] == "" { return "" }
+    let op = parts[0]
+    if op == "uname" { return "PanoOS 1.0 (userspace microkernel)" }
+    if op == "mem" { return "free_pages=" + str(free_page_count(kernel)) + "/" + str(len(kernel["pages"])) }
+    if op == "ps" {
+        var names = []
+        var i = 0
+        while i < len(kernel["procs"]) {
+            let p = kernel["procs"][i]
+            names.push(str(p["pid"]) + ":" + p["name"] + "(" + p["state"] + ")")
+            i = i + 1
+        }
+        return names.join(" ")
+    }
+    if op == "cat" and len(parts) >= 2 { return vfs_read(kernel, parts[1]) }
+    return "unknown command: " + op
+}

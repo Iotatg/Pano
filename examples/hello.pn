@@ -1,0 +1,7 @@
+// examples/hello.pn — Minimal Pano program.
+
+fn greet(name: string) -> string {
+    return "Hello, " + name + "!"
+}
+
+print(greet("Pano"))

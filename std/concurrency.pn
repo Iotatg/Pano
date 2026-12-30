@@ -1,0 +1,49 @@
+// std/concurrency.pn — Deterministic channels, task queues, and lock state.
+
+export fn new_channel(capacity: int) -> any {
+    return {"capacity": capacity, "items": [], "closed": false}
+}
+
+export fn channel_send(ch: any, value: any) -> bool {
+    if ch["closed"] { return false }
+    if len(ch["items"]) >= ch["capacity"] { return false }
+    ch["items"].push(value)
+    return true
+}
+
+export fn channel_recv(ch: any) -> any {
+    if len(ch["items"]) == 0 {
+        return {"ok": false, "value": null}
+    }
+    let head = ch["items"][0]
+    var rest = []
+    var i = 1
+    while i < len(ch["items"]) {
+        rest.push(ch["items"][i])
+        i = i + 1
+    }
+    ch["items"] = rest
+    return {"ok": true, "value": head}
+}
+
+export fn channel_close(ch: any) {
+    ch["closed"] = true
+}
+
+export fn new_lock() -> any {
+    return {"held": false, "owner": ""}
+}
+
+export fn lock_acquire(lock: any, owner: string) -> bool {
+    if lock["held"] { return false }
+    lock["held"] = true
+    lock["owner"] = owner
+    return true
+}
+
+export fn lock_release(lock: any, owner: string) -> bool {
+    if not lock["held"] or lock["owner"] != owner { return false }
+    lock["held"] = false
+    lock["owner"] = ""
+    return true
+}

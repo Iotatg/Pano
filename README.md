@@ -1,0 +1,75 @@
+# Pano
+
+Pano (`.pn`) is a fast, clean, self-hosted programming language written in pure
+Pano with English-named standard libraries, instant pre-compile static error
+checking, and compact native C11 builds.
+
+## Layout
+
+```text
+compiler/   Self-hosted Pano compiler (100% .pn)
+  token.pn        Token types and keyword table
+  diagnostics.pn  Structured errors/warnings, JSON output, typo suggestions
+  lexer.pn        Single-pass O(n) byte-array tokenizer (UTF-8 safe)
+  ast.pn          AST summary helpers
+  parser.pn       Recursive-descent parser
+  checker.pn      Pre-compile static checker (types, scope, mutability, returns)
+  codegen.pn      Minimal C11 emitter for fast native compilation
+  vm.pn           Direct AST evaluator for instant `pano run`
+  fmt.pn          Idempotent source formatter
+  main.pn         Unified CLI entrypoint
+
+std/        Standard library (100% English names, pure .pn)
+  math.pn         Numeric constants and helpers
+  text.pn         String helpers and casing transforms
+  collections.pn  List/functional helpers
+  path.pn         POSIX path manipulation
+  fs.pn           Synchronous filesystem helpers
+  guard.pn        Contracts, budgets, diffs, typed tool specs, redaction
+  safety.pn       Capability checks, bounds guards, secret wrappers
+  concurrency.pn  Bounded channels and lock state
+  policy.pn       Circuit breakers, deadlines, retry policies
+  os.pn           Deterministic userspace microkernel model
+  sys.pn          Binary LE encoding, checksums, ELF64 magic
+  test.pn         Lightweight assertion suite
+
+examples/   Runnable .pn programs
+tests/      Compiler tests and reproducible rustc benchmark
+docs/       Language reference
+bin/        Compiled native `pano` binary and `pano-build` wrapper
+```
+
+## Quick Start
+
+```sh
+# Build the native self-hosted compiler (bootstrapped once)
+make build
+
+# Pre-compile static error checking (native binary, ~1 ms cold)
+./bin/pano check examples/fib.pn
+./bin/pano check examples/errors_demo.pn --json
+
+# Instant execution without calling gcc
+./bin/pano run examples/fib.pn
+
+# Fast native compile (-O0) or optimized release compile (-O3)
+./bin/pano-build examples/fib.pn -o /tmp/fib
+./bin/pano-build examples/fib.pn -o /tmp/fib-rel --release
+
+# Format source files
+./bin/pano fmt examples/hello.pn
+
+# Run tests and honest benchmark vs rustc
+make test
+make bench
+```
+
+## Status & Scope
+
+- `compiler/*.pn` is compiled directly to a standalone native binary
+  (`bin/pano`) with zero Python runtime dependency at execution time.
+- Every module, symbol, and diagnostic uses standard English naming (like Rust
+  and Python).
+- `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal
+  x86 BIOS/UEFI bootloader.
+- See [`docs/language.md`](docs/language.md) for syntax, types, and error codes.

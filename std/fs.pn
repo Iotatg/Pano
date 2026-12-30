@@ -1,0 +1,33 @@
+// std/fs.pn — Synchronous filesystem helpers.
+
+export fn read_text(path: string) -> string {
+    return read_file(path)
+}
+
+export fn write_text(path: string, content: string) {
+    write_file(path, content)
+}
+
+export fn append_text(path: string, content: string) {
+    append_file(path, content)
+}
+
+export fn exists(path: string) -> bool {
+    return file_exists(path)
+}
+
+export fn read_all_bytes(path: string) -> any {
+    return read_bytes(path)
+}
+
+export fn write_all_bytes(path: string, data: any) -> int {
+    return write_bytes(path, data)
+}
+
+export fn list_entries(path: string) -> any {
+    return list_dir(path)
+}
+
+export fn create_dir(path: string) {
+    make_dir(path)
+}

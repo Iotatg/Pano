@@ -1,0 +1,33 @@
+// std/policy.pn — Resilience helpers: retry policies, circuit breakers, deadlines.
+
+export fn new_circuit_breaker(failure_limit: int) -> any {
+    return {"limit": failure_limit, "failures": 0, "open": false}
+}
+
+export fn breaker_allow(cb: any) -> bool {
+    return not cb["open"]
+}
+
+export fn breaker_record_success(cb: any) {
+    cb["failures"] = 0
+    cb["open"] = false
+}
+
+export fn breaker_record_failure(cb: any) {
+    cb["failures"] = cb["failures"] + 1
+    if cb["failures"] >= cb["limit"] {
+        cb["open"] = true
+    }
+}
+
+export fn new_deadline(limit_ms: float) -> any {
+    return {"start": now(), "limit_ms": limit_ms}
+}
+
+export fn deadline_expired(dl: any) -> bool {
+    return (now() - dl["start"]) * 1000.0 >= dl["limit_ms"]
+}
+
+export fn new_retry_policy(max_attempts: int, delay_ms: int) -> any {
+    return {"max_attempts": max_attempts, "delay_ms": delay_ms}
+}

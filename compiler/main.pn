@@ -1,0 +1,137 @@
+// compiler/main.pn — Unified CLI for the self-hosted Pano compiler.
+
+import { make_context, format_human, format_json } from "./diagnostics"
+import { tokenize } from "./lexer"
+import { parse } from "./parser"
+import { summarize_program } from "./ast"
+import { check } from "./checker"
+import { emit_c } from "./codegen"
+import { execute } from "./vm"
+import { format_source } from "./fmt"
+
+let VERSION = "1.0.0-alpha"
+
+fn print_usage() {
+    print("pano " + VERSION + " — self-hosted Pano compiler")
+    print("usage:")
+    print("  pano check <file.pn> [--json] [--strict]")
+    print("  pano run <file.pn>")
+    print("  pano emit-c <file.pn> [-o out.c]")
+    print("  pano ast <file.pn>")
+    print("  pano fmt <file.pn> [--write]")
+    print("  pano lex <file.pn>")
+    print("  pano version")
+}
+
+let argv = args()
+if len(argv) == 0 or argv[0] == "--help" or argv[0] == "-h" {
+    print_usage()
+    exit(0)
+}
+
+let cmd = argv[0]
+if cmd == "version" {
+    print("pano " + VERSION)
+    exit(0)
+}
+
+if len(argv) < 2 {
+    print("error: missing input file path")
+    print_usage()
+    exit(2)
+}
+
+let path = argv[1]
+if not file_exists(path) {
+    print("error: file not found: " + path)
+    exit(1)
+}
+
+var as_json = false
+var strict = false
+var write_fmt = false
+var out_path = ""
+var i = 2
+while i < len(argv) {
+    if argv[i] == "--json" { as_json = true }
+    else if argv[i] == "--strict" { strict = true }
+    else if argv[i] == "--write" { write_fmt = true }
+    else if argv[i] == "-o" and i + 1 < len(argv) {
+        out_path = argv[i + 1]
+        i = i + 1
+    }
+    i = i + 1
+}
+
+let source = read_file(path)
+
+if cmd == "fmt" {
+    let formatted = format_source(source)
+    if write_fmt {
+        write_file(path, formatted)
+    } else {
+        print(formatted)
+    }
+    exit(0)
+}
+
+let t0 = now()
+let ctx = make_context(path, source)
+let tokens = tokenize(ctx)
+
+if cmd == "lex" {
+    var k = 0
+    while k < len(tokens) {
+        let tk = tokens[k]
+        print(str(tk["line"]) + ":" + str(tk["col"]) + " " + tk["kind"] + " " + tk["value"])
+        k = k + 1
+    }
+    exit(0)
+}
+
+let prog = parse(ctx, tokens)
+if cmd == "ast" {
+    print(summarize_program(prog))
+    exit(0)
+}
+
+check(ctx, prog)
+let elapsed_ms = (now() - t0) * 1000.0
+
+if cmd == "check" {
+    if as_json {
+        print(format_json(ctx, elapsed_ms))
+    } else {
+        let report = format_human(ctx)
+        if len(report) > 0 { print(report) }
+        print("checked " + path + " in " + str(elapsed_ms) + " ms — " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s)")
+    }
+    if ctx["errors"] > 0 or (strict and ctx["warnings"] > 0) { exit(1) }
+    exit(0)
+}
+
+if ctx["errors"] > 0 {
+    let report = format_human(ctx)
+    if len(report) > 0 { print(report) }
+    print("aborted before compile — " + str(ctx["errors"]) + " error(s) caught in " + str(elapsed_ms) + " ms")
+    exit(1)
+}
+
+if cmd == "emit-c" {
+    let c_src = emit_c(prog)
+    if out_path != "" {
+        write_file(out_path, c_src)
+    } else {
+        print(c_src)
+    }
+    exit(0)
+}
+
+if cmd == "run" {
+    execute(prog)
+    exit(0)
+}
+
+print("error: unknown command '" + cmd + "'")
+print_usage()
+exit(2)

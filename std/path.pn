@@ -1,0 +1,68 @@
+// std/path.pn — POSIX path helpers.
+
+export let SEP = "/"
+
+export fn is_absolute(path: string) -> bool {
+    return starts_with(path, "/")
+}
+
+export fn normalize(path: string) -> string {
+    if len(path) == 0 { return "." }
+    let absolute = is_absolute(path)
+    let raw_parts = path.split("/")
+    var stack = []
+    var i = 0
+    while i < len(raw_parts) {
+        let part = raw_parts[i]
+        if part == "" or part == "." {
+            i = i + 1
+            continue
+        }
+        if part == ".." {
+            if len(stack) > 0 and stack[len(stack) - 1] != ".." {
+                stack.pop()
+            } else if not absolute {
+                stack.push("..")
+            }
+        } else {
+            stack.push(part)
+        }
+        i = i + 1
+    }
+    let joined = stack.join("/")
+    if absolute { return "/" + joined }
+    if len(joined) == 0 { return "." }
+    return joined
+}
+
+export fn join_path(a: string, b: string) -> string {
+    if len(a) == 0 { return normalize(b) }
+    if len(b) == 0 { return normalize(a) }
+    if is_absolute(b) { return normalize(b) }
+    return normalize(a + "/" + b)
+}
+
+export fn basename(path: string) -> string {
+    let norm = normalize(path)
+    if norm == "/" { return "/" }
+    let parts = norm.split("/")
+    return parts[len(parts) - 1]
+}
+
+export fn dirname(path: string) -> string {
+    let norm = normalize(path)
+    if norm == "/" { return "/" }
+    let parts = norm.split("/")
+    if len(parts) <= 1 { return "." }
+    parts.pop()
+    let joined = parts.join("/")
+    if len(joined) == 0 { return "/" }
+    return joined
+}
+
+export fn extname(path: string) -> string {
+    let base = basename(path)
+    let idx = index_of(base, ".")
+    if idx <= 0 { return "" }
+    return substring(base, idx, len(base))
+}

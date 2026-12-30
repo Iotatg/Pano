@@ -1,0 +1,31 @@
+// compiler/fmt.pn — Clean idempotent source formatter for Pano (.pn).
+
+export fn format_source(source: string) -> string {
+    let lines = source.split("\n")
+    var out = []
+    var blank_run = 0
+    var i = 0
+    while i < len(lines) {
+        var line = lines[i]
+        // Strip trailing spaces and tabs without touching leading indentation.
+        var end = len(line)
+        while end > 0 and (line[end - 1] == " " or line[end - 1] == "\t" or line[end - 1] == "\r") {
+            end = end - 1
+        }
+        line = substring(line, 0, end)
+        if len(line) == 0 {
+            blank_run = blank_run + 1
+            if blank_run <= 1 and len(out) > 0 {
+                out.push("")
+            }
+        } else {
+            blank_run = 0
+            out.push(line)
+        }
+        i = i + 1
+    }
+    while len(out) > 0 and out[len(out) - 1] == "" {
+        out.pop()
+    }
+    return out.join("\n") + "\n"
+}

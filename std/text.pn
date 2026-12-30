@@ -1,0 +1,97 @@
+// std/text.pn — String manipulation and casing helpers.
+
+export fn repeat_text(text: string, count: int) -> string {
+    var out = ""
+    var i = 0
+    while i < count {
+        out = out + text
+        i = i + 1
+    }
+    return out
+}
+
+export fn pad_left(text: string, width: int, fill: string) -> string {
+    let needed = width - len(text)
+    if needed <= 0 { return text }
+    return repeat_text(fill, needed) + text
+}
+
+export fn pad_right(text: string, width: int, fill: string) -> string {
+    let needed = width - len(text)
+    if needed <= 0 { return text }
+    return text + repeat_text(fill, needed)
+}
+
+export fn reverse_text(text: string) -> string {
+    var out = ""
+    var i = len(text) - 1
+    while i >= 0 {
+        out = out + text[i]
+        i = i - 1
+    }
+    return out
+}
+
+export fn contains_text(text: string, needle: string) -> bool {
+    return index_of(text, needle) >= 0
+}
+
+fn is_alnum_char(ch: string) -> bool {
+    let c = ord(ch)
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
+}
+
+export fn words(text: string) -> any {
+    var out = []
+    var cur = ""
+    var i = 0
+    while i < len(text) {
+        let ch = text[i]
+        if is_alnum_char(ch) {
+            cur = cur + ch
+        } else if len(cur) > 0 {
+            out.push(cur)
+            cur = ""
+        }
+        i = i + 1
+    }
+    if len(cur) > 0 { out.push(cur) }
+    return out
+}
+
+export fn snake_case(text: string) -> string {
+    let parts = words(text)
+    var lowered = []
+    var i = 0
+    while i < len(parts) {
+        lowered.push(lower(parts[i]))
+        i = i + 1
+    }
+    return lowered.join("_")
+}
+
+export fn camel_case(text: string) -> string {
+    let parts = words(text)
+    if len(parts) == 0 { return "" }
+    var out = lower(parts[0])
+    var i = 1
+    while i < len(parts) {
+        let p = lower(parts[i])
+        if len(p) > 0 {
+            out = out + upper(p[0]) + substring(p, 1, len(p))
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn slugify(text: string) -> string {
+    let parts = words(text)
+    var lowered = []
+    var i = 0
+    while i < len(parts) {
+        lowered.push(lower(parts[i]))
+        i = i + 1
+    }
+    return lowered.join("-")
+}
