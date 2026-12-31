@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.6.0] - 2026-12-31
+
+### Added
+- **Array & UTF-8 string slicing (`arr[a:b]`, `s[a:b]`, `[:b]`, `[a:]`, `[:]`)**
+  across the parser, static checker (preserving `string`/`array` return types),
+  full C11 backend (`pn_slice`, code-point aware), JS/WebGL2 backend
+  (`__pano.slice` with surrogate-pair handling), and AST interpreter (`vm.pn`),
+  with negative indices and out-of-bounds clamping.
+- **Tests:** `tests/test_v260.pn` and 3-backend slicing parity check in
+  `bin/pano-test`.
+
 ## [2.5.0] - 2026-12-31
 
 ### Added

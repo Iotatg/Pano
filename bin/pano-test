@@ -413,9 +413,41 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$meth_pn"
 
+# 5b. 3-backend slicing parity (arrays + UTF-8 strings + negative indices)
+slice_pn="/tmp/pano_slice_parity.pn"
+cat <<'EOF' > "$slice_pn"
+let xs = [10, 20, 30, 40, 50]
+print(xs[1:4].join(","))
+print(xs[:2].join(","))
+print(xs[3:].join(","))
+print(xs[-2:].join(","))
+print(xs[:-2].join(","))
+print(len(xs[4:1]))
+print(xs[-9:99].join(","))
+let s = "hello world"
+print(s[0:5])
+print(s[-5:])
+print(s[6:].upper())
+print(s[:])
+print(len("a\u03b1\uD83D\uDE00z"[1:3]))
+print("a\u03b1\uD83D\uDE00z"[-2:])
+EOF
+if command -v node >/dev/null 2>&1; then
+    "$PANO" run "$slice_pn" >/tmp/pano_s1.out 2>&1
+    "$PANO" build "$slice_pn" -o /tmp/pano_s_bin >/dev/null 2>&1 && /tmp/pano_s_bin >/tmp/pano_s2.out 2>&1
+    "$PANO" emit-js "$slice_pn" -o /tmp/pano_s.js >/dev/null 2>&1 && node /tmp/pano_s.js >/tmp/pano_s3.out 2>&1
+    if diff -u /tmp/pano_s1.out /tmp/pano_s2.out >/dev/null && diff -u /tmp/pano_s1.out /tmp/pano_s3.out >/dev/null; then
+        pass "3-backend parity: array & UTF-8 string slicing (negative/open/clamped)"
+    else
+        fail "3-backend slicing parity" "$(diff -u /tmp/pano_s2.out /tmp/pano_s3.out 2>&1 || diff -u /tmp/pano_s1.out /tmp/pano_s2.out 2>&1)"
+    fi
+    rm -f /tmp/pano_s1.out /tmp/pano_s2.out /tmp/pano_s3.out /tmp/pano_s_bin /tmp/pano_s.js
+fi
+rm -f "$slice_pn"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

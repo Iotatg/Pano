@@ -458,9 +458,27 @@ fn parse_postfix(p: any) -> any {
             expect_op(p, ")", "E202", "close argument list with ')'")
             expr = {"k": "Call", "callee": expr, "args": call_args, "line": expr["line"], "col": expr["col"]}
         } else if match_op(p, "[") {
-            let idx = parse_expr(p)
-            expect_op(p, "]", "E202", "close index with ']'")
-            expr = {"k": "Index", "obj": expr, "idx": idx, "line": expr["line"], "col": expr["col"]}
+            var sstart = null
+            var is_slice = false
+            if match_op(p, ":") {
+                is_slice = true
+            } else {
+                sstart = parse_expr(p)
+                if match_op(p, ":") {
+                    is_slice = true
+                }
+            }
+            if is_slice {
+                var send = null
+                if not (peek(p)["kind"] == "OP" and peek(p)["value"] == "]") {
+                    send = parse_expr(p)
+                }
+                expect_op(p, "]", "E202", "close slice with ']'")
+                expr = {"k": "Slice", "obj": expr, "start": sstart, "end": send, "line": expr["line"], "col": expr["col"]}
+            } else {
+                expect_op(p, "]", "E202", "close index with ']'")
+                expr = {"k": "Index", "obj": expr, "idx": sstart, "line": expr["line"], "col": expr["col"]}
+            }
         } else if match_op(p, ".") {
             let mt = peek(p)
             if mt["kind"] != "IDENT" and mt["kind"] != "KW" {

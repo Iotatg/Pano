@@ -719,6 +719,14 @@ fn check_expr(c: any, e: any) -> string {
         check_expr(c, e["idx"])
         return "any"
     }
+    if k == "Slice" {
+        let ot = check_expr(c, e["obj"])
+        if e["start"] != null { check_expr(c, e["start"]) }
+        if e["end"] != null { check_expr(c, e["end"]) }
+        if ot == "string" { return "string" }
+        if ot == "array" { return "array" }
+        return "any"
+    }
     if k == "Method" {
         check_expr(c, e["obj"])
         var i = 0

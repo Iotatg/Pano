@@ -239,6 +239,13 @@ fn js_emit_expr(state: any, e: any) -> string {
     if k == "Index" {
         return "__pano.get(" + js_emit_expr(state, e["obj"]) + ", " + js_emit_expr(state, e["idx"]) + ")"
     }
+    if k == "Slice" {
+        var sc = "null"
+        if e["start"] != null { sc = js_emit_expr(state, e["start"]) }
+        var ec = "null"
+        if e["end"] != null { ec = js_emit_expr(state, e["end"]) }
+        return "__pano.slice(" + js_emit_expr(state, e["obj"]) + ", " + sc + ", " + ec + ")"
+    }
     if k == "Field" {
         return "__pano.field(" + js_emit_expr(state, e["obj"]) + ", \"" + js_str_escape(e["name"]) + "\")"
     }

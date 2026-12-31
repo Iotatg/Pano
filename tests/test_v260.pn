@@ -1,0 +1,48 @@
+// tests/test_v260.pn — Pano v2.6.0 test suite: array & UTF-8 string slicing across all backends.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+
+let s = new_suite("pano-v2.6.0")
+
+// Array slicing
+let nums = [10, 20, 30, 40, 50]
+assert_eq(s, "arr[1:4]", nums[1:4].join(","), "20,30,40")
+assert_eq(s, "arr[:2]", nums[:2].join(","), "10,20")
+assert_eq(s, "arr[3:]", nums[3:].join(","), "40,50")
+assert_eq(s, "arr[:]", nums[:].join(","), "10,20,30,40,50")
+assert_eq(s, "arr[-2:]", nums[-2:].join(","), "40,50")
+assert_eq(s, "arr[:-2]", nums[:-2].join(","), "10,20,30")
+assert_eq(s, "arr[-4:-1]", nums[-4:-1].join(","), "20,30,40")
+assert_eq(s, "arr inverted empty", len(nums[4:2]), 0)
+assert_eq(s, "arr clamped oob", nums[-99:99].join(","), "10,20,30,40,50")
+
+// Copy independence (slicing creates a new array)
+var copy = nums[:]
+copy[0] = 999
+assert_eq(s, "slice copy independent", nums[0], 10)
+
+// String slicing (ASCII + chained methods)
+let word = "hello world"
+assert_eq(s, "str[0:5]", word[0:5], "hello")
+assert_eq(s, "str[6:]", word[6:], "world")
+assert_eq(s, "str[:5]", word[:5], "hello")
+assert_eq(s, "str[-5:]", word[-5:], "world")
+assert_eq(s, "str[:-6]", word[:-6], "hello")
+assert_eq(s, "str[:] copy", word[:], "hello world")
+assert_eq(s, "str inverted empty", word[5:2], "")
+assert_eq(s, "str clamped oob", word[-50:50], "hello world")
+assert_eq(s, "str slice chained upper", word[0:5].upper(), "HELLO")
+
+// UTF-8 code-point aware string slicing (BMP + astral emoji)
+let u = "a\u03b1\uD83D\uDE00z"
+assert_eq(s, "utf8 slice len", len(u), 4)
+assert_eq(s, "utf8 slice [1:3]", u[1:3], "\u03b1\uD83D\uDE00")
+assert_eq(s, "utf8 slice [-2:]", u[-2:], "\uD83D\uDE00z")
+assert_eq(s, "utf8 slice [2:3]", len(u[2:3]), 1)
+
+// Empty array/string slices
+let empty_a = []
+assert_eq(s, "empty arr slice", len(empty_a[0:5]), 0)
+assert_eq(s, "empty str slice", ""[0:5], "")
+
+report(s)

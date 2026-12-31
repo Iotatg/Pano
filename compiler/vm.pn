@@ -208,6 +208,31 @@ fn eval_expr(rt: any, e: any) -> any {
     if k == "Index" {
         return eval_expr(rt, e["obj"])[eval_expr(rt, e["idx"])]
     }
+    if k == "Slice" {
+        let obj = eval_expr(rt, e["obj"])
+        let n = len(obj)
+        var st = 0
+        if e["start"] != null { st = eval_expr(rt, e["start"]) }
+        var en = n
+        if e["end"] != null { en = eval_expr(rt, e["end"]) }
+        if st < 0 { st = st + n }
+        if en < 0 { en = en + n }
+        if st < 0 { st = 0 }
+        if st > n { st = n }
+        if en < 0 { en = 0 }
+        if en > n { en = n }
+        if type_of(obj) == "string" {
+            if en <= st { return "" }
+            return substring(obj, st, en)
+        }
+        var out = []
+        var si = st
+        while si < en {
+            out.push(obj[si])
+            si = si + 1
+        }
+        return out
+    }
     if k == "Field" {
         return eval_expr(rt, e["obj"])[e["name"]]
     }

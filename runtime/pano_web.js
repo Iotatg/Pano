@@ -110,6 +110,31 @@
     }
     return null;
   }
+  function slice(obj, start, end) {
+    if (obj === null || obj === undefined) return null;
+    if (typeof obj === "string") {
+      var cps = Array.from(obj);
+      var n = cps.length;
+      var s = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
+      var e = (end === null || end === undefined) ? n : Math.trunc(num(end));
+      if (s < 0) s += n;
+      if (e < 0) e += n;
+      if (s < 0) s = 0; else if (s > n) s = n;
+      if (e < 0) e = 0; else if (e > n) e = n;
+      return s >= e ? "" : cps.slice(s, e).join("");
+    }
+    if (Array.isArray(obj)) {
+      var an = obj.length;
+      var as = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
+      var ae = (end === null || end === undefined) ? an : Math.trunc(num(end));
+      if (as < 0) as += an;
+      if (ae < 0) ae += an;
+      if (as < 0) as = 0; else if (as > an) as = an;
+      if (ae < 0) ae = 0; else if (ae > an) ae = an;
+      return as >= ae ? [] : obj.slice(as, ae);
+    }
+    throw new Error("cannot slice value");
+  }
   function set(obj, idx, val) {
     if (Array.isArray(obj)) {
       var j = num(idx);
@@ -879,7 +904,7 @@
     debug: function () { return {frames:G.frames, fps:G.fps, animating:G.animating, cw:G.width, ch:G.height, programs:G.programs.length, textures:G.textures.length, buffers:G.buffers.length, glErr:G.gl ? G.gl.getError() : -1}; },
     fmt: fmt, truthy: truthy, deepEq: deepEq, num: num,
     add: add, sub: sub, mul: mul, div: div, fdiv: fdiv, idiv: idiv, mod: mod, cmp: cmp,
-    get: get, set: set, field: field, makeDict: makeDict,
+    get: get, set: set, slice: slice, field: field, makeDict: makeDict,
     iterable: iterable, range: range, method: method, len: len,
     utf8Bytes: utf8Bytes, utf8String: utf8String, print: print,
     call: call, gl: G

@@ -237,6 +237,13 @@ fn emit_full_expr(state: any, e: any) -> string {
     if k == "Index" {
         return "pn_get(" + emit_full_expr(state, e["obj"]) + ", " + emit_full_expr(state, e["idx"]) + ")"
     }
+    if k == "Slice" {
+        var sc = "pn_null()"
+        if e["start"] != null { sc = emit_full_expr(state, e["start"]) }
+        var ec = "pn_null()"
+        if e["end"] != null { ec = emit_full_expr(state, e["end"]) }
+        return "pn_slice(" + emit_full_expr(state, e["obj"]) + ", " + sc + ", " + ec + ")"
+    }
     if k == "Field" {
         return "pn_dict_get(" + emit_full_expr(state, e["obj"]) + ", pn_str(\"" + c_str_escape(e["name"]) + "\"))"
     }
