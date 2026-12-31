@@ -8,26 +8,34 @@ import { parse } from "./parser"
 
 fn c_str_escape(text: string) -> string {
     let raw = utf8_bytes(text)
-    var out = ""
+    var parts = []
     var i = 0
     let n = len(raw)
+    var run_start = 0
     while i < n {
         let b = raw[i]
-        if b == 92 { out = out + "\\\\" }
-        else if b == 34 { out = out + "\\\"" }
-        else if b == 10 { out = out + "\\n" }
-        else if b == 13 { out = out + "\\r" }
-        else if b == 9 { out = out + "\\t" }
-        else if b == 0 { out = out + "\\0" }
-        else if b >= 32 and b <= 126 { out = out + chr(b) }
-        else {
+        var esc = ""
+        if b == 92 { esc = "\\\\" }
+        else if b == 34 { esc = "\\\"" }
+        else if b == 10 { esc = "\\n" }
+        else if b == 13 { esc = "\\r" }
+        else if b == 9 { esc = "\\t" }
+        else if b == 0 { esc = "\\0" }
+        else if b < 32 or b > 126 {
             // Emit non-ASCII bytes as hex escapes so C string literals stay pure ASCII.
             let hex = "0123456789abcdef"
-            out = out + "\\x" + hex[b div 16] + hex[b % 16]
+            esc = "\\x" + hex[b div 16] + hex[b % 16]
+        }
+        if len(esc) > 0 {
+            if i > run_start { parts.push(utf8_string(raw[run_start:i])) }
+            parts.push(esc)
+            run_start = i + 1
         }
         i = i + 1
     }
-    return out
+    if run_start == 0 { return text }
+    if n > run_start { parts.push(utf8_string(raw[run_start:n])) }
+    return parts.join("")
 }
 
 fn c_var(name: string) -> string {
@@ -591,7 +599,8 @@ export fn emit_full_bundle(entry_path: string) -> string {
     }
     let state = {"fn_names": fn_names, "fn_map": {}, "tmp": 0, "try_depth": 0, "aliases": {}}
 
-    var out = runtime_c_header()
+    var parts = []
+    parts.push(runtime_c_header())
 
     // Emit global static storage for top-level bindings so helper fns can read them (e.g. VERSION).
     var seen_globals = {}
@@ -600,11 +609,11 @@ export fn emit_full_bundle(entry_path: string) -> string {
         let ms = main_stmts[i]
         if ms["k"] == "Let" and not seen_globals.has(ms["name"]) {
             seen_globals[ms["name"]] = true
-            out = out + "static PVal " + c_var(ms["name"]) + ";\n"
+            parts.push("static PVal " + c_var(ms["name"]) + ";\n")
         }
         i = i + 1
     }
-    out = out + "\n"
+    parts.push("\n")
 
     // Forward declarations for all functions (supports mutual recursion).
     i = 0
@@ -620,10 +629,10 @@ export fn emit_full_bundle(entry_path: string) -> string {
         if len(ps) > 0 { sig = ps.join(", ") }
         var fn_sym = f["name"]
         if f.has("_mangled") { fn_sym = f["_mangled"] }
-        out = out + "static PVal " + c_fn(fn_sym) + "(" + sig + ");\n"
+        parts.push("static PVal " + c_fn(fn_sym) + "(" + sig + ");\n")
         i = i + 1
     }
-    out = out + "\n"
+    parts.push("\n")
 
     // Function definitions.
     i = 0
@@ -639,28 +648,28 @@ export fn emit_full_bundle(entry_path: string) -> string {
         if len(ps) > 0 { sig = ps.join(", ") }
         var fn_sym = f["name"]
         if f.has("_mangled") { fn_sym = f["_mangled"] }
-        out = out + "static PVal " + c_fn(fn_sym) + "(" + sig + ") {\n"
+        parts.push("static PVal " + c_fn(fn_sym) + "(" + sig + ") {\n")
         if f.has("_fn_map") { state["fn_map"] = f["_fn_map"] } else { state["fn_map"] = {} }
         if f.has("_aliases") { state["aliases"] = f["_aliases"] } else { state["aliases"] = {} }
         var b = 0
         while b < len(f["body"]) {
-            out = out + emit_full_stmt(state, f["body"][b], "  ", false)
+            parts.push(emit_full_stmt(state, f["body"][b], "  ", false))
             b = b + 1
         }
-        out = out + "  return pn_null();\n}\n\n"
+        parts.push("  return pn_null();\n}\n\n")
         i = i + 1
     }
 
     // Entry point.
-    out = out + "int main(int argc, char **argv) {\n"
-    out = out + "  pn_argc = argc;\n  pn_argv = argv;\n"
+    parts.push("int main(int argc, char **argv) {\n")
+    parts.push("  pn_argc = argc;\n  pn_argv = argv;\n")
     i = 0
     while i < len(main_stmts) {
         if main_stmts[i].has("_fn_map") { state["fn_map"] = main_stmts[i]["_fn_map"] } else { state["fn_map"] = {} }
         if main_stmts[i].has("_aliases") { state["aliases"] = main_stmts[i]["_aliases"] } else { state["aliases"] = {} }
-        out = out + emit_full_stmt(state, main_stmts[i], "  ", true)
+        parts.push(emit_full_stmt(state, main_stmts[i], "  ", true))
         i = i + 1
     }
-    out = out + "  return 0;\n}\n"
-    return out
+    parts.push("  return 0;\n}\n")
+    return parts.join("")
 }

@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.8.0] - 2026-12-31
+
+### Performance
+- **O(N) string building in `runtime_c_header()`, `emit_full_bundle()`,
+  `c_str_escape()`, and `emit_js_program()`:** replaces thousands of quadratic
+  `s = s + ...` reallocations with chunk arrays joined once via `join("")`.
+- **Single-malloc `pn_join` fast path** for all-string lists (exact pre-sized
+  allocation, zero `PBuf` reallocs) and `pn_list_new_cap` exact-capacity list
+  concat (`PN_LIST + PN_LIST`) and slicing.
+- **`static inline`** hot-path arithmetic/comparison helpers (`pn_sub`,
+  `pn_mul`, `pn_neg`, `pn_cmp`).
+
 ## [2.7.0] - 2026-12-31
 
 ### Added
