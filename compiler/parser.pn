@@ -305,15 +305,22 @@ fn parse_stmt(p: any) -> any {
             advance(p)
             let try_body = parse_block(p)
             skip_newlines(p)
+            var has_catch = false
             var err_name = "err"
             var catch_body = []
             if match_kw(p, "catch") {
+                has_catch = true
                 if peek(p)["kind"] == "IDENT" {
                     err_name = advance(p)["value"]
                 }
                 catch_body = parse_block(p)
             }
-            return {"k": "Try", "body": try_body, "err": err_name, "catch": catch_body, "line": t["line"], "col": t["col"]}
+            skip_newlines(p)
+            var finally_body = []
+            if match_kw(p, "finally") {
+                finally_body = parse_block(p)
+            }
+            return {"k": "Try", "body": try_body, "has_catch": has_catch, "err": err_name, "catch": catch_body, "finally": finally_body, "line": t["line"], "col": t["col"]}
         }
         if t["value"] == "throw" {
             advance(p)

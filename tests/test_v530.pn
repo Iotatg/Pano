@@ -1,0 +1,161 @@
+// tests/test_v530.pn — try / catch / finally & unwind semantics.
+
+import { new_suite, assert_eq, assert_true, report } from "../std/test"
+
+let s = new_suite("v5.3.0 try/catch/finally")
+
+// 1. Normal try/catch/finally (no throw)
+var log1 = []
+try {
+    log1.push("try")
+} catch e {
+    log1.push("catch:" + str(e))
+} finally {
+    log1.push("finally")
+}
+assert_eq(s, "normal order", log1.join(","), "try,finally")
+
+// 2. Throw caught + finally
+var log2 = []
+try {
+    log2.push("try")
+    throw "boom"
+} catch e {
+    log2.push("catch:" + str(e))
+} finally {
+    log2.push("finally")
+}
+assert_eq(s, "throw caught order", log2.join(","), "try,catch:boom,finally")
+
+// 3. try / finally without catch rethrows to outer catch
+var log3 = []
+try {
+    try {
+        log3.push("inner_try")
+        throw "rethrow_me"
+    } finally {
+        log3.push("inner_fin")
+    }
+} catch e {
+    log3.push("outer_catch:" + str(e))
+} finally {
+    log3.push("outer_fin")
+}
+assert_eq(s, "rethrow through finally", log3.join(","), "inner_try,inner_fin,outer_catch:rethrow_me,outer_fin")
+
+// 4. Catch rethrow still runs finally
+var log4 = []
+try {
+    try {
+        throw "e1"
+    } catch e {
+        log4.push("c1:" + str(e))
+        throw "e2"
+    } finally {
+        log4.push("f1")
+    }
+} catch e {
+    log4.push("c2:" + str(e))
+}
+assert_eq(s, "catch rethrow runs finally", log4.join(","), "c1:e1,f1,c2:e2")
+
+// 5. Return inside try runs nested finally blocks in LIFO order
+var log5 = []
+fn ret_with_finally(flag: bool) -> int {
+    try {
+        try {
+            log5.push("a")
+            if flag { return 42 }
+            return 7
+        } finally {
+            log5.push("b")
+        }
+    } finally {
+        log5.push("c")
+    }
+}
+assert_eq(s, "return value preserved", ret_with_finally(true), 42)
+assert_eq(s, "nested finally LIFO on return", log5.join(","), "a,b,c")
+
+// 6. Break & continue inside try inside loop run finally & keep try stack balanced
+var log6 = []
+var k = 0
+while k < 4 {
+    k = k + 1
+    try {
+        if k == 2 { continue }
+        if k == 4 { break }
+        log6.push("body:" + str(k))
+    } finally {
+        log6.push("fin:" + str(k))
+    }
+}
+assert_eq(s, "break/continue finally", log6.join(","), "body:1,fin:1,fin:2,body:3,fin:3,fin:4")
+
+// 7. Inner loop break must NOT unwind outer try frame
+var log7 = []
+try {
+    var m = 0
+    while m < 3 {
+        m = m + 1
+        if m == 2 { break }
+    }
+    throw "after_loop"
+} catch e {
+    log7.push("caught:" + str(e))
+} finally {
+    log7.push("done")
+}
+assert_eq(s, "inner break keeps outer try", log7.join(","), "caught:after_loop,done")
+
+// 8. Return from finally overrides return from try
+fn finally_override() -> int {
+    try {
+        return 1
+    } finally {
+        return 99
+    }
+}
+assert_eq(s, "finally return override", finally_override(), 99)
+
+// 9. E308 exhaustive return with try/catch
+fn exhaustive_try(x: int) -> int {
+    try {
+        if x < 0 { throw "neg" }
+        return x
+    } catch e {
+        return 0
+    }
+}
+assert_eq(s, "exhaustive try/catch ok", exhaustive_try(5), 5)
+assert_eq(s, "exhaustive try/catch err", exhaustive_try(-1), 0)
+
+// 10. Deep loop with try+break (proves pn_try_stack never leaks past 128)
+var cnt = 0
+var rep = 0
+while rep < 200 {
+    var j = 0
+    while j < 5 {
+        try {
+            if j == 1 { break }
+        } catch e {
+            cnt = cnt - 1
+        }
+        j = j + 1
+    }
+    cnt = cnt + 1
+    rep = rep + 1
+}
+assert_eq(s, "200 try+break no stack leak", cnt, 200)
+
+// 11. Catch with empty body still swallows exception
+var ok11 = false
+try {
+    throw "ignored"
+} catch e {
+} finally {
+    ok11 = true
+}
+assert_true(s, "empty catch swallows & runs finally", ok11)
+
+report(s)

@@ -358,6 +358,15 @@ fn always_returns(stmts: any) -> bool {
             }
             if has_wild and all_ret { return true }
         }
+        if s["k"] == "Try" {
+            if s.has("finally") and always_returns(s["finally"]) { return true }
+            let hc = s.has("has_catch") and s["has_catch"]
+            if hc {
+                if always_returns(s["body"]) and always_returns(s["catch"]) { return true }
+            } else {
+                if always_returns(s["body"]) { return true }
+            }
+        }
         i = i + 1
     }
     return false
@@ -590,10 +599,16 @@ fn check_stmt(c: any, s: any) {
         push_scope(c)
         check_stmts(c, s["body"])
         pop_scope(c)
-        if len(s["catch"]) > 0 {
+        let hc = s.has("has_catch") and s["has_catch"]
+        if hc or len(s["catch"]) > 0 {
             push_scope(c)
             define_var(c, s["err"], "any", false, "param", s["line"], s["col"])
             check_stmts(c, s["catch"])
+            pop_scope(c)
+        }
+        if s.has("finally") and len(s["finally"]) > 0 {
+            push_scope(c)
+            check_stmts(c, s["finally"])
             pop_scope(c)
         }
         return

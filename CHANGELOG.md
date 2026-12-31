@@ -3,6 +3,27 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.3.0] - 2026-12-31
+
+### Added
+- **Native `try / catch / finally` across all 3 backends** (`parser.pn`,
+  `checker.pn`, `codegen_full.pn`, `jsgen.pn`, `vm.pn`): supports optional
+  `catch` (`try { ... } finally { ... }`), rethrow on uncaught exception or
+  throw inside `catch`, LIFO `finally` unwinding on `return` / `break` /
+  `continue`, `finally` return override, and `E308` exhaustive return-path
+  analysis for `try/catch/finally`.
+- **Tests:** `tests/test_v530.pn` and 3-backend `try/catch/finally` parity
+  check in `bin/pano-test`.
+
+### Fixed
+- **`pn_try_stack` leak on `break`/`continue` inside `try` (`codegen_full.pn`):**
+  tracked per-frame `loop_depth` so loop exits unwind only enclosing `try`
+  frames belonging to that loop (verified with 200 iterations, exceeding the
+  128-slot stack limit).
+- **Empty `catch` / `try ... finally` exception swallowing:** `checker.pn`,
+  `codegen_full.pn`, `jsgen.pn`, and `vm.pn` now distinguish `has_catch` so
+  `try { ... } finally { ... }` rethrows and empty `catch e {}` catches.
+
 ## [5.2.0] - 2026-12-31
 
 ### Fixed

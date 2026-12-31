@@ -391,18 +391,30 @@ fn js_emit_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
         return indent + "throw " + js_emit_expr(state, s["val"]) + ";\n"
     }
     if k == "Try" {
+        let hc = s.has("has_catch") and s["has_catch"]
+        let hf = s.has("finally") and len(s["finally"]) > 0
         var out = indent + "try {\n"
         var i = 0
         while i < len(s["body"]) {
             out = out + js_emit_stmt(state, s["body"][i], indent + "  ", false)
             i = i + 1
         }
-        out = out + indent + "} catch (_e) {\n"
-        out = out + indent + "  let " + js_var(s["err"]) + " = (_e && typeof _e === \"object\" && \"__panoVal\" in _e) ? _e.__panoVal : _e;\n"
-        var j = 0
-        while j < len(s["catch"]) {
-            out = out + js_emit_stmt(state, s["catch"][j], indent + "  ", false)
-            j = j + 1
+        if hc or len(s["catch"]) > 0 {
+            out = out + indent + "} catch (_e) {\n"
+            out = out + indent + "  let " + js_var(s["err"]) + " = (_e && typeof _e === \"object\" && \"__panoVal\" in _e) ? _e.__panoVal : _e;\n"
+            var j = 0
+            while j < len(s["catch"]) {
+                out = out + js_emit_stmt(state, s["catch"][j], indent + "  ", false)
+                j = j + 1
+            }
+        }
+        if hf {
+            out = out + indent + "} finally {\n"
+            var fi = 0
+            while fi < len(s["finally"]) {
+                out = out + js_emit_stmt(state, s["finally"][fi], indent + "  ", false)
+                fi = fi + 1
+            }
         }
         return out + indent + "}\n"
     }

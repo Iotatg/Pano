@@ -456,6 +456,38 @@ fn emit_full_expr(state: any, e: any) -> string {
     return "pn_null()"
 }
 
+fn emit_unwind(state: any, indent: string, is_return: bool) -> string {
+    let frames = state["try_frames"]
+    if len(frames) == 0 { return "" }
+    var out = ""
+    let ld = state["loop_depth"]
+    var idx = len(frames) - 1
+    while idx >= 0 {
+        let fr = frames[idx]
+        if not is_return and fr["loop_depth"] != ld {
+            break
+        }
+        if fr["has_jb"] {
+            out = out + indent + "pn_try_top--;\n"
+        }
+        if len(fr["fin"]) > 0 {
+            let saved = state["try_frames"]
+            let saved_ld = state["loop_depth"]
+            state["try_frames"] = saved[:idx]
+            state["loop_depth"] = fr["loop_depth"]
+            var fi = 0
+            while fi < len(fr["fin"]) {
+                out = out + emit_full_stmt(state, fr["fin"][fi], indent, false)
+                fi = fi + 1
+            }
+            state["try_frames"] = saved
+            state["loop_depth"] = saved_ld
+        }
+        idx = idx - 1
+    }
+    return out
+}
+
 fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
     let k = s["k"]
     if k == "Let" {
@@ -506,37 +538,97 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
         return ""
     }
     if k == "Return" {
-        var pop = ""
-        if state["try_depth"] > 0 {
-            pop = "pn_try_top -= " + str(state["try_depth"]) + "; "
+        let uw = emit_unwind(state, indent + "  ", true)
+        if len(uw) == 0 {
+            if s["val"] == null { return indent + "return pn_null();\n" }
+            return indent + "return " + emit_full_expr(state, s["val"]) + ";\n"
         }
-        if s["val"] == null { return indent + pop + "return pn_null();\n" }
-        return indent + "{ PVal _rv = " + emit_full_expr(state, s["val"]) + "; " + pop + "return _rv; }\n"
+        if s["val"] == null {
+            return indent + "{\n" + uw + indent + "  return pn_null();\n" + indent + "}\n"
+        }
+        return indent + "{\n" + indent + "  PVal _rv = " + emit_full_expr(state, s["val"]) + ";\n" + uw + indent + "  return _rv;\n" + indent + "}\n"
     }
-    if k == "Break" { return indent + "break;\n" }
-    if k == "Continue" { return indent + "continue;\n" }
+    if k == "Break" {
+        let uw = emit_unwind(state, indent, false)
+        return uw + indent + "break;\n"
+    }
+    if k == "Continue" {
+        let uw = emit_unwind(state, indent, false)
+        return uw + indent + "continue;\n"
+    }
     if k == "Throw" {
         return indent + "pn_throw_val(" + emit_full_expr(state, s["val"]) + ");\n"
     }
     if k == "Try" {
         let t = next_tmp(state)
-        var out = indent + "{ jmp_buf _jb" + t + "; pn_try_stack[pn_try_top++] = &_jb" + t + "; if (setjmp(_jb" + t + ") == 0) {\n"
-        state["try_depth"] = state["try_depth"] + 1
+        let hc = s.has("has_catch") and s["has_catch"]
+        var fin = []
+        if s.has("finally") { fin = s["finally"] }
+        let hf = len(fin) > 0
+        let ld = state["loop_depth"]
+        var out = ""
+        if not hf {
+            out = indent + "{ jmp_buf _jb" + t + "; pn_try_stack[pn_try_top++] = &_jb" + t + "; if (setjmp(_jb" + t + ") == 0) {\n"
+            state["try_frames"].push({"loop_depth": ld, "fin": [], "has_jb": true})
+            var i = 0
+            while i < len(s["body"]) {
+                out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
+                i = i + 1
+            }
+            state["try_frames"].pop()
+            out = out + indent + "  pn_try_top--;\n"
+            out = out + indent + "} else {\n"
+            if hc or len(s["catch"]) > 0 {
+                out = out + indent + "  PVal " + c_var(s["err"]) + " = pn_thrown_msg ? pn_str(pn_thrown_msg) : pn_thrown_val;\n"
+                var j = 0
+                while j < len(s["catch"]) {
+                    out = out + emit_full_stmt(state, s["catch"][j], indent + "  ", false)
+                    j = j + 1
+                }
+            } else {
+                out = out + indent + "  if (pn_thrown_msg) pn_die(pn_thrown_msg); else pn_throw_val(pn_thrown_val);\n"
+            }
+            return out + indent + "} }\n"
+        }
+        out = indent + "{ jmp_buf _jb" + t + "; int _rt" + t + " = 0; const char *_sm" + t + " = NULL; PVal _sv" + t + " = pn_null();\n"
+        out = out + indent + "  pn_try_stack[pn_try_top++] = &_jb" + t + ";\n"
+        out = out + indent + "  if (setjmp(_jb" + t + ") == 0) {\n"
+        state["try_frames"].push({"loop_depth": ld, "fin": fin, "has_jb": true})
         var i = 0
         while i < len(s["body"]) {
-            out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
+            out = out + emit_full_stmt(state, s["body"][i], indent + "    ", false)
             i = i + 1
         }
-        state["try_depth"] = state["try_depth"] - 1
-        out = out + indent + "  pn_try_top--;\n"
-        out = out + indent + "} else {\n"
-        out = out + indent + "  PVal " + c_var(s["err"]) + " = pn_thrown_msg ? pn_str(pn_thrown_msg) : pn_thrown_val;\n"
-        var j = 0
-        while j < len(s["catch"]) {
-            out = out + emit_full_stmt(state, s["catch"][j], indent + "  ", false)
-            j = j + 1
+        state["try_frames"].pop()
+        out = out + indent + "    pn_try_top--;\n"
+        out = out + indent + "  } else {\n"
+        if hc or len(s["catch"]) > 0 {
+            out = out + indent + "    PVal " + c_var(s["err"]) + " = pn_thrown_msg ? pn_str(pn_thrown_msg) : pn_thrown_val;\n"
+            out = out + indent + "    jmp_buf _jbc" + t + ";\n"
+            out = out + indent + "    pn_try_stack[pn_try_top++] = &_jbc" + t + ";\n"
+            out = out + indent + "    if (setjmp(_jbc" + t + ") == 0) {\n"
+            state["try_frames"].push({"loop_depth": ld, "fin": fin, "has_jb": true})
+            var j = 0
+            while j < len(s["catch"]) {
+                out = out + emit_full_stmt(state, s["catch"][j], indent + "      ", false)
+                j = j + 1
+            }
+            state["try_frames"].pop()
+            out = out + indent + "      pn_try_top--;\n"
+            out = out + indent + "    } else {\n"
+            out = out + indent + "      _rt" + t + " = 1; _sm" + t + " = pn_thrown_msg; _sv" + t + " = pn_thrown_val;\n"
+            out = out + indent + "    }\n"
+        } else {
+            out = out + indent + "    _rt" + t + " = 1; _sm" + t + " = pn_thrown_msg; _sv" + t + " = pn_thrown_val;\n"
         }
-        return out + indent + "} }\n"
+        out = out + indent + "  }\n"
+        var fi = 0
+        while fi < len(fin) {
+            out = out + emit_full_stmt(state, fin[fi], indent + "  ", false)
+            fi = fi + 1
+        }
+        out = out + indent + "  if (_rt" + t + ") { if (_sm" + t + ") pn_die(_sm" + t + "); else pn_throw_val(_sv" + t + "); }\n"
+        return out + indent + "}\n"
     }
     if k == "Assert" {
         return indent + "if (!pn_truthy(" + emit_full_expr(state, s["val"]) + ")) pn_die(\"assertion failed\");\n"
@@ -562,22 +654,26 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
     }
     if k == "While" {
         var out = indent + "while (pn_truthy(" + emit_full_expr(state, s["cond"]) + ")) {\n"
+        state["loop_depth"] = state["loop_depth"] + 1
         var i = 0
         while i < len(s["body"]) {
             out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
             i = i + 1
         }
+        state["loop_depth"] = state["loop_depth"] - 1
         return out + indent + "}\n"
     }
     if k == "For" {
         let t = next_tmp(state)
         let it_expr = emit_full_expr(state, s["iter"])
         var out = indent + "{ PVal _it" + t + " = pn_iter_keys(" + it_expr + "); for (int64_t _i" + t + " = 0; _i" + t + " < _it" + t + ".u.l->len; _i" + t + "++) { PVal " + c_var(s["var"]) + " = _it" + t + ".u.l->items[_i" + t + "];\n"
+        state["loop_depth"] = state["loop_depth"] + 1
         var i = 0
         while i < len(s["body"]) {
             out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
             i = i + 1
         }
+        state["loop_depth"] = state["loop_depth"] - 1
         return out + indent + "} }\n"
     }
     if k == "Match" {
@@ -635,7 +731,7 @@ export fn emit_full_bundle(entry_path: string) -> string {
         fn_names[fn_nodes[i]["name"]] = true
         i = i + 1
     }
-    let state = {"fn_names": fn_names, "fn_map": {}, "tmp": 0, "try_depth": 0, "aliases": {}}
+    let state = {"fn_names": fn_names, "fn_map": {}, "tmp": 0, "try_frames": [], "loop_depth": 0, "aliases": {}}
 
     var parts = []
     parts.push(runtime_c_header())

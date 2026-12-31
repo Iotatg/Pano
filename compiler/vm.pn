@@ -122,13 +122,33 @@ fn run_stmt(rt: any, s: any) {
     }
     if k == "Try" {
         run_block(rt, s["body"])
-        if rt["throwing"] {
+        let hc = s.has("has_catch") and s["has_catch"]
+        if rt["throwing"] and (hc or len(s["catch"]) > 0) {
             let err = rt["err_val"]
             rt["throwing"] = false
             rt["err_val"] = null
-            if len(s["catch"]) > 0 {
-                rt["envs"][len(rt["envs"]) - 1][s["err"]] = err
-                run_block(rt, s["catch"])
+            rt["envs"][len(rt["envs"]) - 1][s["err"]] = err
+            run_block(rt, s["catch"])
+        }
+        if s.has("finally") and len(s["finally"]) > 0 {
+            let s_ret = rt["ret"]
+            let s_rv = rt["ret_val"]
+            let s_brk = rt["brk"]
+            let s_cont = rt["cont"]
+            let s_thr = rt["throwing"]
+            let s_ev = rt["err_val"]
+            rt["ret"] = false
+            rt["brk"] = false
+            rt["cont"] = false
+            rt["throwing"] = false
+            run_block(rt, s["finally"])
+            if not rt["ret"] and not rt["brk"] and not rt["cont"] and not rt["throwing"] {
+                rt["ret"] = s_ret
+                rt["ret_val"] = s_rv
+                rt["brk"] = s_brk
+                rt["cont"] = s_cont
+                rt["throwing"] = s_thr
+                rt["err_val"] = s_ev
             }
         }
         return
