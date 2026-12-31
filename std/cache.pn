@@ -1,0 +1,58 @@
+// std/cache.pn — TTL key-value cache with explicit timestamp clock.
+
+export fn ttl_cache_new() -> any {
+    return {"entries": {}, "expires": {}}
+}
+
+export fn ttl_set(cache: any, key: any, val: any, ttl_sec: int, now_sec: int) {
+    let entries = cache["entries"]
+    let expires = cache["expires"]
+    if ttl_sec <= 0 {
+        if entries.has(key) {
+            var next_entries = {}
+            var next_expires = {}
+            for k in entries {
+                if k != key {
+                    next_entries[k] = entries[k]
+                    next_expires[k] = expires[k]
+                }
+            }
+            cache["entries"] = next_entries
+            cache["expires"] = next_expires
+        }
+        return
+    }
+    entries[key] = val
+    expires[key] = now_sec + ttl_sec
+}
+
+export fn ttl_get(cache: any, key: any, now_sec: int) -> any {
+    let entries = cache["entries"]
+    let expires = cache["expires"]
+    if not entries.has(key) {
+        return null
+    }
+    if now_sec >= expires[key] {
+        return null
+    }
+    return entries[key]
+}
+
+export fn ttl_prune(cache: any, now_sec: int) -> int {
+    let entries = cache["entries"]
+    let expires = cache["expires"]
+    var next_entries = {}
+    var next_expires = {}
+    var removed = 0
+    for k in entries {
+        if now_sec >= expires[k] {
+            removed = removed + 1
+        } else {
+            next_entries[k] = entries[k]
+            next_expires[k] = expires[k]
+        }
+    }
+    cache["entries"] = next_entries
+    cache["expires"] = next_expires
+    return removed
+}

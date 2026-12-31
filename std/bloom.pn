@@ -1,0 +1,95 @@
+// std/bloom.pn — Probabilistic Bloom filter using double hashing.
+
+let BLOOM_MASK32 = 4294967295
+
+fn bloom_item_bytes(item: any) -> any {
+    if type_of(item) == "string" {
+        return utf8_bytes(item)
+    }
+    return utf8_bytes(str(item))
+}
+
+fn bloom_hash1(bytes: any) -> int {
+    var h = 2166136261
+    var i = 0
+    while i < len(bytes) {
+        h = bit_and(bit_xor(h, bit_and(bytes[i], 255)) * 16777619, BLOOM_MASK32)
+        i = i + 1
+    }
+    return h
+}
+
+fn bloom_hash2(bytes: any) -> int {
+    var h = 5381
+    var i = 0
+    while i < len(bytes) {
+        h = bit_and(bit_xor(bit_shl(h, 5) + h, bit_and(bytes[i], 255)), BLOOM_MASK32)
+        i = i + 1
+    }
+    if h == 0 {
+        return 1
+    }
+    return h
+}
+
+fn bloom_bit_index(h1: int, h2: int, i: int, size_bits: int) -> int {
+    return bit_and(h1 + i * h2 + i * i, BLOOM_MASK32) % size_bits
+}
+
+export fn bloom_new(size_bits: int, num_hashes: int) -> any {
+    if size_bits <= 0 {
+        throw "bloom_new: size_bits must be > 0"
+    }
+    if num_hashes <= 0 {
+        throw "bloom_new: num_hashes must be > 0"
+    }
+    let words = (size_bits + 31) div 32
+    var bits = []
+    var i = 0
+    while i < words {
+        bits.push(0)
+        i = i + 1
+    }
+    return {
+        "bits": bits,
+        "size_bits": size_bits,
+        "num_hashes": num_hashes
+    }
+}
+
+export fn bloom_add(bf: any, item: any) {
+    let bytes = bloom_item_bytes(item)
+    let h1 = bloom_hash1(bytes)
+    let h2 = bloom_hash2(bytes)
+    let size_bits = bf["size_bits"]
+    let num_hashes = bf["num_hashes"]
+    let bits = bf["bits"]
+    var i = 0
+    while i < num_hashes {
+        let idx = bloom_bit_index(h1, h2, i, size_bits)
+        let word = idx div 32
+        let mask = bit_shl(1, idx % 32)
+        bits[word] = bit_or(bits[word], mask)
+        i = i + 1
+    }
+}
+
+export fn bloom_might_contain(bf: any, item: any) -> bool {
+    let bytes = bloom_item_bytes(item)
+    let h1 = bloom_hash1(bytes)
+    let h2 = bloom_hash2(bytes)
+    let size_bits = bf["size_bits"]
+    let num_hashes = bf["num_hashes"]
+    let bits = bf["bits"]
+    var i = 0
+    while i < num_hashes {
+        let idx = bloom_bit_index(h1, h2, i, size_bits)
+        let word = idx div 32
+        let mask = bit_shl(1, idx % 32)
+        if bit_and(bits[word], mask) == 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}

@@ -1,0 +1,107 @@
+// std/metrics.pn — Observability metrics registry and Prometheus text exporter.
+
+fn metrics_sort_keys(d: any) -> any {
+    var keys = []
+    for k in d {
+        keys.push(str(k))
+    }
+    let n = len(keys)
+    var i = 1
+    while i < n {
+        let key = keys[i]
+        var j = i - 1
+        while j >= 0 and keys[j] > key {
+            keys[j + 1] = keys[j]
+            j = j - 1
+        }
+        keys[j + 1] = key
+        i = i + 1
+    }
+    return keys
+}
+
+export fn metrics_new() -> any {
+    return {
+        "counters": {},
+        "gauges": {},
+        "observations": {}
+    }
+}
+
+export fn metrics_inc(m: any, name: string, delta: any) {
+    let d = float(delta)
+    if d < 0.0 {
+        throw "metrics_inc: counter delta must be non-negative"
+    }
+    let counters = m["counters"]
+    if counters.has(name) {
+        counters[name] = counters[name] + d
+    } else {
+        counters[name] = d
+    }
+}
+
+export fn metrics_set_gauge(m: any, name: string, val: any) {
+    let gauges = m["gauges"]
+    gauges[name] = float(val)
+}
+
+export fn metrics_observe(m: any, name: string, val: any) {
+    let v = float(val)
+    let obs = m["observations"]
+    if obs.has(name) {
+        let entry = obs[name]
+        entry["count"] = entry["count"] + 1
+        entry["sum"] = entry["sum"] + v
+        if v < entry["min"] { entry["min"] = v }
+        if v > entry["max"] { entry["max"] = v }
+    } else {
+        obs[name] = {
+            "count": 1,
+            "sum": v,
+            "min": v,
+            "max": v
+        }
+    }
+}
+
+export fn metrics_export_prom(m: any) -> string {
+    var lines = []
+
+    let counters = m["counters"]
+    let c_keys = metrics_sort_keys(counters)
+    var i = 0
+    while i < len(c_keys) {
+        let name = c_keys[i]
+        lines.push("# TYPE " + name + " counter")
+        lines.push(name + " " + str(counters[name]))
+        i = i + 1
+    }
+
+    let gauges = m["gauges"]
+    let g_keys = metrics_sort_keys(gauges)
+    i = 0
+    while i < len(g_keys) {
+        let name = g_keys[i]
+        lines.push("# TYPE " + name + " gauge")
+        lines.push(name + " " + str(gauges[name]))
+        i = i + 1
+    }
+
+    let obs = m["observations"]
+    let o_keys = metrics_sort_keys(obs)
+    i = 0
+    while i < len(o_keys) {
+        let name = o_keys[i]
+        let entry = obs[name]
+        lines.push("# TYPE " + name + " summary")
+        lines.push(name + "_count " + str(entry["count"]))
+        lines.push(name + "_sum " + str(entry["sum"]))
+        i = i + 1
+    }
+
+    if len(lines) == 0 {
+        return ""
+    }
+    return lines.join("\n") + "\n"
+}

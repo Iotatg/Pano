@@ -1,0 +1,316 @@
+// std/regex.pn — Pure-Pano regex engine supporting literals, ., *, +, ?, ^, $, [a-z], \d, \w, \s.
+
+fn regex_is_digit(ch: string) -> bool {
+    let c = ord(ch)
+    return c >= 48 and c <= 57
+}
+
+fn regex_is_word(ch: string) -> bool {
+    let c = ord(ch)
+    return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+}
+
+fn regex_is_space(ch: string) -> bool {
+    let c = ord(ch)
+    return c == 32 or c == 9 or c == 10 or c == 13 or c == 11 or c == 12
+}
+
+fn regex_unescape_lit(nx: string) -> string {
+    if nx == "n" { return "\n" }
+    if nx == "r" { return "\r" }
+    if nx == "t" { return "\t" }
+    return nx
+}
+
+fn regex_shorthand_matches(code: string, ch: string) -> bool {
+    if code == "d" { return regex_is_digit(ch) }
+    if code == "D" { return not regex_is_digit(ch) }
+    if code == "w" { return regex_is_word(ch) }
+    if code == "W" { return not regex_is_word(ch) }
+    if code == "s" { return regex_is_space(ch) }
+    if code == "S" { return not regex_is_space(ch) }
+    return false
+}
+
+fn regex_is_shorthand(nx: string) -> bool {
+    return nx == "d" or nx == "D" or nx == "w" or nx == "W" or nx == "s" or nx == "S"
+}
+
+fn regex_parse(pattern: string) -> any {
+    var tokens = []
+    let n = len(pattern)
+    var i = 0
+    while i < n {
+        let ch = pattern[i]
+        var tok: any = null
+
+        if ch == "^" {
+            tokens.push({"kind": "bol", "quant": ""})
+            i = i + 1
+            continue
+        }
+        if ch == "$" {
+            tokens.push({"kind": "eol", "quant": ""})
+            i = i + 1
+            continue
+        }
+
+        if ch == "\\" and i + 1 < n {
+            let nx = pattern[i + 1]
+            if regex_is_shorthand(nx) {
+                tok = {"kind": "shorthand", "code": nx, "quant": ""}
+            } else {
+                tok = {"kind": "lit", "ch": regex_unescape_lit(nx), "quant": ""}
+            }
+            i = i + 2
+        } else if ch == "." {
+            tok = {"kind": "dot", "quant": ""}
+            i = i + 1
+        } else if ch == "[" {
+            var j = i + 1
+            var negate = false
+            if j < n and pattern[j] == "^" {
+                negate = true
+                j = j + 1
+            }
+            var chars = []
+            var ranges = []
+            var classes = []
+            var first = true
+            var closed = false
+            while j < n {
+                let c = pattern[j]
+                if c == "]" and not first {
+                    closed = true
+                    j = j + 1
+                    break
+                }
+                first = false
+                if c == "\\" and j + 1 < n {
+                    let nx = pattern[j + 1]
+                    if regex_is_shorthand(nx) {
+                        classes.push(nx)
+                    } else {
+                        chars.push(regex_unescape_lit(nx))
+                    }
+                    j = j + 2
+                    continue
+                }
+                if j + 2 < n and pattern[j + 1] == "-" and pattern[j + 2] != "]" {
+                    var hi_ch = pattern[j + 2]
+                    var step = 3
+                    if hi_ch == "\\" and j + 3 < n {
+                        hi_ch = regex_unescape_lit(pattern[j + 3])
+                        step = 4
+                    }
+                    ranges.push({"lo": ord(c), "hi": ord(hi_ch)})
+                    j = j + step
+                    continue
+                }
+                chars.push(c)
+                j = j + 1
+            }
+            if closed {
+                tok = {
+                    "kind": "class",
+                    "negate": negate,
+                    "chars": chars,
+                    "ranges": ranges,
+                    "classes": classes,
+                    "quant": ""
+                }
+                i = j
+            } else {
+                tok = {"kind": "lit", "ch": "[", "quant": ""}
+                i = i + 1
+            }
+        } else {
+            tok = {"kind": "lit", "ch": ch, "quant": ""}
+            i = i + 1
+        }
+
+        if i < n {
+            let q = pattern[i]
+            if q == "*" or q == "+" or q == "?" {
+                tok["quant"] = q
+                i = i + 1
+            }
+        }
+        tokens.push(tok)
+    }
+    return tokens
+}
+
+fn regex_atom_matches(tok: any, ch: string) -> bool {
+    let kind = tok["kind"]
+    if kind == "dot" {
+        return ch != "\n"
+    }
+    if kind == "lit" {
+        return ch == tok["ch"]
+    }
+    if kind == "shorthand" {
+        return regex_shorthand_matches(tok["code"], ch)
+    }
+    if kind == "class" {
+        var found = false
+        let chars = tok["chars"]
+        var i = 0
+        while i < len(chars) {
+            if chars[i] == ch {
+                found = true
+                break
+            }
+            i = i + 1
+        }
+        if not found {
+            let code = ord(ch)
+            let ranges = tok["ranges"]
+            var r = 0
+            while r < len(ranges) {
+                let rng = ranges[r]
+                if code >= rng["lo"] and code <= rng["hi"] {
+                    found = true
+                    break
+                }
+                r = r + 1
+            }
+        }
+        if not found {
+            let classes = tok["classes"]
+            var c = 0
+            while c < len(classes) {
+                if regex_shorthand_matches(classes[c], ch) {
+                    found = true
+                    break
+                }
+                c = c + 1
+            }
+        }
+        if tok["negate"] {
+            return not found
+        }
+        return found
+    }
+    return false
+}
+
+fn regex_match_at(tokens: any, ti: int, text: string, pos: int, tn: int) -> int {
+    if ti >= len(tokens) {
+        return pos
+    }
+    let tok = tokens[ti]
+    let kind = tok["kind"]
+    if kind == "bol" {
+        if pos == 0 {
+            return regex_match_at(tokens, ti + 1, text, pos, tn)
+        }
+        return -1
+    }
+    if kind == "eol" {
+        if pos == tn {
+            return regex_match_at(tokens, ti + 1, text, pos, tn)
+        }
+        return -1
+    }
+
+    let q = tok["quant"]
+    if q == "" {
+        if pos < tn and regex_atom_matches(tok, text[pos]) {
+            return regex_match_at(tokens, ti + 1, text, pos + 1, tn)
+        }
+        return -1
+    }
+    if q == "?" {
+        if pos < tn and regex_atom_matches(tok, text[pos]) {
+            let r1 = regex_match_at(tokens, ti + 1, text, pos + 1, tn)
+            if r1 >= 0 {
+                return r1
+            }
+        }
+        return regex_match_at(tokens, ti + 1, text, pos, tn)
+    }
+
+    var min_rep = 0
+    if q == "+" {
+        min_rep = 1
+    }
+    var stop = pos
+    while stop < tn and regex_atom_matches(tok, text[stop]) {
+        stop = stop + 1
+    }
+    while stop >= pos + min_rep {
+        let r2 = regex_match_at(tokens, ti + 1, text, stop, tn)
+        if r2 >= 0 {
+            return r2
+        }
+        stop = stop - 1
+    }
+    return -1
+}
+
+export fn regex_match(pattern: string, text: string) -> bool {
+    let tokens = regex_parse(pattern)
+    let tn = len(text)
+    if len(tokens) > 0 and tokens[0]["kind"] == "bol" {
+        return regex_match_at(tokens, 0, text, 0, tn) >= 0
+    }
+    var pos = 0
+    while pos <= tn {
+        if regex_match_at(tokens, 0, text, pos, tn) >= 0 {
+            return true
+        }
+        pos = pos + 1
+    }
+    return false
+}
+
+export fn regex_find(pattern: string, text: string) -> string {
+    let tokens = regex_parse(pattern)
+    let tn = len(text)
+    if len(tokens) > 0 and tokens[0]["kind"] == "bol" {
+        let end_pos = regex_match_at(tokens, 0, text, 0, tn)
+        if end_pos >= 0 {
+            return substring(text, 0, end_pos)
+        }
+        return ""
+    }
+    var pos = 0
+    while pos <= tn {
+        let end_pos = regex_match_at(tokens, 0, text, pos, tn)
+        if end_pos >= 0 {
+            return substring(text, pos, end_pos)
+        }
+        pos = pos + 1
+    }
+    return ""
+}
+
+export fn regex_replace_all(pattern: string, text: string, repl: string) -> string {
+    let tokens = regex_parse(pattern)
+    let tn = len(text)
+    var out = ""
+    var pos = 0
+    while pos <= tn {
+        let end_pos = regex_match_at(tokens, 0, text, pos, tn)
+        if end_pos >= 0 {
+            out = out + repl
+            if end_pos == pos {
+                if pos < tn {
+                    out = out + text[pos]
+                    pos = pos + 1
+                } else {
+                    break
+                }
+            } else {
+                pos = end_pos
+            }
+        } else {
+            if pos < tn {
+                out = out + text[pos]
+            }
+            pos = pos + 1
+        }
+    }
+    return out
+}

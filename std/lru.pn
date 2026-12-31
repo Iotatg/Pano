@@ -1,0 +1,73 @@
+// std/lru.pn — Fixed-capacity Least-Recently-Used (LRU) cache.
+
+fn lru_find_idx(cache: any, key: any) -> int {
+    let entries = cache["entries"]
+    var i = 0
+    while i < len(entries) {
+        if entries[i]["k"] == key {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn lru_move_to_back(entries: any, idx: int) {
+    let last = len(entries) - 1
+    if idx < 0 or idx >= last {
+        return
+    }
+    let target = entries[idx]
+    var i = idx
+    while i < last {
+        entries[i] = entries[i + 1]
+        i = i + 1
+    }
+    entries[last] = target
+}
+
+export fn lru_new(cap: int) -> any {
+    if cap <= 0 {
+        throw "lru_new: capacity must be > 0"
+    }
+    return {"cap": cap, "entries": []}
+}
+
+export fn lru_len(cache: any) -> int {
+    return len(cache["entries"])
+}
+
+export fn lru_has(cache: any, key: any) -> bool {
+    return lru_find_idx(cache, key) >= 0
+}
+
+export fn lru_get(cache: any, key: any) -> any {
+    let idx = lru_find_idx(cache, key)
+    if idx < 0 {
+        return null
+    }
+    let entries = cache["entries"]
+    let val = entries[idx]["v"]
+    lru_move_to_back(entries, idx)
+    return val
+}
+
+export fn lru_put(cache: any, key: any, val: any) {
+    let entries = cache["entries"]
+    let idx = lru_find_idx(cache, key)
+    if idx >= 0 {
+        entries[idx]["v"] = val
+        lru_move_to_back(entries, idx)
+        return
+    }
+    if len(entries) >= cache["cap"] {
+        var i = 0
+        let last = len(entries) - 1
+        while i < last {
+            entries[i] = entries[i + 1]
+            i = i + 1
+        }
+        entries.pop()
+    }
+    entries.push({"k": key, "v": val})
+}

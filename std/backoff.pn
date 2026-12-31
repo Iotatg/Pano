@@ -1,0 +1,39 @@
+// std/backoff.pn — Exponential retry backoff scheduling helpers.
+
+export fn backoff_delay_ms(attempt: int, base_ms: int, max_ms: int) -> int {
+    if base_ms <= 0 or max_ms <= 0 {
+        return 0
+    }
+    if base_ms >= max_ms {
+        return max_ms
+    }
+    if attempt <= 0 {
+        return base_ms
+    }
+    var delay = base_ms
+    var i = 0
+    while i < attempt {
+        if delay >= max_ms or delay > (max_ms div 2) {
+            return max_ms
+        }
+        delay = delay * 2
+        i = i + 1
+    }
+    if delay > max_ms {
+        return max_ms
+    }
+    return delay
+}
+
+export fn backoff_schedule(max_attempts: int, base_ms: int, max_ms: int) -> any {
+    var out = []
+    if max_attempts <= 0 {
+        return out
+    }
+    var i = 0
+    while i < max_attempts {
+        out.push(backoff_delay_ms(i, base_ms, max_ms))
+        i = i + 1
+    }
+    return out
+}

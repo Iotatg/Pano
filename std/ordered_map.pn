@@ -1,0 +1,76 @@
+// std/ordered_map.pn — Sorted-key map with binary search lookup and inclusive range query.
+
+fn omap_lower_bound(keys: any, key: any) -> int {
+    var lo = 0
+    var hi = len(keys)
+    while lo < hi {
+        let mid = (lo + hi) div 2
+        if keys[mid] < key {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
+}
+
+export fn omap_new() -> any {
+    return {"keys": [], "vals": []}
+}
+
+export fn omap_set(m: any, key: any, val: any) {
+    let keys = m["keys"]
+    let vals = m["vals"]
+    let idx = omap_lower_bound(keys, key)
+    if idx < len(keys) and keys[idx] == key {
+        vals[idx] = val
+        return
+    }
+    keys.push(key)
+    vals.push(val)
+    var i = len(keys) - 1
+    while i > idx {
+        keys[i] = keys[i - 1]
+        vals[i] = vals[i - 1]
+        i = i - 1
+    }
+    keys[idx] = key
+    vals[idx] = val
+}
+
+export fn omap_get(m: any, key: any) -> any {
+    let keys = m["keys"]
+    let vals = m["vals"]
+    let idx = omap_lower_bound(keys, key)
+    if idx < len(keys) and keys[idx] == key {
+        return vals[idx]
+    }
+    return null
+}
+
+export fn omap_keys(m: any) -> any {
+    let keys = m["keys"]
+    var out = []
+    var i = 0
+    while i < len(keys) {
+        out.push(keys[i])
+        i = i + 1
+    }
+    return out
+}
+
+// Returns sorted list of {"key": k, "val": v} entries with lo <= k <= hi.
+export fn omap_range(m: any, lo: any, hi: any) -> any {
+    if lo > hi {
+        return []
+    }
+    let keys = m["keys"]
+    let vals = m["vals"]
+    var i = omap_lower_bound(keys, lo)
+    var out = []
+    while i < len(keys) and keys[i] <= hi {
+        out.push({"key": keys[i], "val": vals[i]})
+        i = i + 1
+    }
+    return out
+}

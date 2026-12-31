@@ -1,0 +1,144 @@
+// std/pkg.pn — Pure-Pano package manifest, lockfile integrity, and dependency resolution helpers.
+
+import { sha256_hex } from "./sha256"
+import { graph_new, graph_add_edge, graph_topo_sort } from "./graph"
+
+fn pkg_sort_strings(items: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) {
+        out.push(items[i])
+        i = i + 1
+    }
+    i = 1
+    while i < len(out) {
+        let key = out[i]
+        var j = i - 1
+        while j >= 0 and out[j] > key {
+            out[j + 1] = out[j]
+            j = j - 1
+        }
+        out[j + 1] = key
+        i = i + 1
+    }
+    return out
+}
+
+fn pkg_list_has(items: any, target: any) -> bool {
+    var i = 0
+    while i < len(items) {
+        if items[i] == target {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+export fn pkg_manifest_new(name: string, version: string, deps: any) -> any {
+    var deps_copy = {}
+    if type_of(deps) == "dict" {
+        for dep in deps {
+            deps_copy[dep] = deps[dep]
+        }
+    } else if deps != null {
+        deps_copy = deps
+    }
+    return {"name": name, "version": version, "deps": deps_copy}
+}
+
+export fn pkg_lock_build(name: string, version: string, files_map: any) -> any {
+    if type_of(files_map) != "dict" {
+        throw "pkg_lock_build: files_map must be a dict"
+    }
+    var raw_paths = []
+    for path in files_map {
+        raw_paths.push(path)
+    }
+    let paths = pkg_sort_strings(raw_paths)
+    var file_hashes = {}
+    var payload = name + "@" + version + "\n"
+    var i = 0
+    while i < len(paths) {
+        let path = paths[i]
+        let digest = sha256_hex(files_map[path])
+        file_hashes[path] = digest
+        payload = payload + path + ":" + digest + "\n"
+        i = i + 1
+    }
+    let integrity = sha256_hex(payload)
+    return {
+        "name": name,
+        "version": version,
+        "files": file_hashes,
+        "integrity": integrity
+    }
+}
+
+export fn pkg_verify_lock(lock: any, files_map: any) -> bool {
+    if type_of(lock) != "dict" or type_of(files_map) != "dict" {
+        return false
+    }
+    if not lock.has("name") or not lock.has("version") or not lock.has("files") or not lock.has("integrity") {
+        return false
+    }
+    let lock_files = lock["files"]
+    if type_of(lock_files) != "dict" {
+        return false
+    }
+    if len(lock_files) != len(files_map) {
+        return false
+    }
+    let rebuilt = pkg_lock_build(lock["name"], lock["version"], files_map)
+    if rebuilt["integrity"] != lock["integrity"] {
+        return false
+    }
+    let rebuilt_files = rebuilt["files"]
+    if len(rebuilt_files) != len(lock_files) {
+        return false
+    }
+    for path in lock_files {
+        if not rebuilt_files.has(path) {
+            return false
+        }
+        if rebuilt_files[path] != lock_files[path] {
+            return false
+        }
+    }
+    return true
+}
+
+export fn pkg_resolve_deps(dep_graph: any) -> any {
+    if type_of(dep_graph) != "dict" {
+        throw "pkg_resolve_deps: dep_graph must be a dict"
+    }
+    var raw_pkgs = []
+    for pkg in dep_graph {
+        raw_pkgs.push(pkg)
+    }
+    let pkgs = pkg_sort_strings(raw_pkgs)
+    let g = graph_new(true)
+    var i = 0
+    while i < len(pkgs) {
+        let pkg = pkgs[i]
+        let deps = dep_graph[pkg]
+        if deps != null {
+            var j = 0
+            while j < len(deps) {
+                graph_add_edge(g, deps[j], pkg)
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    var order = graph_topo_sort(g)
+    i = 0
+    while i < len(pkgs) {
+        let pkg = pkgs[i]
+        if not pkg_list_has(order, pkg) {
+            order.push(pkg)
+        }
+        i = i + 1
+    }
+    return order
+}

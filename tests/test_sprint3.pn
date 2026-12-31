@@ -1,0 +1,91 @@
+// tests/test_sprint3.pn — Native Stage-2 tests for 12 Sprint 3 modules.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { pkg_manifest_new, pkg_lock_build, pkg_verify_lock, pkg_resolve_deps } from "../std/pkg"
+import { lru_new, lru_put, lru_get, lru_has, lru_len } from "../std/lru"
+import { omap_new, omap_set, omap_get, omap_keys, omap_range } from "../std/ordered_map"
+import { trie_new, trie_insert, trie_has, trie_starts_with, trie_autocomplete } from "../std/trie"
+import { sha1_hex } from "../std/sha1"
+import { pbkdf2_sha256_hex } from "../std/pbkdf2"
+import { bloom_new, bloom_add, bloom_might_contain } from "../std/bloom"
+import { ttl_cache_new, ttl_set, ttl_get, ttl_prune } from "../std/cache"
+import { metrics_new, metrics_inc, metrics_set_gauge, metrics_observe, metrics_export_prom } from "../std/metrics"
+import { template_render } from "../std/template"
+import { backoff_delay_ms, backoff_schedule } from "../std/backoff"
+import { regex_match, regex_find, regex_replace_all } from "../std/regex"
+
+let s = new_suite("pano-production-sprint3")
+
+// pkg
+let mf = pkg_manifest_new("demo", "1.0.0", {"core": "^1.0.0"})
+assert_eq(s, "pkg manifest name", mf["name"], "demo")
+let files = {"a.pn": "print(1)", "b.pn": "print(2)"}
+let lock = pkg_lock_build("demo", "1.0.0", files)
+assert_true(s, "pkg lock valid", pkg_verify_lock(lock, files))
+assert_true(s, "pkg lock tamper", not pkg_verify_lock(lock, {"a.pn": "hacked", "b.pn": "print(2)"}))
+let order = pkg_resolve_deps({"app": ["web"], "web": ["net"], "net": []})
+assert_eq(s, "pkg dep order first", order[0], "net")
+assert_eq(s, "pkg dep order last", order[2], "app")
+
+// lru
+let lru = lru_new(2)
+lru_put(lru, "a", 1)
+lru_put(lru, "b", 2)
+assert_eq(s, "lru get a", lru_get(lru, "a"), 1)
+lru_put(lru, "c", 3)
+assert_true(s, "lru evicted b", not lru_has(lru, "b"))
+assert_eq(s, "lru len", lru_len(lru), 2)
+
+// ordered_map & trie
+let om = omap_new()
+omap_set(om, "c", 3); omap_set(om, "a", 1); omap_set(om, "b", 2)
+assert_eq(s, "omap keys", omap_keys(om), ["a", "b", "c"])
+assert_eq(s, "omap range len", len(omap_range(om, "a", "b")), 2)
+assert_eq(s, "omap get", omap_get(om, "b"), 2)
+let tr = trie_new()
+trie_insert(tr, "pano"); trie_insert(tr, "panoc"); trie_insert(tr, "path")
+assert_true(s, "trie has", trie_has(tr, "pano"))
+assert_true(s, "trie prefix", trie_starts_with(tr, "pa"))
+assert_eq(s, "trie auto", trie_autocomplete(tr, "pan"), ["pano", "panoc"])
+
+// sha1 & pbkdf2
+assert_eq(s, "sha1 empty", sha1_hex(""), "da39a3ee5e6b4b0d3255bfef95601890afd80709")
+assert_eq(s, "sha1 abc", sha1_hex("abc"), "a9993e364706816aba3e25717850c26c9cd0d89d")
+let dk = pbkdf2_sha256_hex("password", "salt", 1, 32)
+assert_eq(s, "pbkdf2 len", len(dk), 64)
+assert_eq(s, "pbkdf2 rfc", dk, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")
+
+// bloom & ttl cache
+let bf = bloom_new(256, 3)
+bloom_add(bf, "alpha")
+assert_true(s, "bloom hit", bloom_might_contain(bf, "alpha"))
+let tc = ttl_cache_new()
+ttl_set(tc, "tok", "abc", 10, 100)
+assert_eq(s, "ttl hit", ttl_get(tc, "tok", 105), "abc")
+assert_eq(s, "ttl expired", ttl_get(tc, "tok", 110), null)
+assert_eq(s, "ttl prune", ttl_prune(tc, 110), 1)
+
+// metrics, template, backoff, regex
+let mt = metrics_new()
+metrics_inc(mt, "reqs", 3)
+metrics_set_gauge(mt, "cpu", 0.5)
+metrics_observe(mt, "lat", 12.0)
+let prom = metrics_export_prom(mt)
+assert_true(s, "prom counter", index_of(prom, "reqs 3") >= 0)
+assert_true(s, "prom gauge", index_of(prom, "cpu 0.5") >= 0)
+assert_true(s, "prom obs", index_of(prom, "lat_count 1") >= 0)
+
+let rendered = template_render("Hi {{user.name}}!{{#if ok}} OK{{else}} NO{{/if}}", {"user": {"name": "Pano"}, "ok": true})
+assert_eq(s, "template render", rendered, "Hi Pano! OK")
+assert_eq(s, "backoff d0", backoff_delay_ms(0, 100, 1000), 100)
+assert_eq(s, "backoff cap", backoff_delay_ms(10, 100, 500), 500)
+assert_eq(s, "backoff sched", len(backoff_schedule(4, 50, 400)), 4)
+
+assert_true(s, "regex match digits", regex_match("^\\d+$", "12345"))
+assert_true(s, "regex miss digits", not regex_match("^\\d+$", "12a45"))
+assert_eq(s, "regex find", regex_find("[a-z]+", "123abc456"), "abc")
+assert_eq(s, "regex replace", regex_replace_all("\\d+", "a1b22c", "#"), "a#b#c")
+
+if not report(s) {
+    exit(1)
+}

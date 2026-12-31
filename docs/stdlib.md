@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **63** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **75** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -11,7 +11,7 @@ Every module and exported symbol uses plain English names.
 
 ---
 
-## Core (14 modules)
+## Core (15 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -28,9 +28,10 @@ Every module and exported symbol uses plain English names.
 | [`std/mem.pn`](../std/mem.pn) | In-place dict slot replace, swap, and take helpers | `mem_replace`, `mem_swap`, `mem_take` |
 | [`std/panic.pn`](../std/panic.pn) | Panic and expectation guards | `panic_with`, `expect_true`, `expect_non_null` |
 | [`std/result.pn`](../std/result.pn) | `Result` (`ok`/`err`) and `Option` (`some`/`none`) helpers | `ok`, `err`, `is_ok`, `is_err`, `unwrap_or`, `some`, `none`, `is_some`, `is_none` |
+| [`std/ring.pn`](../std/ring.pn) | Fixed-capacity FIFO ring buffer | `ring_new`, `ring_len`, `ring_is_full`, `ring_push`, `ring_pop`, `ring_to_list` |
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
 
-## Text & Formats (13 modules)
+## Text & Formats (17 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -39,11 +40,15 @@ Every module and exported symbol uses plain English names.
 | [`std/char.pn`](../std/char.pn) | Character classification and digit conversion | `char_is_ascii`, `char_is_digit`, `char_is_upper`, `char_is_lower`, `char_is_alpha`, `char_is_alnum`, `char_is_space`, `char_to_digit` |
 | [`std/compress.pn`](../std/compress.pn) | Lossless byte-level Run-Length Encoding (RLE) | `rle_encode_bytes`, `rle_decode_bytes`, `rle_encode_text`, `rle_decode_text` |
 | [`std/csv.pn`](../std/csv.pn) | Pure-Pano RFC 4180 CSV parser and serializer | `parse_csv`, `stringify_csv` |
+| [`std/diff.pn`](../std/diff.pn) | Line-by-line LCS diff and unified diff formatter | `diff_lines`, `diff_unified` |
 | [`std/fmt.pn`](../std/fmt.pn) | Number radix and structured value formatting | `fmt_int_base`, `fmt_hex`, `fmt_bin`, `fmt_oct`, `fmt_kv`, `fmt_debug` |
 | [`std/glob.pn`](../std/glob.pn) | Glob matcher supporting `*`, `?`, `[abc]`, and `^`/`$` anchors | `glob_match` |
+| [`std/hex.pn`](../std/hex.pn) | Pure-Pano hexadecimal codec and `xxd`-style hexdump formatter | `hex_encode`, `hex_decode`, `hex_to_ascii_safe`, `hexdump_bytes` |
 | [`std/ini.pn`](../std/ini.pn) | Pure-Pano INI configuration parser and serializer | `parse_ini`, `stringify_ini` |
 | [`std/json.pn`](../std/json.pn) | Pure-Pano JSON serializer and recursive-descent parser | `stringify`, `parse` |
+| [`std/markdown.pn`](../std/markdown.pn) | Markdown subset to HTML converter (headings, lists, code, bold) | `md_to_html` |
 | [`std/semver.pn`](../std/semver.pn) | Semantic Versioning parsing, comparison, and range checks | `parse_version`, `format_version`, `compare_version`, `satisfies`, `bump_patch` |
+| [`std/table.pn`](../std/table.pn) | Pure-Pano ASCII and Markdown table renderers | `table_render_ascii`, `table_render_md` |
 | [`std/text.pn`](../std/text.pn) | String manipulation and casing transforms | `repeat_text`, `pad_left`, `pad_right`, `reverse_text`, `contains_text`, `words`, `snake_case`, `camel_case`, `slugify` |
 | [`std/toml.pn`](../std/toml.pn) | TOML configuration subset parser | `parse_toml` |
 | [`std/validate.pn`](../std/validate.pn) | Common input validators (hex, email, URL, IPv4, Luhn) | `is_hex`, `is_email`, `is_url`, `is_ipv4`, `is_luhn` |
@@ -61,11 +66,14 @@ Every module and exported symbol uses plain English names.
 | [`std/sha256.pn`](../std/sha256.pn) | RFC 6234 SHA-256 and RFC 2104 HMAC-SHA256 | `sha256_bytes`, `bytes_to_hex`, `sha256_hex`, `hmac_sha256_bytes`, `hmac_sha256_hex` |
 | [`std/uuid.pn`](../std/uuid.pn) | Deterministic RFC 4122 v4 UUID generation and validation | `new_rng`, `uuid_v4_from_rng`, `is_uuid` |
 
-## Web & Networking (4 modules)
+## Web & Networking (7 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
+| [`std/cookie.pn`](../std/cookie.pn) | Pure-Pano RFC 6265 `Set-Cookie` header builder | `cookie_format_set` |
+| [`std/dns.pn`](../std/dns.pn) | RFC 1035 DNS wire name codec, query builder, and `/etc/hosts` parser | `dns_encode_name`, `dns_decode_name`, `dns_build_query`, `dns_parse_hosts` |
 | [`std/http.pn`](../std/http.pn) | HTTP/1.1 status reasons, query parsing, responses, SSE, security headers | `status_reason`, `parse_query`, `build_response`, `sse_event`, `security_headers` |
+| [`std/mime.pn`](../std/mime.pn) | Pure-Pano `multipart/form-data` encoder and decoder | `multipart_encode`, `multipart_parse` |
 | [`std/net.pn`](../std/net.pn) | IPv4 address helpers and real OS POSIX TCP sockets (`PVal` runtime) | `net_addr`, `net_format_addr`, `net_is_loopback`, `net_listen`, `net_accept`, `net_connect`, `net_send`, `net_recv`, `net_close` |
 | [`std/url.pn`](../std/url.pn) | Pure-Pano RFC 3986 URL parser, builder, and percent-encoding | `percent_encode`, `percent_decode`, `parse_url`, `build_url` |
 | [`std/web.pn`](../std/web.pn) | Routing, CORS headers, cookies, MIME lookup, and rate limiting | `new_router`, `add_route`, `match_route`, `cors_headers`, `parse_cookies`, `mime_from_path`, `new_rate_limiter`, `rate_allow` |
@@ -78,11 +86,13 @@ Every module and exported symbol uses plain English names.
 | [`std/policy.pn`](../std/policy.pn) | Circuit breakers, deadlines, and retry policies | `new_circuit_breaker`, `breaker_allow`, `breaker_record_success`, `breaker_record_failure`, `new_deadline`, `deadline_expired`, `new_retry_policy` |
 | [`std/sync.pn`](../std/sync.pn) | `OnceCell`, `RwLock`, `Semaphore`, and atomic counter state models | `once_new`, `once_set`, `once_get`, `rwlock_new`, `rwlock_read_lock`, `rwlock_write_lock`, `rwlock_unlock`, `sem_new`, `sem_acquire`, `sem_release`, `atomic_new`, `atomic_fetch_add` |
 
-## Systems & OS (10 modules)
+## Systems & OS (12 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/args.pn`](../std/args.pn) | Command-line flag, option, and positional argument parser | `parse_args`, `has_flag`, `get_option` |
+| [`std/color.pn`](../std/color.pn) | ANSI terminal color styling and escape-sequence stripping | `color_wrap`, `color_red`, `color_green`, `color_yellow`, `color_cyan`, `color_bold`, `color_dim`, `color_strip` |
+| [`std/date.pn`](../std/date.pn) | Proleptic Gregorian calendar date parsing and arithmetic | `date_parse_iso`, `date_weekday_name`, `date_diff_days`, `date_add_days` |
 | [`std/env.pn`](../std/env.pn) | Process environment variables, CLI args, and temp dir lookup | `env_var`, `env_var_or`, `env_is_set`, `env_args`, `env_temp_dir` |
 | [`std/fs.pn`](../std/fs.pn) | Synchronous text, binary, and directory filesystem helpers | `read_text`, `write_text`, `append_text`, `exists`, `read_all_bytes`, `write_all_bytes`, `list_entries`, `create_dir` |
 | [`std/io.pn`](../std/io.pn) | Buffered line reader, string writer, and in-memory byte cursor | `buf_reader`, `reader_next_line`, `buf_writer`, `writer_push`, `writer_finish`, `io_cursor`, `cursor_read`, `cursor_write` |
@@ -93,11 +103,13 @@ Every module and exported symbol uses plain English names.
 | [`std/sys.pn`](../std/sys.pn) | Little-endian binary encoding, checksums, and ELF64 magic bytes | `write_u16_le`, `read_u16_le`, `write_u32_le`, `read_u32_le`, `checksum16`, `xor_checksum`, `elf64_magic` |
 | [`std/time.pn`](../std/time.pn) | Calendar math and epoch timestamp formatting | `is_leap`, `days_in_year`, `days_in_month`, `date_from_epoch`, `format_iso`, `add_seconds`, `diff_seconds` |
 
-## Math, Science & AI (9 modules)
+## Math, Science & AI (11 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/ai.pn`](../std/ai.pn) | Word tokenization, cosine similarity, MSE loss, and sigmoid | `word_tokenizer`, `cosine_similarity`, `mse_loss`, `sigmoid` |
+| [`std/bigint.pn`](../std/bigint.pn) | Arbitrary-precision signed integer arithmetic on decimal strings | `big_from_str`, `big_to_str`, `big_cmp`, `big_add`, `big_sub`, `big_mul` |
+| [`std/decimal.pn`](../std/decimal.pn) | Exact fixed-point decimal arithmetic (`value * 10^(-scale)`) | `dec_from_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_eq`, `dec_to_str` |
 | [`std/game.pn`](../std/game.pn) | 2D vectors, linear interpolation, and AABB overlap checks | `vec2`, `vec2_add`, `vec2_sub`, `vec2_scale`, `vec2_len`, `lerp`, `rect`, `rect_overlaps` |
 | [`std/math.pn`](../std/math.pn) | Numeric constants and scalar math utilities | `PI`, `E`, `clamp`, `pow_int`, `gcd`, `lcm`, `is_prime`, `average` |
 | [`std/matrix.pn`](../std/matrix.pn) | Dense 2D matrix operations | `identity`, `transpose`, `mat_add`, `mat_mul`, `det2` |

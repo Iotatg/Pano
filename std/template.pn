@@ -1,0 +1,120 @@
+// std/template.pn — Pure-Pano text template engine supporting {{key}}, {{nested.key}}, and {{#if flag}}...{{/if}}.
+
+fn template_lookup(ctx: any, path: string) -> any {
+    if ctx == null or len(path) == 0 {
+        return null
+    }
+    let parts = split(path, ".")
+    var cur = ctx
+    var i = 0
+    while i < len(parts) {
+        let part = trim(parts[i])
+        if len(part) == 0 {
+            return null
+        }
+        if type_of(cur) == "dict" {
+            if cur.has(part) {
+                cur = cur[part]
+            } else {
+                return null
+            }
+        } else {
+            return null
+        }
+        i = i + 1
+    }
+    return cur
+}
+
+fn template_truthy(val: any) -> bool {
+    let t = type_of(val)
+    if t == "null" { return false }
+    if t == "bool" { return val }
+    if t == "int" { return val != 0 }
+    if t == "float" { return val != 0.0 }
+    if t == "string" { return len(val) > 0 }
+    if t == "array" { return len(val) > 0 }
+    if t == "dict" { return len(val) > 0 }
+    return false
+}
+
+fn template_to_str(val: any) -> string {
+    let t = type_of(val)
+    if t == "null" { return "" }
+    if t == "bool" {
+        if val { return "true" }
+        return "false"
+    }
+    return str(val)
+}
+
+fn template_find_tag_close(tpl: string, start: int, n: int) -> int {
+    var i = start
+    while i + 1 < n {
+        if tpl[i] == "}" and tpl[i + 1] == "}" {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn template_exec(tpl: string, pos: int, n: int, ctx: any, emit: bool, in_if: bool) -> any {
+    var out = ""
+    var i = pos
+    while i < n {
+        if tpl[i] == "{" and i + 1 < n and tpl[i + 1] == "{" {
+            let close_pos = template_find_tag_close(tpl, i + 2, n)
+            if close_pos < 0 {
+                if emit {
+                    out = out + substring(tpl, i, n)
+                }
+                i = n
+                break
+            }
+            let raw_tag = trim(substring(tpl, i + 2, close_pos))
+            i = close_pos + 2
+
+            if starts_with(raw_tag, "#if ") or raw_tag == "#if" {
+                let cond_key = trim(substring(raw_tag, 3, len(raw_tag)))
+                let cond_val = template_lookup(ctx, cond_key)
+                let cond_ok = emit and template_truthy(cond_val)
+                let res = template_exec(tpl, i, n, ctx, cond_ok, true)
+                if cond_ok {
+                    out = out + res["out"]
+                }
+                i = res["pos"]
+                if res["stopped"] == "else" {
+                    let else_ok = emit and not template_truthy(cond_val)
+                    let res2 = template_exec(tpl, i, n, ctx, else_ok, true)
+                    if else_ok {
+                        out = out + res2["out"]
+                    }
+                    i = res2["pos"]
+                }
+            } else if raw_tag == "else" and in_if {
+                return {"out": out, "pos": i, "stopped": "else"}
+            } else if raw_tag == "/if" and in_if {
+                return {"out": out, "pos": i, "stopped": "endif"}
+            } else if raw_tag == "else" or raw_tag == "/if" {
+                continue
+            } else if emit {
+                let val = template_lookup(ctx, raw_tag)
+                if val != null {
+                    out = out + template_to_str(val)
+                }
+            }
+        } else {
+            if emit {
+                out = out + tpl[i]
+            }
+            i = i + 1
+        }
+    }
+    return {"out": out, "pos": i, "stopped": "eof"}
+}
+
+export fn template_render(tpl: string, ctx: any) -> string {
+    let res = template_exec(tpl, 0, len(tpl), ctx, true, false)
+    return res["out"]
+}

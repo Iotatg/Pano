@@ -1,0 +1,125 @@
+// std/sha1.pn — Pure-Pano FIPS 180-4 SHA-1.
+
+let SHA1_MASK = 4294967295
+let SHA1_HEX = "0123456789abcdef"
+
+fn sha1_u32(x: int) -> int {
+    return bit_and(x, SHA1_MASK)
+}
+
+fn sha1_rotl32(x: int, n: int) -> int {
+    let v = sha1_u32(x)
+    return sha1_u32(bit_or(bit_shl(v, n), bit_shr(v, 32 - n)))
+}
+
+fn sha1_bytes_to_hex(bytes: any) -> string {
+    var out = ""
+    var i = 0
+    while i < len(bytes) {
+        let b = bit_and(bytes[i], 255)
+        out = out + SHA1_HEX[bit_shr(b, 4)] + SHA1_HEX[bit_and(b, 15)]
+        i = i + 1
+    }
+    return out
+}
+
+export fn sha1_bytes(input_bytes: any) -> any {
+    var data = []
+    var i = 0
+    while i < len(input_bytes) {
+        data.push(bit_and(input_bytes[i], 255))
+        i = i + 1
+    }
+    let bit_len = len(data) * 8
+    data.push(128)
+    while (len(data) % 64) != 56 {
+        data.push(0)
+    }
+    var bi = 7
+    while bi >= 0 {
+        data.push(bit_and(bit_shr(bit_len, bi * 8), 255))
+        bi = bi - 1
+    }
+
+    var h0 = 1732584193
+    var h1 = 4023233417
+    var h2 = 2562383102
+    var h3 = 271733878
+    var h4 = 3285377520
+
+    var off = 0
+    while off < len(data) {
+        var w = []
+        var wi = 0
+        while wi < 16 {
+            let p = off + wi * 4
+            let word = bit_or(bit_or(bit_shl(data[p], 24), bit_shl(data[p + 1], 16)), bit_or(bit_shl(data[p + 2], 8), data[p + 3]))
+            w.push(sha1_u32(word))
+            wi = wi + 1
+        }
+        while wi < 80 {
+            let x = bit_xor(bit_xor(w[wi - 3], w[wi - 8]), bit_xor(w[wi - 14], w[wi - 16]))
+            w.push(sha1_rotl32(x, 1))
+            wi = wi + 1
+        }
+
+        var a = h0
+        var b = h1
+        var c = h2
+        var d = h3
+        var e = h4
+        var r = 0
+        while r < 80 {
+            var f = 0
+            var k = 0
+            if r < 20 {
+                f = bit_or(bit_and(b, c), bit_and(sha1_u32(bit_not(b)), d))
+                k = 1518500249
+            } else {
+                if r < 40 {
+                    f = bit_xor(bit_xor(b, c), d)
+                    k = 1859775393
+                } else {
+                    if r < 60 {
+                        f = bit_or(bit_or(bit_and(b, c), bit_and(b, d)), bit_and(c, d))
+                        k = 2400959708
+                    } else {
+                        f = bit_xor(bit_xor(b, c), d)
+                        k = 3395469782
+                    }
+                }
+            }
+            let temp = sha1_u32(sha1_rotl32(a, 5) + f + e + k + w[r])
+            e = d
+            d = c
+            c = sha1_rotl32(b, 30)
+            b = a
+            a = temp
+            r = r + 1
+        }
+
+        h0 = sha1_u32(h0 + a)
+        h1 = sha1_u32(h1 + b)
+        h2 = sha1_u32(h2 + c)
+        h3 = sha1_u32(h3 + d)
+        h4 = sha1_u32(h4 + e)
+        off = off + 64
+    }
+
+    let words = [h0, h1, h2, h3, h4]
+    var out = []
+    var j = 0
+    while j < 5 {
+        let val = words[j]
+        out.push(bit_and(bit_shr(val, 24), 255))
+        out.push(bit_and(bit_shr(val, 16), 255))
+        out.push(bit_and(bit_shr(val, 8), 255))
+        out.push(bit_and(val, 255))
+        j = j + 1
+    }
+    return out
+}
+
+export fn sha1_hex(text: string) -> string {
+    return sha1_bytes_to_hex(sha1_bytes(utf8_bytes(text)))
+}

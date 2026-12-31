@@ -1,0 +1,79 @@
+// std/pbkdf2.pn — Pure-Pano RFC 2898 PBKDF2-HMAC-SHA256.
+
+import { hmac_sha256_bytes, bytes_to_hex } from "./sha256"
+
+fn pbkdf2_to_bytes(val: any) -> any {
+    if type_of(val) == "string" {
+        return utf8_bytes(val)
+    }
+    var out = []
+    var i = 0
+    while i < len(val) {
+        out.push(bit_and(val[i], 255))
+        i = i + 1
+    }
+    return out
+}
+
+export fn pbkdf2_sha256_bytes(password: any, salt: any, iterations: int, dk_len: int) -> any {
+    if iterations <= 0 {
+        throw "pbkdf2_sha256_bytes: iterations must be > 0"
+    }
+    if dk_len < 0 {
+        throw "pbkdf2_sha256_bytes: dk_len must be >= 0"
+    }
+    if dk_len == 0 {
+        return []
+    }
+
+    let pw_bytes = pbkdf2_to_bytes(password)
+    let salt_bytes = pbkdf2_to_bytes(salt)
+    let h_len = 32
+    let blocks = (dk_len + h_len - 1) div h_len
+
+    var dk = []
+    var block_idx = 1
+    while block_idx <= blocks {
+        var salt_block = []
+        var si = 0
+        while si < len(salt_bytes) {
+            salt_block.push(salt_bytes[si])
+            si = si + 1
+        }
+        salt_block.push(bit_and(bit_shr(block_idx, 24), 255))
+        salt_block.push(bit_and(bit_shr(block_idx, 16), 255))
+        salt_block.push(bit_and(bit_shr(block_idx, 8), 255))
+        salt_block.push(bit_and(block_idx, 255))
+
+        var u = hmac_sha256_bytes(pw_bytes, salt_block)
+        var t = []
+        var ti = 0
+        while ti < h_len {
+            t.push(u[ti])
+            ti = ti + 1
+        }
+
+        var iter = 1
+        while iter < iterations {
+            u = hmac_sha256_bytes(pw_bytes, u)
+            var k = 0
+            while k < h_len {
+                t[k] = bit_xor(t[k], u[k])
+                k = k + 1
+            }
+            iter = iter + 1
+        }
+
+        var m = 0
+        while m < h_len and len(dk) < dk_len {
+            dk.push(t[m])
+            m = m + 1
+        }
+        block_idx = block_idx + 1
+    }
+    return dk
+}
+
+export fn pbkdf2_sha256_hex(password: string, salt: string, iterations: int, dk_len: int) -> string {
+    return bytes_to_hex(pbkdf2_sha256_bytes(password, salt, iterations, dk_len))
+}

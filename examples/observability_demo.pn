@@ -1,0 +1,129 @@
+// examples/observability_demo.pn — Service observability & resilience report demo.
+// Combines std/log, std/policy, std/table, std/color, std/json, std/time, and std/bench.
+
+import { new_logger, log_msg, log_info, log_warn, log_error } from "../std/log"
+import { new_circuit_breaker, breaker_allow, breaker_record_success, breaker_record_failure, new_deadline, deadline_expired, new_retry_policy } from "../std/policy"
+import { table_render_ascii, table_render_md } from "../std/table"
+import { color_green, color_yellow, color_red, color_cyan, color_bold, color_strip } from "../std/color"
+import { stringify, parse } from "../std/json"
+import { format_iso, add_seconds, diff_seconds } from "../std/time"
+import { instant_now, elapsed_ms, format_duration_ms } from "../std/bench"
+
+fn style_status(status: string) -> string {
+    if status == "HEALTHY" { return color_green(status) }
+    if status == "DEGRADED" { return color_yellow(status) }
+    return color_red(status)
+}
+
+fn main() {
+    let t_start = instant_now()
+    let base_epoch = 1735689600
+    let logger = new_logger("ops-monitor", "info")
+    let retry = new_retry_policy(3, 50)
+    let breaker = new_circuit_breaker(2)
+    let deadline = new_deadline(5000.0)
+
+    // Debug messages are filtered out when min_level is "info".
+    let debug_kept = log_msg(logger, "debug", "suppressed diagnostic trace")
+    log_info(logger, "started health sweep at " + format_iso(base_epoch))
+
+    let probes = [
+        {"service": "auth", "status": "HEALTHY", "latency_ms": 14, "ok": true, "offset": 5},
+        {"service": "billing", "status": "DEGRADED", "latency_ms": 420, "ok": false, "offset": 18},
+        {"service": "search", "status": "OPEN", "latency_ms": 980, "ok": false, "offset": 31},
+        {"service": "notify", "status": "HEALTHY", "latency_ms": 27, "ok": true, "offset": 45}
+    ]
+
+    var rows = []
+    var ok_count = 0
+    var fail_count = 0
+    var blocked_count = 0
+    var last_epoch = base_epoch
+
+    var i = 0
+    while i < len(probes) {
+        let p = probes[i]
+        let svc = p["service"]
+        let status = p["status"]
+        let ts = add_seconds(base_epoch, p["offset"])
+        last_epoch = ts
+        let iso = format_iso(ts)
+        var cb_state = "closed"
+
+        if not breaker_allow(breaker) {
+            blocked_count = blocked_count + 1
+            cb_state = "open (skipped)"
+            log_warn(logger, svc + " skipped: circuit breaker open")
+            // Simulate recovery probe succeeding after backoff.
+            if p["ok"] {
+                breaker_record_success(breaker)
+                ok_count = ok_count + 1
+                cb_state = "closed (recovered)"
+                log_info(logger, svc + " recovery probe succeeded")
+            }
+        } else if p["ok"] {
+            ok_count = ok_count + 1
+            breaker_record_success(breaker)
+            log_info(logger, svc + " healthy (" + str(p["latency_ms"]) + " ms)")
+        } else {
+            fail_count = fail_count + 1
+            breaker_record_failure(breaker)
+            if not breaker_allow(breaker) {
+                cb_state = "tripped"
+                log_error(logger, svc + " failed (" + str(p["latency_ms"]) + " ms) — breaker tripped")
+            } else {
+                log_warn(logger, svc + " degraded (" + str(p["latency_ms"]) + " ms)")
+            }
+        }
+
+        rows.push([svc, status, str(p["latency_ms"]) + " ms", cb_state, iso])
+        i = i + 1
+    }
+
+    let window_sec = diff_seconds(last_epoch, base_epoch)
+    let expired = deadline_expired(deadline)
+    let run_ms = elapsed_ms(t_start)
+    let dur_text = format_duration_ms(run_ms)
+
+    print(color_bold(color_cyan("=== Service Observability Summary ===")))
+    let headers = ["Service", "Status", "Latency", "Breaker", "Timestamp"]
+    print(table_render_ascii(headers, rows))
+    print("")
+    print(color_bold("Markdown Export:"))
+    print(table_render_md(headers, rows))
+    print("")
+
+    let badge_line = style_status("HEALTHY") + " " + style_status("DEGRADED") + " " + style_status("OPEN")
+    print("Badges: " + badge_line)
+    print("Badges (stripped): " + color_strip(badge_line))
+    print("")
+
+    let entries = logger["entries"]
+    print(color_bold("Logs (" + str(len(entries)) + " entries, debug_kept=" + str(debug_kept) + "):"))
+    var j = 0
+    while j < len(entries) {
+        print("  " + entries[j])
+        j = j + 1
+    }
+    print("")
+
+    let report = {
+        "window_sec": window_sec,
+        "ok": ok_count,
+        "failures": fail_count,
+        "blocked": blocked_count,
+        "retry_max_attempts": retry["max_attempts"],
+        "retry_delay_ms": retry["delay_ms"],
+        "deadline_expired": expired,
+        "breaker_open": breaker["open"],
+        "log_count": len(entries)
+    }
+    let payload = stringify(report)
+    let decoded = parse(payload)
+
+    print("JSON Report: " + payload)
+    print("Roundtrip OK: " + str(decoded["ok"] == ok_count and decoded["window_sec"] == 45 and decoded["retry_max_attempts"] == 3))
+    print("Elapsed: " + dur_text)
+}
+
+main()
