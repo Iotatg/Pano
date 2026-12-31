@@ -303,6 +303,10 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "tcp_close" { return "pn_tcp_close(" + ac[0] + ")" }
             if name == "tcp_set_timeout" { return "pn_tcp_set_timeout(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_ready" { return "pn_tcp_ready(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_bound_port" { return "pn_tcp_bound_port(" + ac[0] + ")" }
+            if name == "fs_rename" { return "pn_fs_rename(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "fs_is_dir" { return "pn_fs_is_dir(" + ac[0] + ")" }
+            if name == "fs_copy" { return "pn_fs_copy(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_poll_many" { return "pn_tcp_poll_many(" + ac[0] + ", " + ac[1] + ")" }
             if name == "env_set" { return "pn_env_set(" + ac[0] + ", " + ac[1] + ")" }
             if name == "env_unset" { return "pn_env_unset(" + ac[0] + ")" }

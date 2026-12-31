@@ -1,0 +1,118 @@
+// examples/auth_totp_demo.pn — End-to-end 2FA, session, JWT, and lifecycle showcase demo.
+// Combines std/totp, std/session, std/pbkdf2, std/jwt, std/lifecycle, and std/crypto.
+// NOTE: std/totp implements RFC 6238 TOTP in HMAC-SHA256 mode (algorithm=SHA256).
+
+import { totp_base32_decode, totp_now_sha256, totp_verify_sha256 } from "../std/totp"
+import { session_store_new, session_create, session_verify, session_revoke, session_csrf_token } from "../std/session"
+import { pbkdf2_sha256_hex } from "../std/pbkdf2"
+import { jwt_sign, jwt_verify } from "../std/jwt"
+import { lifecycle_new, lifecycle_set_state, lifecycle_add_hook, lifecycle_request_shutdown, lifecycle_is_shutting_down, lifecycle_health } from "../std/lifecycle"
+import { timing_safe_eq, hex_from_bytes } from "../std/crypto"
+
+fn main() {
+    print("=== Pano Auth, TOTP, Session & Lifecycle Demo ===")
+
+    let now_sec = 1700000000
+    let user_id = "usr_alice_01"
+
+    // 1. Password hashing and constant-time verification via PBKDF2-HMAC-SHA256.
+    let password = "correct-horse-battery-staple"
+    let wrong_password = "wrong-horse-battery-staple"
+    let salt = "pano-demo-salt-v1"
+    let iterations = 100
+    let dk_len = 32
+
+    let stored_hash = pbkdf2_sha256_hex(password, salt, iterations, dk_len)
+    let candidate_ok_hash = pbkdf2_sha256_hex(password, salt, iterations, dk_len)
+    let candidate_bad_hash = pbkdf2_sha256_hex(wrong_password, salt, iterations, dk_len)
+    let pw_ok = timing_safe_eq(stored_hash, candidate_ok_hash)
+    let pw_bad_rejected = not timing_safe_eq(stored_hash, candidate_bad_hash)
+    print("pbkdf2_len=" + str(len(stored_hash)) + " pw_ok=" + str(pw_ok) + " pw_bad_rejected=" + str(pw_bad_rejected))
+
+    // 2. RFC 6238 TOTP (HMAC-SHA256 mode) generation and verification.
+    let base32_secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    let secret_bytes = totp_base32_decode(base32_secret)
+    let step_sec = 30
+    let digits = 6
+    let totp_code = totp_now_sha256(secret_bytes, now_sec, step_sec, digits)
+    let totp_ok = totp_verify_sha256(secret_bytes, totp_code, now_sec, step_sec, 1, digits)
+    var wrong_totp = "000000"
+    if totp_code == "000000" {
+        wrong_totp = "111111"
+    }
+    let totp_bad_rejected = not totp_verify_sha256(secret_bytes, wrong_totp, now_sec, step_sec, 1, digits)
+    print("totp_mode=sha256 secret_hex_len=" + str(len(hex_from_bytes(secret_bytes))) + " code=" + totp_code + " valid=" + str(totp_ok) + " bad_rejected=" + str(totp_bad_rejected))
+
+    // 3. Signed session token lifecycle and CSRF token generation.
+    let store = session_store_new("pano-session-signing-key-demo")
+    let sess_token = session_create(store, user_id, 3600, now_sec)
+    let sess_verified = session_verify(store, sess_token, now_sec + 60)
+    let sess_ok = sess_verified != null and sess_verified["user_id"] == user_id
+    let sess_expired_rejected = session_verify(store, sess_token, now_sec + 3600) == null
+    let revoked_now = session_revoke(store, sess_token)
+    let sess_revoked_rejected = revoked_now and session_verify(store, sess_token, now_sec + 60) == null
+
+    let csrf_token = session_csrf_token(16)
+    let csrf_ok = len(csrf_token) == 32
+    print("session_ok=" + str(sess_ok) + " expired_rejected=" + str(sess_expired_rejected) + " revoked_rejected=" + str(sess_revoked_rejected) + " csrf_hex_len=" + str(len(csrf_token)))
+
+    // 4. HS256 JWT issuance, verification, and rejection checks.
+    let jwt_secret = "pano-jwt-hs256-secret-demo"
+    let claims = {
+        "sub": user_id,
+        "role": "admin",
+        "iat": now_sec,
+        "exp": now_sec + 900,
+    }
+    let jwt_token = jwt_sign(claims, jwt_secret)
+    let jwt_ok_res = jwt_verify(jwt_token, jwt_secret, now_sec + 60)
+    let jwt_bad_sig = jwt_verify(jwt_token, "wrong-secret", now_sec + 60)
+    let jwt_expired = jwt_verify(jwt_token, jwt_secret, now_sec + 1000)
+
+    let jwt_ok = jwt_ok_res["tag"] == "ok" and jwt_ok_res["value"]["sub"] == user_id and jwt_ok_res["value"]["role"] == "admin"
+    let jwt_bad_rejected = jwt_bad_sig["tag"] == "err"
+    let jwt_exp_rejected = jwt_expired["tag"] == "err"
+    print("jwt_ok=" + str(jwt_ok) + " bad_sig_rejected=" + str(jwt_bad_rejected) + " expired_rejected=" + str(jwt_exp_rejected))
+
+    // 5. Graceful shutdown coordinator with LIFO hook ordering and idempotency.
+    let lc = lifecycle_new("auth-service")
+    lifecycle_set_state(lc, "ready")
+    lifecycle_add_hook(lc, "flush_audit_log")
+    lifecycle_add_hook(lc, "drain_sessions")
+    lifecycle_add_hook(lc, "close_jwt_keyring")
+
+    let first_hooks = lifecycle_request_shutdown(lc, "SIGTERM")
+    let second_hooks = lifecycle_request_shutdown(lc, "SIGINT")
+    let health = lifecycle_health(lc)
+
+    let hooks_order_ok = len(first_hooks) == 3
+        and first_hooks[0] == "close_jwt_keyring"
+        and first_hooks[1] == "drain_sessions"
+        and first_hooks[2] == "flush_audit_log"
+    let shutdown_idempotent = len(second_hooks) == 3
+        and second_hooks[0] == first_hooks[0]
+        and health["reason"] == "SIGTERM"
+        and lifecycle_is_shutting_down(lc)
+    print("shutdown_state=" + str(health["state"]) + " hooks=" + first_hooks.join(",") + " idempotent=" + str(shutdown_idempotent))
+
+    let all_ok = pw_ok
+        and pw_bad_rejected
+        and totp_ok
+        and totp_bad_rejected
+        and sess_ok
+        and sess_expired_rejected
+        and sess_revoked_rejected
+        and csrf_ok
+        and jwt_ok
+        and jwt_bad_rejected
+        and jwt_exp_rejected
+        and hooks_order_ok
+        and shutdown_idempotent
+
+    print("all_ok=" + str(all_ok))
+    if not all_ok {
+        exit(1)
+    }
+}
+
+main()

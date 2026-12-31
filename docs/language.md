@@ -54,6 +54,7 @@ Pano checks every program before emitting code or running:
 | `E309` | Division/modulo by constant zero |
 | `E310` | `return` outside function / `break`/`continue` outside loop |
 | `E311` | Calling a non-callable value |
+| `E312` | Duplicate field in a `struct` declaration |
 | `W401` | Unreachable code after terminating statement |
 | `W402` | Unused local variable (prefix with `_` to silence) |
 | `W403` | Variable shadows outer binding |

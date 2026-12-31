@@ -1,0 +1,121 @@
+// examples/sql_wal_demo.pn — Durable SQL + CRC-32 Write-Ahead Log showcase demo.
+// Combines std/sql_mini, std/wal, std/temp, std/table, and std/json.
+
+import { sql_db_new, sql_exec } from "../std/sql_mini"
+import { wal_append, wal_replay, wal_compact } from "../std/wal"
+import { temp_path, temp_cleanup } from "../std/temp"
+import { table_render_ascii } from "../std/table"
+import { stringify, parse } from "../std/json"
+
+fn apply_wal_entries(db: any, entries: any) -> int {
+    var applied = 0
+    for k in entries {
+        let rec = entries[k]
+        if type_of(rec) == "dict" and rec.has("sql") {
+            sql_exec(db, str(rec["sql"]))
+            applied = applied + 1
+        }
+    }
+    return applied
+}
+
+fn main() {
+    print("=== Pano Durable SQL + WAL Demo ===")
+
+    let wal_path = temp_path("pano_sql_wal_demo_", ".wal")
+    let ddl = "CREATE TABLE products (id, sku, name, category, price, stock)"
+
+    let seed_ops = [
+        {"key": "op:001", "sql": "INSERT INTO products VALUES (1, 'KB-100', 'Mechanical Keyboard', 'peripherals', 129, 18)"},
+        {"key": "op:002", "sql": "INSERT INTO products VALUES (2, 'MS-200', 'Wireless Mouse', 'peripherals', 59, 42)"},
+        {"key": "op:003", "sql": "INSERT INTO products VALUES (3, 'MN-300', 'IPS Monitor 27in', 'displays', 349, 9)"},
+        {"key": "op:004", "sql": "INSERT INTO products VALUES (4, 'CB-400', 'USB-C Cable 2m', 'cables', 15, 0)"},
+        {"key": "op:005", "sql": "INSERT INTO products VALUES (5, 'DK-500', 'Thunderbolt Dock', 'peripherals', 219, 12)"},
+    ]
+
+    // Persist schema and insert operations to the CRC-32 checksummed WAL.
+    wal_append(wal_path, "op:000", {"op": "ddl", "sql": ddl})
+    var i = 0
+    while i < len(seed_ops) {
+        let item = seed_ops[i]
+        wal_append(wal_path, str(item["key"]), {"op": "insert", "sql": item["sql"]})
+        i = i + 1
+    }
+
+    // Intentionally append a corrupted CRC record to simulate a torn write.
+    append_file(wal_path, "deadbeef\t{\"k\":\"op:999\",\"v\":{\"op\":\"insert\",\"sql\":\"CORRUPT\"}}\n")
+
+    // First replay must recover all 6 valid records and reject the 1 corrupt line.
+    let first_replay = wal_replay(wal_path)
+    let first_valid = first_replay["valid_records"]
+    let first_corrupt = first_replay["corrupt_records"]
+    let corrupt_detected = first_corrupt == 1
+
+    print("wal_replay_initial valid=" + str(first_valid) + " corrupt=" + str(first_corrupt))
+
+    // Compact the WAL to purge corrupt lines and verify clean replay afterward.
+    let compacted = wal_compact(wal_path)
+    let second_replay = wal_replay(wal_path)
+    let second_valid = second_replay["valid_records"]
+    let second_corrupt = second_replay["corrupt_records"]
+    let compact_clean = compacted["compacted_records"] == 6 and second_corrupt == 0 and second_valid == 6
+
+    print("wal_compact records=" + str(compacted["compacted_records"]) + " replay_valid=" + str(second_valid) + " replay_corrupt=" + str(second_corrupt))
+
+    // Rebuild the in-memory SQL database strictly from the compacted WAL.
+    let db = sql_db_new()
+    let applied_ops = apply_wal_entries(db, second_replay["entries"])
+
+    // Execute a filtered, ordered SQL query over the recovered products table.
+    let all_rows = sql_exec(db, "SELECT id, sku, name, category, price, stock FROM products ORDER BY id ASC")
+    let in_stock = sql_exec(db, "SELECT id, sku, name, category, price, stock FROM products WHERE stock > 0 ORDER BY price DESC")
+
+    let headers = ["ID", "SKU", "Name", "Category", "Price", "Stock"]
+    var table_rows = []
+    var r = 0
+    while r < len(in_stock) {
+        let row = in_stock[r]
+        table_rows.push([row["id"], row["sku"], row["name"], row["category"], row["price"], row["stock"]])
+        r = r + 1
+    }
+
+    print("recovered_rows=" + str(len(all_rows)) + " in_stock_rows=" + str(len(in_stock)))
+    print(table_render_ascii(headers, table_rows))
+
+    // Verify JSON roundtrip for a snapshot summary.
+    let summary_obj = {
+        "table": "products",
+        "applied_ops": applied_ops,
+        "recovered_rows": len(all_rows),
+        "in_stock_rows": len(in_stock),
+        "top_sku": in_stock[0]["sku"],
+        "corrupt_before_compact": first_corrupt,
+        "corrupt_after_compact": second_corrupt,
+    }
+    let summary_json = stringify(summary_obj)
+    let decoded = parse(summary_json)
+    let json_ok = decoded["table"] == "products" and decoded["top_sku"] == "MN-300" and decoded["in_stock_rows"] == 4
+    print("summary_json=" + summary_json)
+
+    // Remove the temporary WAL file and verify cleanup.
+    let removed = temp_cleanup([wal_path])
+    let cleaned_up = removed == 1 and not file_exists(wal_path)
+    print("wal_cleaned=" + str(cleaned_up) + " removed=" + str(removed))
+
+    let all_ok = corrupt_detected
+        and compact_clean
+        and applied_ops == 6
+        and len(all_rows) == 5
+        and len(in_stock) == 4
+        and in_stock[0]["sku"] == "MN-300"
+        and in_stock[3]["sku"] == "MS-200"
+        and json_ok
+        and cleaned_up
+
+    print("all_ok=" + str(all_ok))
+    if not all_ok {
+        exit(1)
+    }
+}
+
+main()

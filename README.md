@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Pano (`.pn`) is a self-hosted programming language written in pure Pano with
-111 pure-English standard library modules, pre-compile static error checking,
+119 pure-English standard library modules, pre-compile static error checking,
 and compact native C11 builds — zero Python runtime required.
 
 ## Layout
@@ -28,7 +28,7 @@ compiler/   Self-hosted Pano compiler (15 pure .pn modules)
   main.pn         Unified CLI entrypoint
 
 bootstrap/  Verified Stage-2 C11 snapshot (`pano.c`) for zero-Python fresh builds
-std/        111 pure-English standard library modules (100% .pn)
+std/        119 pure-English standard library modules (100% .pn)
 examples/   Runnable .pn programs (`hello.pn`, `fib.pn`, `kv_store_demo.pn`, `query_engine_demo.pn`, `http_server_demo.pn`, `task_cli_demo.pn`, `observability_demo.pn`, ...)
 tests/      Pure-Pano test suites & benchmarks
 docs/       Language spec, compiler architecture, and stdlib reference
@@ -63,6 +63,10 @@ make selfhost
 ./bin/pano mcp
 ./bin/pano lsp
 
+# Unified native build and test runner (static check + gcc + execute)
+./bin/pano build examples/fib.pn -o /tmp/fib
+./bin/pano test tests/test_v130.pn
+
 # Built-in SHA-256 package manifest & lockfile CLI
 ./bin/pano pkg init my-app
 ./bin/pano pkg lock . pano.lock.json
@@ -82,25 +86,25 @@ make bench
   with `gcc` and `-lm` — no Python runtime and no external repository required.
 - **Real OS & runtime primitives:** `try`/`catch`/`throw` (`setjmp`/`longjmp`),
   `i++`/`i--`, synchronous filesystem helpers (`read_bytes`/`write_bytes`/
-  `list_dir`/`make_dir`/`fs_remove`/`fs_size`), line input and sleep
+  `list_dir`/`make_dir`/`fs_remove`/`fs_size`/`fs_is_dir`/`fs_copy`/`fs_rename`), line input and sleep
   (`stdin_line`/`sleep_ms`), **real POSIX IPv4 TCP sockets** (`tcp_listen`,
   `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_ready` (`poll()`),
-  `tcp_set_timeout`, `tcp_close`, `tcp_poll_many` exposed via [`std/net.pn`](std/net.pn)),
+  `tcp_set_timeout`, `tcp_bound_port`, `tcp_close`, `tcp_poll_many` exposed via [`std/net.pn`](std/net.pn)),
   process/OS helpers (`env_set`, `env_unset`, `cwd`, `chdir`, `getpid`, `mono_ns`),
   CSPRNG `/dev/urandom` (`random_bytes`, `random_int`), raw stdio (`stdin_bytes`,
   `stdout_raw`), and **`process_run`** (`popen` wrapper exposed via [`std/process.pn`](std/process.pn)).
-- **111 pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
+- **119 pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
   `graph`, `lru`, `ordered_map`, `trie`, `bloom`, `cache`, `events`, `fsm`),
   text/formats (`json`, `jsonrpc`, `yaml`, `xml`, `envfile`, `toml`, `base64`,
   `semver`, `diff`, `hex`, `markdown`, `table`, `regex`, `template`, `schema`,
-  `search`), security/crypto (`sha1`, `sha256`, `pbkdf2`, `jwt`, `totp`,
+  `search`, `json_patch`), security/crypto (`sha1`, `sha256`, `pbkdf2`, `jwt`, `totp`,
   `session`, `guard`, `safety`), web/networking (`http`, `http_client`,
-  `middleware`, `cidr`, `rate`, `net`, `web`, `cookie`, `dns`, `mime`),
+  `middleware`, `cidr`, `rate`, `net`, `web`, `cookie`, `dns`, `mime`, `sse`, `websocket`, `zone`),
   concurrency/resilience (`backoff`, `policy`, `eventloop`, `concurrency`,
-  `sync`), systems/OS/storage (`fs`, `io`, `env`, `config`, `cron`, `lifecycle`,
+  `sync`, `raft_lite`), systems/OS/storage (`fs`, `io`, `env`, `config`, `cron`, `lifecycle`,
   `pipeline`, `process`, `proc_pool`, `temp`, `sql_mini`, `wal`, `path`, `time`,
   `date`, `color`, `metrics`, `pkg`), math/science/AI (`math`, `bigint`,
-  `decimal`, `matrix`, `tensor`, `ai`, `physics`, `quantum`), and
+  `decimal`, `matrix`, `tensor`, `ai`, `physics`, `quantum`, `fft`, `dataframe`, `interval`), and
   testing/benchmarking (`assert`, `test`, `bench`).
 - **Native MCP, LSP & pkg CLI:** `pano mcp` ([`compiler/mcp.pn`](compiler/mcp.pn)),
   `pano lsp` ([`compiler/lsp.pn`](compiler/lsp.pn)), and `pano pkg`
@@ -112,8 +116,11 @@ make bench
   relational query engine), [`examples/http_server_demo.pn`](examples/http_server_demo.pn)
   (loopback HTTP/1.1 router over POSIX TCP sockets),
   [`examples/task_cli_demo.pn`](examples/task_cli_demo.pn) (JSON-backed CLI task
-  tracker), and [`examples/observability_demo.pn`](examples/observability_demo.pn)
-  (circuit-breaker health sweep with logs, tables, ANSI badges, and JSON telemetry).
+  tracker), [`examples/observability_demo.pn`](examples/observability_demo.pn)
+  (circuit-breaker health sweep with logs, tables, ANSI badges, and JSON telemetry),
+  [`examples/sql_wal_demo.pn`](examples/sql_wal_demo.pn) (durable SQL + WAL
+  recovery demo), and [`examples/auth_totp_demo.pn`](examples/auth_totp_demo.pn)
+  (PBKDF2, TOTP, session, JWT, and lifecycle hooks).
 - **Scope honesty:** [`std/os.pn`](std/os.pn) is a deterministic userspace
   microkernel model (not a bare-metal BIOS/UEFI bootloader), and
   [`std/concurrency.pn`](std/concurrency.pn) / [`std/sync.pn`](std/sync.pn) are
@@ -121,10 +128,10 @@ make bench
 
 ## Documentation
 
-- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.2.0`
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.3.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
-- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 111 pure-English `std/*.pn` modules
+- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 119 pure-English `std/*.pn` modules
 
 ## License
 

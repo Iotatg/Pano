@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **111** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **119** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -11,13 +11,14 @@ Every module and exported symbol uses plain English names.
 
 ---
 
-## Core (22 modules)
+## Core (24 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/algo.pn`](../std/algo.pn) | Core sorting, searching, and dynamic-programming algorithms | `binary_search`, `sort_asc`, `levenshtein`, `fibonacci` |
 | [`std/bloom.pn`](../std/bloom.pn) | Probabilistic Bloom filter using 32-bit double hashing | `bloom_new`, `bloom_add`, `bloom_might_contain` |
 | [`std/cache.pn`](../std/cache.pn) | TTL key-value cache with explicit timestamp clock (`now_sec`) | `ttl_cache_new`, `ttl_set`, `ttl_get`, `ttl_prune` |
+| [`std/dataframe.pn`](../std/dataframe.pn) | Columnar in-memory DataFrame with filtering, selection, sum, and mean | `df_new`, `df_add_row`, `df_col`, `df_row_count`, `df_filter_eq`, `df_sum`, `df_mean`, `df_select` |
 | [`std/cell.pn`](../std/cell.pn) | Interior mutability containers (`Cell`, `RefCell`) | `cell_new`, `cell_get`, `cell_set`, `cell_replace`, `refcell_new`, `refcell_borrow`, `refcell_borrow_mut`, `refcell_release` |
 | [`std/cmp.pn`](../std/cmp.pn) | Ordering and comparison utilities | `cmp_order`, `cmp_min`, `cmp_max`, `cmp_clamp`, `cmp_eq` |
 | [`std/collections.pn`](../std/collections.pn) | Functional and container helpers for arrays and dicts | `contains_item`, `unique_items`, `reverse_items`, `flatten_once`, `chunk_items`, `map_items`, `filter_items` |
@@ -28,6 +29,7 @@ Every module and exported symbol uses plain English names.
 | [`std/fsm.pn`](../std/fsm.pn) | Deterministic finite state machine with transition history | `fsm_new`, `fsm_allow`, `fsm_send`, `fsm_state`, `fsm_can`, `fsm_history` |
 | [`std/graph.pn`](../std/graph.pn) | Directed and undirected adjacency-list graphs | `graph_new`, `graph_add_edge`, `graph_bfs`, `graph_shortest_path`, `graph_topo_sort` |
 | [`std/heap.pn`](../std/heap.pn) | Min-heap, deque, and hash set containers | `heap_new`, `heap_push`, `heap_pop`, `deque_new`, `deque_push_back`, `deque_push_front`, `deque_pop_front`, `set_new`, `set_add`, `set_has`, `set_len`, `set_union`, `set_intersect` |
+| [`std/interval.pn`](../std/interval.pn) | Numeric closed-interval overlap, merge, coverage, and gap utilities | `iv_new`, `iv_overlaps`, `iv_merge_all`, `iv_total_coverage`, `iv_gaps` |
 | [`std/iter.pn`](../std/iter.pn) | Composable iteration helpers | `iter_new`, `iter_next`, `iter_enumerate`, `iter_zip`, `iter_take`, `iter_skip`, `iter_chain` |
 | [`std/lru.pn`](../std/lru.pn) | Fixed-capacity Least-Recently-Used (LRU) cache (list-backed) | `lru_new`, `lru_len`, `lru_has`, `lru_get`, `lru_put` |
 | [`std/mem.pn`](../std/mem.pn) | In-place dict slot replace, swap, and take helpers | `mem_replace`, `mem_swap`, `mem_take` |
@@ -38,7 +40,7 @@ Every module and exported symbol uses plain English names.
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
 | [`std/trie.pn`](../std/trie.pn) | Prefix trie with sorted autocomplete | `trie_new`, `trie_insert`, `trie_has`, `trie_starts_with`, `trie_autocomplete` |
 
-## Text & Formats (24 modules)
+## Text & Formats (26 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -55,6 +57,7 @@ Every module and exported symbol uses plain English names.
 | [`std/ini.pn`](../std/ini.pn) | Pure-Pano INI configuration parser and serializer | `parse_ini`, `stringify_ini` |
 | [`std/json.pn`](../std/json.pn) | Pure-Pano JSON serializer and recursive-descent parser | `stringify`, `parse`, `parse_json` |
 | [`std/jsonrpc.pn`](../std/jsonrpc.pn) | JSON-RPC 2.0 request/response/error codec | `jrpc_request`, `jrpc_result`, `jrpc_error`, `jrpc_parse` |
+| [`std/json_patch.pn`](../std/json_patch.pn) | RFC 6902 JSON Patch (`add`/`remove`/`replace`/`test`) with RFC 6901 pointers | `jpatch_get`, `jpatch_apply` |
 | [`std/markdown.pn`](../std/markdown.pn) | Markdown subset to HTML converter (headings, lists, code, bold) | `md_to_html` |
 | [`std/regex.pn`](../std/regex.pn) | Backtracking regex matcher (`.`, `*`, `+`, `?`, `^`, `$`, `[a-z]`, `[^...]`, `\d`, `\w`, `\s`) | `regex_match`, `regex_find`, `regex_replace_all` |
 | [`std/schema.pn`](../std/schema.pn) | Declarative runtime schema validator (type, range, regex, nested fields) | `schema_validate` |
@@ -85,7 +88,7 @@ Every module and exported symbol uses plain English names.
 | [`std/totp.pn`](../std/totp.pn) | RFC 4226/6238 HOTP & TOTP (HMAC-SHA256) with base32 decoder | `totp_base32_decode`, `totp_code_sha256`, `totp_now_sha256`, `totp_verify_sha256` |
 | [`std/uuid.pn`](../std/uuid.pn) | Deterministic RFC 4122 v4 UUID generation and validation | `new_rng`, `uuid_v4_from_rng`, `is_uuid` |
 
-## Web & Networking (11 modules)
+## Web & Networking (14 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -99,9 +102,12 @@ Every module and exported symbol uses plain English names.
 | [`std/net.pn`](../std/net.pn) | IPv4 address helpers and real OS POSIX TCP sockets (`PVal` runtime) | `net_addr`, `net_format_addr`, `net_is_loopback`, `net_listen`, `net_accept`, `net_connect`, `net_send`, `net_recv`, `net_close` |
 | [`std/rate.pn`](../std/rate.pn) | Monotonic token-bucket rate limiter | `bucket_new`, `bucket_take`, `bucket_available` |
 | [`std/url.pn`](../std/url.pn) | Pure-Pano RFC 3986 URL parser, builder, and percent-encoding | `percent_encode`, `percent_decode`, `parse_url`, `build_url` |
+| [`std/sse.pn`](../std/sse.pn) | Server-Sent Events encoder and incremental stream parser | `sse_format_event`, `sse_parse_stream` |
+| [`std/websocket.pn`](../std/websocket.pn) | RFC 6455 WebSocket handshake accept key and frame codec | `ws_accept_key`, `ws_encode_frame`, `ws_decode_frame` |
+| [`std/zone.pn`](../std/zone.pn) | DNS zone-file subset parser, lookup, and formatter | `zone_parse`, `zone_lookup`, `zone_format` |
 | [`std/web.pn`](../std/web.pn) | Routing, CORS headers, cookies, MIME lookup, and rate limiting | `new_router`, `add_route`, `match_route`, `cors_headers`, `parse_cookies`, `mime_from_path`, `new_rate_limiter`, `rate_allow` |
 
-## Concurrency & Resilience (5 modules)
+## Concurrency & Resilience (6 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -109,6 +115,7 @@ Every module and exported symbol uses plain English names.
 | [`std/concurrency.pn`](../std/concurrency.pn) | Deterministic bounded channels and lock state model | `new_channel`, `channel_send`, `channel_recv`, `channel_close`, `new_lock`, `lock_acquire`, `lock_release` |
 | [`std/eventloop.pn`](../std/eventloop.pn) | Multi-fd event loop & sorted timer queue state machine | `evloop_new`, `evloop_add_fd`, `evloop_remove_fd`, `evloop_fds`, `evloop_add_timer`, `evloop_due_timers`, `evloop_pending_count` |
 | [`std/policy.pn`](../std/policy.pn) | Circuit breakers, deadlines, and retry policies | `new_circuit_breaker`, `breaker_allow`, `breaker_record_success`, `breaker_record_failure`, `new_deadline`, `deadline_expired`, `new_retry_policy` |
+| [`std/raft_lite.pn`](../std/raft_lite.pn) | Deterministic in-memory Raft-inspired leader election and log replication model | `raft_cluster_new`, `raft_request_vote`, `raft_append_entry`, `raft_leader`, `raft_log_len` |
 | [`std/sync.pn`](../std/sync.pn) | `OnceCell`, `RwLock`, `Semaphore`, and atomic counter state models | `once_new`, `once_set`, `once_get`, `rwlock_new`, `rwlock_read_lock`, `rwlock_write_lock`, `rwlock_unlock`, `sem_new`, `sem_acquire`, `sem_release`, `atomic_new`, `atomic_fetch_add` |
 
 ## Systems & OS (22 modules)
@@ -138,13 +145,14 @@ Every module and exported symbol uses plain English names.
 | [`std/time.pn`](../std/time.pn) | Calendar math and epoch timestamp formatting | `is_leap`, `days_in_year`, `days_in_month`, `date_from_epoch`, `format_iso`, `add_seconds`, `diff_seconds` |
 | [`std/wal.pn`](../std/wal.pn) | Append-only CRC-32 checksummed write-ahead log with replay and compaction | `wal_append`, `wal_replay`, `wal_compact` |
 
-## Math, Science & AI (11 modules)
+## Math, Science & AI (12 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/ai.pn`](../std/ai.pn) | Word tokenization, cosine similarity, MSE loss, and sigmoid | `word_tokenizer`, `cosine_similarity`, `mse_loss`, `sigmoid` |
 | [`std/bigint.pn`](../std/bigint.pn) | Arbitrary-precision signed integer arithmetic on decimal strings | `big_from_str`, `big_to_str`, `big_cmp`, `big_add`, `big_sub`, `big_mul` |
 | [`std/decimal.pn`](../std/decimal.pn) | Exact fixed-point decimal arithmetic (`value * 10^(-scale)`) | `dec_from_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_eq`, `dec_to_str` |
+| [`std/fft.pn`](../std/fft.pn) | Radix-2 Cooley-Tukey FFT, inverse FFT, and magnitude spectrum | `fft_is_pow2`, `fft_forward`, `fft_inverse`, `fft_magnitudes` |
 | [`std/game.pn`](../std/game.pn) | 2D vectors, linear interpolation, and AABB overlap checks | `vec2`, `vec2_add`, `vec2_sub`, `vec2_scale`, `vec2_len`, `lerp`, `rect`, `rect_overlaps` |
 | [`std/math.pn`](../std/math.pn) | Numeric constants and scalar math utilities | `PI`, `E`, `clamp`, `pow_int`, `gcd`, `lcm`, `is_prime`, `average` |
 | [`std/matrix.pn`](../std/matrix.pn) | Dense 2D matrix operations | `identity`, `transpose`, `mat_add`, `mat_mul`, `det2` |

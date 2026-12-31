@@ -1,0 +1,262 @@
+// std/zone.pn — Pure-Pano DNS zone-file subset parser and query helper.
+// Supports $TTL directives, ; comments, inherited owner names, and
+// A, AAAA, CNAME, TXT, and MX resource records.
+
+fn zone_is_digits(text: string) -> bool {
+    if len(text) == 0 {
+        return false
+    }
+    var i = 0
+    while i < len(text) {
+        let c = ord(text[i])
+        if c < 48 or c > 57 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn zone_is_supported_type(rtype: string) -> bool {
+    return rtype == "A" or rtype == "AAAA" or rtype == "CNAME" or rtype == "TXT" or rtype == "MX"
+}
+
+fn zone_strip_comment(line: string) -> string {
+    var in_quote = false
+    var escaped = false
+    let n = len(line)
+    var i = 0
+    while i < n {
+        let ch = line[i]
+        if escaped {
+            escaped = false
+        } else if ch == "\\" and in_quote {
+            escaped = true
+        } else if ch == "\"" {
+            in_quote = not in_quote
+        } else if ch == ";" and not in_quote {
+            return substring(line, 0, i)
+        }
+        i = i + 1
+    }
+    return line
+}
+
+fn zone_tokenize(line: string) -> any {
+    var tokens = []
+    let n = len(line)
+    var i = 0
+    while i < n {
+        while i < n and (line[i] == " " or line[i] == "\t") {
+            i = i + 1
+        }
+        if i >= n {
+            break
+        }
+        if line[i] == "\"" {
+            let start = i
+            i = i + 1
+            var escaped = false
+            while i < n {
+                let ch = line[i]
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    i = i + 1
+                    break
+                }
+                i = i + 1
+            }
+            tokens.push(substring(line, start, i))
+        } else {
+            let start = i
+            while i < n and line[i] != " " and line[i] != "\t" {
+                i = i + 1
+            }
+            tokens.push(substring(line, start, i))
+        }
+    }
+    return tokens
+}
+
+fn zone_unquote_txt(tok: string) -> string {
+    let n = len(tok)
+    if n >= 2 and starts_with(tok, "\"") and ends_with(tok, "\"") {
+        let inner = substring(tok, 1, n - 1)
+        var out = ""
+        var i = 0
+        while i < len(inner) {
+            if inner[i] == "\\" and i + 1 < len(inner) {
+                out = out + inner[i + 1]
+                i = i + 2
+            } else {
+                out = out + inner[i]
+                i = i + 1
+            }
+        }
+        return out
+    }
+    return tok
+}
+
+fn zone_escape_txt(text: string) -> string {
+    var out = ""
+    var i = 0
+    while i < len(text) {
+        let ch = text[i]
+        if ch == "\\" or ch == "\"" {
+            out = out + "\\" + ch
+        } else {
+            out = out + ch
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn zone_norm_name(name: string) -> string {
+    var s = lower(trim(name))
+    if len(s) > 1 and ends_with(s, ".") {
+        s = substring(s, 0, len(s) - 1)
+    }
+    return s
+}
+
+export fn zone_parse(text: string) -> any {
+    let normalized = replace(replace(text, "\r\n", "\n"), "\r", "\n")
+    let lines = normalized.split("\n")
+    var default_ttl = 3600
+    var last_name = ""
+    var records = []
+
+    var i = 0
+    while i < len(lines) {
+        let raw_line = lines[i]
+        let has_leading_ws = len(raw_line) > 0 and (raw_line[0] == " " or raw_line[0] == "\t")
+        let clean = zone_strip_comment(raw_line)
+        if len(trim(clean)) == 0 {
+            i = i + 1
+            continue
+        }
+        let tokens = zone_tokenize(clean)
+        if len(tokens) == 0 {
+            i = i + 1
+            continue
+        }
+
+        if tokens[0] == "$TTL" and len(tokens) >= 2 {
+            if zone_is_digits(tokens[1]) {
+                default_ttl = int(tokens[1])
+            }
+            i = i + 1
+            continue
+        }
+
+        var idx = 0
+        var name = ""
+        if has_leading_ws and len(last_name) > 0 {
+            name = last_name
+        } else {
+            name = tokens[0]
+            idx = 1
+            last_name = name
+        }
+
+        var ttl = default_ttl
+        var rclass = "IN"
+        var meta = 0
+        while meta < 2 and idx < len(tokens) {
+            let up = upper(tokens[idx])
+            if zone_is_digits(tokens[idx]) {
+                ttl = int(tokens[idx])
+                idx = idx + 1
+            } else if up == "IN" or up == "CH" or up == "HS" {
+                rclass = up
+                idx = idx + 1
+            } else {
+                break
+            }
+            meta = meta + 1
+        }
+
+        if idx >= len(tokens) {
+            i = i + 1
+            continue
+        }
+        let rtype = upper(tokens[idx])
+        idx = idx + 1
+        if not zone_is_supported_type(rtype) or idx >= len(tokens) {
+            i = i + 1
+            continue
+        }
+
+        var value = ""
+        if rtype == "TXT" {
+            var j = idx
+            while j < len(tokens) {
+                value = value + zone_unquote_txt(tokens[j])
+                j = j + 1
+            }
+        } else if rtype == "MX" {
+            var parts = []
+            var k = idx
+            while k < len(tokens) {
+                parts.push(tokens[k])
+                k = k + 1
+            }
+            value = parts.join(" ")
+        } else {
+            value = tokens[idx]
+        }
+
+        records.push({
+            "name": name,
+            "ttl": ttl,
+            "class": rclass,
+            "type": rtype,
+            "value": value,
+        })
+        i = i + 1
+    }
+
+    return records
+}
+
+export fn zone_lookup(records: any, name: string, rtype: string) -> any {
+    let target_name = zone_norm_name(name)
+    let target_type = upper(trim(rtype))
+    let match_any = target_type == "" or target_type == "*"
+    var out = []
+    var i = 0
+    while i < len(records) {
+        let rec = records[i]
+        let rname = zone_norm_name(rec["name"])
+        let rt = upper(rec["type"])
+        if rname == target_name and (match_any or rt == target_type) {
+            out.push(rec)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn zone_format(records: any) -> string {
+    if len(records) == 0 {
+        return ""
+    }
+    var lines = []
+    var i = 0
+    while i < len(records) {
+        let rec = records[i]
+        let rtype = upper(rec["type"])
+        var val = rec["value"]
+        if rtype == "TXT" {
+            val = "\"" + zone_escape_txt(val) + "\""
+        }
+        lines.push(rec["name"] + " " + str(rec["ttl"]) + " " + rec["class"] + " " + rtype + " " + val)
+        i = i + 1
+    }
+    return lines.join("\n") + "\n"
+}

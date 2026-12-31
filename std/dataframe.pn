@@ -1,0 +1,143 @@
+// std/dataframe.pn — Pure-Pano tabular DataFrame over column arrays.
+
+fn df_require_col(df: any, name: string, caller: string) -> any {
+    if not df["data"].has(name) {
+        throw caller + ": unknown column '" + name + "'"
+    }
+    return df["data"][name]
+}
+
+export fn df_new(columns: any) -> any {
+    if type_of(columns) != "array" {
+        throw "df_new: columns must be an array"
+    }
+    var cols = []
+    var data = {}
+    var i = 0
+    while i < len(columns) {
+        let name = str(columns[i])
+        if data.has(name) {
+            throw "df_new: duplicate column '" + name + "'"
+        }
+        cols.push(name)
+        data[name] = []
+        i = i + 1
+    }
+    return {"columns": cols, "data": data, "row_count": 0}
+}
+
+export fn df_add_row(df: any, row_dict: any) -> any {
+    if type_of(row_dict) != "dict" {
+        throw "df_add_row: row must be a dict"
+    }
+    let cols = df["columns"]
+    let data = df["data"]
+    var i = 0
+    while i < len(cols) {
+        let name = cols[i]
+        if row_dict.has(name) {
+            data[name].push(row_dict[name])
+        } else {
+            data[name].push(null)
+        }
+        i = i + 1
+    }
+    df["row_count"] = df["row_count"] + 1
+    return df
+}
+
+export fn df_col(df: any, name: string) -> any {
+    return df_require_col(df, name, "df_col")
+}
+
+export fn df_row_count(df: any) -> int {
+    return df["row_count"]
+}
+
+export fn df_filter_eq(df: any, col: string, value: any) -> any {
+    let target = df_require_col(df, col, "df_filter_eq")
+    let cols = df["columns"]
+    let data = df["data"]
+    let out = df_new(cols)
+    let out_data = out["data"]
+    let n = df["row_count"]
+    var matched = 0
+    var r = 0
+    while r < n {
+        if target[r] == value {
+            var c = 0
+            while c < len(cols) {
+                let name = cols[c]
+                out_data[name].push(data[name][r])
+                c = c + 1
+            }
+            matched = matched + 1
+        }
+        r = r + 1
+    }
+    out["row_count"] = matched
+    return out
+}
+
+export fn df_sum(df: any, col: string) -> float {
+    let values = df_require_col(df, col, "df_sum")
+    var total = 0.0
+    var i = 0
+    while i < len(values) {
+        let v = values[i]
+        if v != null {
+            let vt = type_of(v)
+            if vt != "int" and vt != "float" {
+                throw "df_sum: column '" + col + "' contains non-numeric value of type " + vt
+            }
+            total = total + float(v)
+        }
+        i = i + 1
+    }
+    return total
+}
+
+export fn df_mean(df: any, col: string) -> float {
+    let values = df_require_col(df, col, "df_mean")
+    var total = 0.0
+    var count = 0
+    var i = 0
+    while i < len(values) {
+        let v = values[i]
+        if v != null {
+            let vt = type_of(v)
+            if vt != "int" and vt != "float" {
+                throw "df_mean: column '" + col + "' contains non-numeric value of type " + vt
+            }
+            total = total + float(v)
+            count = count + 1
+        }
+        i = i + 1
+    }
+    if count == 0 { return 0.0 }
+    return total / float(count)
+}
+
+export fn df_select(df: any, columns: any) -> any {
+    if type_of(columns) != "array" {
+        throw "df_select: columns must be an array"
+    }
+    let out = df_new(columns)
+    let out_cols = out["columns"]
+    let out_data = out["data"]
+    var c = 0
+    while c < len(out_cols) {
+        let name = out_cols[c]
+        let src = df_require_col(df, name, "df_select")
+        var copy = []
+        var r = 0
+        while r < len(src) {
+            copy.push(src[r])
+            r = r + 1
+        }
+        out_data[name] = copy
+        c = c + 1
+    }
+    out["row_count"] = df["row_count"]
+    return out
+}

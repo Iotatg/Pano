@@ -1,0 +1,293 @@
+// std/json_patch.pn — RFC 6902 JSON Patch subset with RFC 6901 JSON Pointer paths.
+// Supported ops: add, remove, replace, test.
+
+fn jpatch_clone(val: any) -> any {
+    let t = type_of(val)
+    if t == "array" {
+        var out = []
+        var i = 0
+        while i < len(val) {
+            out.push(jpatch_clone(val[i]))
+            i = i + 1
+        }
+        return out
+    }
+    if t == "dict" {
+        var out = {}
+        for k in val {
+            out[k] = jpatch_clone(val[k])
+        }
+        return out
+    }
+    return val
+}
+
+fn jpatch_unescape(token: string) -> string {
+    var out = ""
+    let n = len(token)
+    var i = 0
+    while i < n {
+        let ch = token[i]
+        if ch == "~" {
+            if i + 1 >= n {
+                throw "jpatch: invalid escape sequence in JSON Pointer token '" + token + "'"
+            }
+            let nx = token[i + 1]
+            if nx == "0" {
+                out = out + "~"
+            } else if nx == "1" {
+                out = out + "/"
+            } else {
+                throw "jpatch: invalid escape sequence '~" + nx + "' in JSON Pointer token '" + token + "'"
+            }
+            i = i + 2
+        } else {
+            out = out + ch
+            i = i + 1
+        }
+    }
+    return out
+}
+
+fn jpatch_parse_pointer(pointer: string) -> any {
+    if type_of(pointer) != "string" {
+        throw "jpatch: JSON Pointer must be a string"
+    }
+    if len(pointer) == 0 {
+        return []
+    }
+    if pointer[0] != "/" {
+        throw "jpatch: invalid JSON Pointer '" + pointer + "' (must start with '/')"
+    }
+
+    var tokens = []
+    let n = len(pointer)
+    var start = 1
+    var i = 1
+    while i <= n {
+        if i == n or pointer[i] == "/" {
+            let raw = substring(pointer, start, i)
+            tokens.push(jpatch_unescape(raw))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    return tokens
+}
+
+fn jpatch_parse_index(token: string) -> int {
+    let n = len(token)
+    if n == 0 {
+        throw "jpatch: invalid array index ''"
+    }
+    if token == "0" {
+        return 0
+    }
+    let first = ord(token[0])
+    if first < 49 or first > 57 {
+        throw "jpatch: invalid array index '" + token + "'"
+    }
+    var i = 1
+    while i < n {
+        let c = ord(token[i])
+        if c < 48 or c > 57 {
+            throw "jpatch: invalid array index '" + token + "'"
+        }
+        i = i + 1
+    }
+    return int(token)
+}
+
+fn jpatch_list_insert(arr: any, idx: int, value: any) -> any {
+    var out = []
+    let n = len(arr)
+    var i = 0
+    while i < n {
+        if i == idx {
+            out.push(value)
+        }
+        out.push(arr[i])
+        i = i + 1
+    }
+    if idx == n {
+        out.push(value)
+    }
+    return out
+}
+
+fn jpatch_list_remove(arr: any, idx: int) -> any {
+    var out = []
+    var i = 0
+    while i < len(arr) {
+        if i != idx {
+            out.push(arr[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn jpatch_dict_remove(obj: any, key: string) -> any {
+    var out = {}
+    for k in obj {
+        if k != key {
+            out[k] = obj[k]
+        }
+    }
+    return out
+}
+
+export fn jpatch_get(doc: any, pointer: string) -> any {
+    let tokens = jpatch_parse_pointer(pointer)
+    var cur = doc
+    var i = 0
+    while i < len(tokens) {
+        let tok = tokens[i]
+        let t = type_of(cur)
+        if t == "dict" {
+            if not cur.has(tok) {
+                throw "jpatch_get: key '" + tok + "' not found for path '" + pointer + "'"
+            }
+            cur = cur[tok]
+        } else if t == "array" {
+            if tok == "-" {
+                throw "jpatch_get: '-' does not reference an existing element for path '" + pointer + "'"
+            }
+            let idx = jpatch_parse_index(tok)
+            if idx < 0 or idx >= len(cur) {
+                throw "jpatch_get: array index " + str(idx) + " out of bounds for path '" + pointer + "'"
+            }
+            cur = cur[idx]
+        } else {
+            throw "jpatch_get: cannot traverse into " + t + " at token '" + tok + "' for path '" + pointer + "'"
+        }
+        i = i + 1
+    }
+    return cur
+}
+
+fn jpatch_apply_at(node: any, tokens: any, depth: int, kind: string, value: any, pointer: string) -> any {
+    if depth == len(tokens) {
+        if kind == "add" or kind == "replace" {
+            return jpatch_clone(value)
+        }
+        throw "jpatch_apply: cannot remove root document"
+    }
+
+    let tok = tokens[depth]
+    let t = type_of(node)
+
+    if depth == len(tokens) - 1 {
+        if t == "dict" {
+            if kind == "add" {
+                node[tok] = jpatch_clone(value)
+                return node
+            }
+            if kind == "replace" {
+                if not node.has(tok) {
+                    throw "jpatch_apply: replace target missing for path '" + pointer + "'"
+                }
+                node[tok] = jpatch_clone(value)
+                return node
+            }
+            if kind == "remove" {
+                if not node.has(tok) {
+                    throw "jpatch_apply: remove target missing for path '" + pointer + "'"
+                }
+                return jpatch_dict_remove(node, tok)
+            }
+        } else if t == "array" {
+            if kind == "add" {
+                if tok == "-" {
+                    node.push(jpatch_clone(value))
+                    return node
+                }
+                let idx = jpatch_parse_index(tok)
+                if idx < 0 or idx > len(node) {
+                    throw "jpatch_apply: add array index " + str(idx) + " out of bounds for path '" + pointer + "'"
+                }
+                return jpatch_list_insert(node, idx, jpatch_clone(value))
+            }
+            if tok == "-" {
+                throw "jpatch_apply: '-' is only valid for 'add' in path '" + pointer + "'"
+            }
+            let idx = jpatch_parse_index(tok)
+            if idx < 0 or idx >= len(node) {
+                throw "jpatch_apply: array index " + str(idx) + " out of bounds for path '" + pointer + "'"
+            }
+            if kind == "replace" {
+                node[idx] = jpatch_clone(value)
+                return node
+            }
+            if kind == "remove" {
+                return jpatch_list_remove(node, idx)
+            }
+        } else {
+            throw "jpatch_apply: cannot apply '" + kind + "' into " + t + " at path '" + pointer + "'"
+        }
+    }
+
+    if t == "dict" {
+        if not node.has(tok) {
+            throw "jpatch_apply: parent key '" + tok + "' not found for path '" + pointer + "'"
+        }
+        node[tok] = jpatch_apply_at(node[tok], tokens, depth + 1, kind, value, pointer)
+        return node
+    }
+    if t == "array" {
+        if tok == "-" {
+            throw "jpatch_apply: '-' cannot be traversed for path '" + pointer + "'"
+        }
+        let idx = jpatch_parse_index(tok)
+        if idx < 0 or idx >= len(node) {
+            throw "jpatch_apply: parent array index " + str(idx) + " out of bounds for path '" + pointer + "'"
+        }
+        node[idx] = jpatch_apply_at(node[idx], tokens, depth + 1, kind, value, pointer)
+        return node
+    }
+    throw "jpatch_apply: cannot traverse into " + t + " at token '" + tok + "' for path '" + pointer + "'"
+}
+
+export fn jpatch_apply(doc: any, ops: any) -> any {
+    if type_of(ops) != "array" {
+        throw "jpatch_apply: ops must be an array"
+    }
+    var root = jpatch_clone(doc)
+    var i = 0
+    while i < len(ops) {
+        let op = ops[i]
+        if type_of(op) != "dict" {
+            throw "jpatch_apply: operation at index " + str(i) + " must be a dict"
+        }
+        if not op.has("op") or type_of(op["op"]) != "string" {
+            throw "jpatch_apply: operation at index " + str(i) + " missing string 'op'"
+        }
+        if not op.has("path") or type_of(op["path"]) != "string" {
+            throw "jpatch_apply: operation at index " + str(i) + " missing string 'path'"
+        }
+        let kind = op["op"]
+        let pointer = op["path"]
+        if kind == "test" {
+            if not op.has("value") {
+                throw "jpatch_apply: 'test' operation missing 'value'"
+            }
+            let actual = jpatch_get(root, pointer)
+            if actual != op["value"] {
+                throw "jpatch_apply: test failed at path '" + pointer + "' (expected " + str(op["value"]) + ", got " + str(actual) + ")"
+            }
+        } else if kind == "add" or kind == "replace" {
+            if not op.has("value") {
+                throw "jpatch_apply: '" + kind + "' operation missing 'value'"
+            }
+            let tokens = jpatch_parse_pointer(pointer)
+            root = jpatch_apply_at(root, tokens, 0, kind, op["value"], pointer)
+        } else if kind == "remove" {
+            let tokens = jpatch_parse_pointer(pointer)
+            root = jpatch_apply_at(root, tokens, 0, kind, null, pointer)
+        } else {
+            throw "jpatch_apply: unsupported operation '" + kind + "'"
+        }
+        i = i + 1
+    }
+    return root
+}

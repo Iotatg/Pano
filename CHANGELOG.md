@@ -3,6 +3,28 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- **Unified CLI commands (`compiler/main.pn`):** `pano build <file.pn> [-o out] [--release]`
+  and `pano test <file1.pn> [file2.pn ...]` with pre-compile static checking before
+  native C compilation and execution.
+- **Native POSIX OS builtins (`compiler/runtime_c.pn`):** Added
+  `fs_rename` (atomic `rename()`), `fs_is_dir`, `fs_copy`, and `tcp_bound_port`
+  (`getsockname()`). Extended LSP hover documentation and static builtin signatures.
+- **Duplicate struct field diagnostic:** `E312` catches duplicate field names in
+  `struct` declarations before code generation.
+- **Standard library expansion (119 total pure-English `.pn` modules):** Added
+  `dataframe`, `fft`, `interval`, `json_patch`, `raft_lite`, `sse`, `websocket`,
+  and `zone`.
+- **Showcase demos (`examples/`):** Added `sql_wal_demo.pn` (durable SQL + WAL
+  recovery) and `auth_totp_demo.pn` (PBKDF2, TOTP, session, JWT, lifecycle).
+- **Documentation:** Added `docs/tutorials.md`, updated `docs/stdlib.md` to 119
+  modules, and refreshed `README.md`.
+- **Tests:** Added `tests/test_v130.pn` (82 assertions covering all new modules
+  and OS builtins), `pano build`/`pano test` CLI smoke tests, E312 diagnostic
+  coverage, and Stage-2 native runs for the new demos in `bin/pano-test`.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

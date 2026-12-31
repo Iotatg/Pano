@@ -1,0 +1,211 @@
+// tests/test_v130.pn — Native Stage-2 tests for v1.3.0 modules, demos, and OS builtins.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { df_new, df_add_row, df_col, df_row_count, df_filter_eq, df_sum, df_mean, df_select } from "../std/dataframe"
+import { fft_is_pow2, fft_forward, fft_inverse, fft_magnitudes } from "../std/fft"
+import { iv_new, iv_overlaps, iv_merge_all, iv_total_coverage, iv_gaps } from "../std/interval"
+import { jpatch_get, jpatch_apply } from "../std/json_patch"
+import { raft_cluster_new, raft_request_vote, raft_append_entry, raft_leader, raft_log_len } from "../std/raft_lite"
+import { sse_format_event, sse_parse_stream } from "../std/sse"
+import { ws_accept_key, ws_encode_frame, ws_decode_frame } from "../std/websocket"
+import { zone_parse, zone_lookup, zone_format } from "../std/zone"
+
+let s = new_suite("pano-v1.3.0")
+
+// Native OS builtins: fs_is_dir, fs_copy, fs_rename, tcp_bound_port
+assert_true(s, "fs_is_dir /tmp", fs_is_dir("/tmp"))
+assert_eq(s, "fs_is_dir file false", fs_is_dir("/tmp/pano_v130_definitely_missing"), false)
+
+let src_file = "/tmp/pano_v130_src_" + str(getpid()) + ".txt"
+let copy_file = "/tmp/pano_v130_copy_" + str(getpid()) + ".txt"
+let moved_file = "/tmp/pano_v130_moved_" + str(getpid()) + ".txt"
+write_file(src_file, "payload-130")
+assert_true(s, "fs_copy exists", fs_copy(src_file, copy_file))
+assert_eq(s, "fs_copy content", read_file(copy_file), "payload-130")
+assert_true(s, "fs_rename ok", fs_rename(copy_file, moved_file))
+assert_eq(s, "fs_rename removed old", file_exists(copy_file), false)
+assert_eq(s, "fs_rename moved content", read_file(moved_file), "payload-130")
+fs_remove(src_file)
+fs_remove(moved_file)
+
+let bound_fd = tcp_listen("127.0.0.1", 0)
+let bound_port = tcp_bound_port(bound_fd)
+assert_true(s, "tcp_bound_port > 0", bound_port > 0)
+assert_true(s, "tcp_bound_port < 65536", bound_port < 65536)
+tcp_close(bound_fd)
+
+// dataframe
+let df = df_new(["name", "score"])
+df_add_row(df, {"name": "Ada", "score": 90})
+df_add_row(df, {"name": "Lin", "score": 80})
+df_add_row(df, {"name": "Ada"})
+assert_eq(s, "df row count", df_row_count(df), 3)
+assert_eq(s, "df col name", df_col(df, "name"), ["Ada", "Lin", "Ada"])
+assert_eq(s, "df col missing null", df_col(df, "score"), [90, 80, null])
+assert_eq(s, "df sum skips null", df_sum(df, "score"), 170.0)
+assert_eq(s, "df mean skips null", df_mean(df, "score"), 85.0)
+let only_ada = df_filter_eq(df, "name", "Ada")
+assert_eq(s, "df filter rows", df_row_count(only_ada), 2)
+let selected = df_select(df, ["score"])
+assert_eq(s, "df select columns", selected["columns"], ["score"])
+assert_eq(s, "df select row count", df_row_count(selected), 3)
+assert_eq(s, "df original unchanged", df_col(df, "name"), ["Ada", "Lin", "Ada"])
+
+// fft
+assert_true(s, "fft_is_pow2 8", fft_is_pow2(8))
+assert_eq(s, "fft_is_pow2 6", fft_is_pow2(6), false)
+let signal = [[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0]]
+let spectrum = fft_forward(signal)
+let mags = fft_magnitudes(spectrum)
+assert_true(s, "fft dc magnitude approx 4", abs(mags[0] - 4.0) < 0.000001)
+assert_true(s, "fft bin1 magnitude approx 0", abs(mags[1]) < 0.000001)
+assert_true(s, "fft bin2 magnitude approx 0", abs(mags[2]) < 0.000001)
+let restored = fft_inverse(spectrum)
+assert_true(s, "fft inverse re[0] approx 1", abs(restored[0][0] - 1.0) < 0.000001)
+assert_true(s, "fft inverse re[2] approx 1", abs(restored[2][0] - 1.0) < 0.000001)
+assert_true(s, "fft inverse im[1] approx 0", abs(restored[1][1]) < 0.000001)
+
+var fft_failed = false
+try {
+    fft_forward([[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]])
+} catch e {
+    fft_failed = true
+}
+assert_true(s, "fft rejects non-power-of-two length", fft_failed)
+
+// interval
+let a_iv = iv_new(1, 5)
+let b_iv = iv_new(7, 10)
+let c_iv = iv_new(4, 8)
+assert_true(s, "iv overlaps c", iv_overlaps(a_iv, c_iv))
+assert_eq(s, "iv not overlaps b", iv_overlaps(a_iv, b_iv), false)
+let merged = iv_merge_all([b_iv, a_iv, c_iv])
+assert_eq(s, "iv merge count", len(merged), 1)
+assert_eq(s, "iv merge result", merged, [[1, 10]])
+
+let merged_fixed = iv_merge_all([[1, 3], [2, 6], [8, 10]])
+assert_eq(s, "iv merged expected", merged_fixed, [[1, 6], [8, 10]])
+assert_eq(s, "iv total coverage", iv_total_coverage([[1, 3], [2, 6], [8, 10]]), 7.0)
+assert_eq(s, "iv gaps", iv_gaps([[1, 3], [5, 8]], 0, 10), [[0, 1], [3, 5], [8, 10]])
+
+// json_patch
+let doc = {"a": {"b": [10, 20]}, "x/y": 1, "m~n": 2}
+assert_eq(s, "jpatch pointer escape slash", jpatch_get(doc, "/x~1y"), 1)
+assert_eq(s, "jpatch pointer escape tilde", jpatch_get(doc, "/m~0n"), 2)
+assert_eq(s, "jpatch array get", jpatch_get(doc, "/a/b/1"), 20)
+let ops = [
+    {"op": "test", "path": "/a/b/0", "value": 10},
+    {"op": "replace", "path": "/a/b/0", "value": 15},
+    {"op": "add", "path": "/a/b/-", "value": 30},
+    {"op": "add", "path": "/new", "value": "yes"},
+    {"op": "remove", "path": "/a/b/1"},
+]
+let patched = jpatch_apply(doc, ops)
+assert_eq(s, "jpatch patched array", jpatch_get(patched, "/a/b"), [15, 30])
+assert_eq(s, "jpatch patched new key", jpatch_get(patched, "/new"), "yes")
+assert_eq(s, "jpatch original untouched", jpatch_get(doc, "/a/b"), [10, 20])
+
+var patch_failed = false
+try {
+    jpatch_apply(doc, [{"op": "test", "path": "/a/b/0", "value": 99}])
+} catch e {
+    patch_failed = true
+}
+assert_true(s, "jpatch failed test throws", patch_failed)
+
+var missing_patch_failed = false
+try {
+    jpatch_apply(doc, [{"op": "replace", "path": "/absent", "value": 1}])
+} catch e {
+    missing_patch_failed = true
+}
+assert_true(s, "jpatch replace missing throws", missing_patch_failed)
+
+// raft_lite
+let cluster = raft_cluster_new(["n1", "n2", "n3"])
+assert_eq(s, "raft initial leader empty", raft_leader(cluster), "")
+assert_true(s, "raft n1 elected", raft_request_vote(cluster, "n1"))
+assert_eq(s, "raft leader n1", raft_leader(cluster), "n1")
+assert_eq(s, "raft vote unknown false", raft_request_vote(cluster, "n9"), false)
+assert_true(s, "raft append leader ok", raft_append_entry(cluster, "n1", "set x=1"))
+assert_eq(s, "raft log len n1", raft_log_len(cluster, "n1"), 1)
+assert_eq(s, "raft log len n2", raft_log_len(cluster, "n2"), 1)
+assert_eq(s, "raft log len n3", raft_log_len(cluster, "n3"), 1)
+assert_eq(s, "raft append non-leader false", raft_append_entry(cluster, "n2", "bad"), false)
+assert_eq(s, "raft log len unknown", raft_log_len(cluster, "nope"), -1)
+
+// sse
+let ev_text = sse_format_event("update", "line1\nline2", "42")
+assert_eq(s, "sse format exact", ev_text, "id: 42\nevent: update\ndata: line1\ndata: line2\n\n")
+let parsed_events = sse_parse_stream(": comment\n" + ev_text + "data: plain\n\n")
+assert_eq(s, "sse parse count", len(parsed_events), 2)
+assert_eq(s, "sse parse first event", parsed_events[0]["event"], "update")
+assert_eq(s, "sse parse first data", parsed_events[0]["data"], "line1\nline2")
+assert_eq(s, "sse parse first id", parsed_events[0]["id"], "42")
+assert_eq(s, "sse parse default event", parsed_events[1]["event"], "message")
+assert_eq(s, "sse parse default data", parsed_events[1]["data"], "plain")
+
+// websocket
+assert_eq(s, "ws RFC6455 accept vector", ws_accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+let text_payload = utf8_bytes("hello")
+let unmasked = ws_encode_frame(1, text_payload, null)
+let dec_unmasked = ws_decode_frame(unmasked)
+assert_eq(s, "ws unmasked opcode", dec_unmasked["opcode"], 1)
+assert_eq(s, "ws unmasked payload", dec_unmasked["payload"], text_payload)
+assert_eq(s, "ws unmasked fin", dec_unmasked["fin"], true)
+assert_eq(s, "ws unmasked masked flag", dec_unmasked["masked"], false)
+
+let mask = [1, 2, 3, 4]
+let masked = ws_encode_frame(1, text_payload, mask)
+let dec_masked = ws_decode_frame(masked)
+assert_eq(s, "ws masked payload", dec_masked["payload"], text_payload)
+assert_eq(s, "ws masked flag", dec_masked["masked"], true)
+
+var big_payload = []
+var bi = 0
+while bi < 200 {
+    big_payload.push(bi % 256)
+    bi = bi + 1
+}
+let big_frame = ws_encode_frame(2, big_payload, null)
+let big_dec = ws_decode_frame(big_frame)
+assert_eq(s, "ws 16-bit length payload", big_dec["payload"], big_payload)
+assert_eq(s, "ws 16-bit frame len", big_dec["frame_len"], len(big_frame))
+
+var bad_mask_failed = false
+try {
+    ws_encode_frame(1, text_payload, [1, 2])
+} catch e {
+    bad_mask_failed = true
+}
+assert_true(s, "ws rejects bad mask length", bad_mask_failed)
+
+// zone
+let zone_text = "$TTL 600\n@ IN SOA ns1.example.com. hostmaster.example.com. (\n@ IN A 192.0.2.10\n@ IN AAAA 2001:db8::10\n  IN TXT \"v=spf1; all\" \" -all\"\nwww 300 IN CNAME @\n@ IN MX 10 mail.example.com.\n"
+let records = zone_parse(zone_text)
+assert_eq(s, "zone record count", len(records), 5)
+let a_recs = zone_lookup(records, "@", "A")
+assert_eq(s, "zone A lookup", len(a_recs), 1)
+assert_eq(s, "zone A value", a_recs[0]["value"], "192.0.2.10")
+assert_eq(s, "zone A ttl default", a_recs[0]["ttl"], 600)
+let aaaa_recs = zone_lookup(records, "@.", "aaaa")
+assert_eq(s, "zone AAAA inherited owner", aaaa_recs[0]["value"], "2001:db8::10")
+let txt_recs = zone_lookup(records, "@", "TXT")
+assert_eq(s, "zone TXT value", txt_recs[0]["value"], "v=spf1; all -all")
+let cname_recs = zone_lookup(records, "www.example.com", "CNAME")
+assert_eq(s, "zone CNAME normalized name", len(cname_recs), 0)
+let cname_any = zone_lookup(records, "www", "*")
+assert_eq(s, "zone CNAME any", cname_any[0]["value"], "@")
+assert_eq(s, "zone CNAME ttl", cname_any[0]["ttl"], 300)
+let mx_recs = zone_lookup(records, "@", "MX")
+assert_eq(s, "zone MX value", mx_recs[0]["value"], "10 mail.example.com.")
+
+let formatted = zone_format(records)
+let reparsed = zone_parse(formatted)
+assert_eq(s, "zone format roundtrip count", len(reparsed), 5)
+assert_eq(s, "zone format roundtrip txt", zone_lookup(reparsed, "@", "TXT")[0]["value"], "v=spf1; all -all")
+assert_eq(s, "zone format roundtrip mx", zone_lookup(reparsed, "@", "MX")[0]["value"], "10 mail.example.com.")
+
+if not report(s) {
+    exit(1)
+}

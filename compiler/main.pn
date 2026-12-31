@@ -13,7 +13,7 @@ import { run_mcp_server } from "./mcp"
 import { run_lsp_server } from "./lsp"
 import { run_pkg_cli } from "./pkg_cli"
 
-let VERSION = "1.2.0"
+let VERSION = "1.3.0"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
@@ -24,6 +24,8 @@ fn print_usage() {
     print("  pano verify <file.pn>")
     print("  pano explain <file.pn> [--json]")
     print("  pano run <file.pn>")
+    print("  pano build <file.pn> [-o out] [--release]")
+    print("  pano test <file1.pn> [file2.pn ...]")
     print("  pano emit-c <file.pn> [-o out.c]")
     print("  pano emit-full <file.pn> [-o out.c]")
     print("  pano ast <file.pn>")
@@ -62,6 +64,60 @@ if cmd == "lsp" {
 
 if cmd == "pkg" {
     exit(run_pkg_cli(argv))
+}
+
+if cmd == "test" {
+    if len(argv) < 2 {
+        print("usage: pano test <file1.pn> [file2.pn ...]")
+        exit(2)
+    }
+    var passed = 0
+    var failed = 0
+    var ti = 1
+    while ti < len(argv) {
+        let tpath = argv[ti]
+        if not file_exists(tpath) {
+            print("FAIL  " + tpath + ": file not found")
+            failed = failed + 1
+            ti = ti + 1
+            continue
+        }
+        let tctx = make_context(tpath, read_file(tpath))
+        let tprog = parse(tctx, tokenize(tctx))
+        check(tctx, tprog)
+        if tctx["errors"] > 0 {
+            print("FAIL  " + tpath + ":\n" + format_human(tctx))
+            failed = failed + 1
+            ti = ti + 1
+            continue
+        }
+        let tc = "/tmp/pano_cli_test_" + str(getpid()) + ".c"
+        let tb = "/tmp/pano_cli_test_" + str(getpid())
+        let c_bundle = emit_full_bundle(tpath)
+        write_file(tc, c_bundle)
+        let cr = process_run("gcc -O0 -pipe " + tc + " -lm -o " + tb + " 2>&1")
+        if cr["code"] != 0 {
+            print("FAIL  " + tpath + ": compile failed\n" + cr["stdout"])
+            fs_remove(tc)
+            failed = failed + 1
+            ti = ti + 1
+            continue
+        }
+        let rr = process_run(tb + " 2>&1")
+        fs_remove(tc)
+        fs_remove(tb)
+        if rr["code"] == 0 {
+            print("PASS  " + tpath)
+            passed = passed + 1
+        } else {
+            print("FAIL  " + tpath + ":\n" + rr["stdout"])
+            failed = failed + 1
+        }
+        ti = ti + 1
+    }
+    print("test summary: " + str(passed) + " passed, " + str(failed) + " failed")
+    if failed > 0 { exit(1) }
+    exit(0)
 }
 
 if cmd == "syntax" {
@@ -145,6 +201,7 @@ var as_json = false
 var strict = false
 var quiet = false
 var write_fmt = false
+var release = false
 var out_path = ""
 var i = 2
 while i < len(argv) {
@@ -152,6 +209,7 @@ while i < len(argv) {
     else if argv[i] == "--strict" { strict = true }
     else if argv[i] == "--quiet" or argv[i] == "-q" { quiet = true }
     else if argv[i] == "--write" { write_fmt = true }
+    else if argv[i] == "--release" or argv[i] == "-O" { release = true }
     else if argv[i] == "-o" and i + 1 < len(argv) {
         out_path = argv[i + 1]
         i = i + 1
@@ -263,6 +321,32 @@ if cmd == "emit-full" {
         write_file(out_path, full_c)
     } else {
         print(full_c)
+    }
+    exit(0)
+}
+
+if cmd == "build" {
+    var target_bin = out_path
+    if target_bin == "" {
+        if ends_with(path, ".pn") {
+            target_bin = substring(path, 0, len(path) - 3)
+        } else {
+            target_bin = path + ".out"
+        }
+    }
+    let tmp_c = "/tmp/pano_cli_build_" + str(getpid()) + ".c"
+    let full_c = emit_full_bundle(path)
+    write_file(tmp_c, full_c)
+    var flags = "-O0 -pipe"
+    if release { flags = "-O3 -march=native -pipe" }
+    let bres = process_run("gcc " + flags + " " + tmp_c + " -lm -o " + target_bin + " 2>&1")
+    fs_remove(tmp_c)
+    if bres["code"] != 0 {
+        print("error: C compile failed:\n" + bres["stdout"])
+        exit(1)
+    }
+    if not quiet {
+        print("built " + target_bin + " (" + str(fs_size(target_bin)) + " bytes)")
     }
     exit(0)
 }

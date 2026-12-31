@@ -1,0 +1,147 @@
+// std/interval.pn — Numeric closed-interval [start, end] utilities.
+
+export fn iv_new(start: any, end: any) -> any {
+    if start > end {
+        throw "iv_new: start must be <= end"
+    }
+    return [start, end]
+}
+
+export fn iv_overlaps(a: any, b: any) -> bool {
+    return a[0] <= b[1] and b[0] <= a[1]
+}
+
+fn iv_less_or_eq(a: any, b: any) -> bool {
+    if a[0] < b[0] { return true }
+    if a[0] > b[0] { return false }
+    return a[1] <= b[1]
+}
+
+fn iv_merge_sorted(left: any, right: any) -> any {
+    var out = []
+    var i = 0
+    var j = 0
+    while i < len(left) and j < len(right) {
+        if iv_less_or_eq(left[i], right[j]) {
+            out.push(left[i])
+            i = i + 1
+        } else {
+            out.push(right[j])
+            j = j + 1
+        }
+    }
+    while i < len(left) {
+        out.push(left[i])
+        i = i + 1
+    }
+    while j < len(right) {
+        out.push(right[j])
+        j = j + 1
+    }
+    return out
+}
+
+fn iv_sort(intervals: any) -> any {
+    let n = len(intervals)
+    if n <= 1 { return intervals }
+    let mid = n div 2
+    var left = []
+    var right = []
+    var i = 0
+    while i < mid {
+        left.push(intervals[i])
+        i = i + 1
+    }
+    while i < n {
+        right.push(intervals[i])
+        i = i + 1
+    }
+    return iv_merge_sorted(iv_sort(left), iv_sort(right))
+}
+
+export fn iv_merge_all(intervals: any) -> any {
+    if type_of(intervals) != "array" {
+        throw "iv_merge_all: intervals must be an array"
+    }
+    let n = len(intervals)
+    if n == 0 { return [] }
+
+    var copied = []
+    var i = 0
+    while i < n {
+        let iv = intervals[i]
+        copied.push(iv_new(iv[0], iv[1]))
+        i = i + 1
+    }
+
+    let sorted = iv_sort(copied)
+    var merged = []
+    var cur_start = sorted[0][0]
+    var cur_end = sorted[0][1]
+
+    i = 1
+    while i < n {
+        let s = sorted[i][0]
+        let e = sorted[i][1]
+        if s <= cur_end {
+            if e > cur_end {
+                cur_end = e
+            }
+        } else {
+            merged.push([cur_start, cur_end])
+            cur_start = s
+            cur_end = e
+        }
+        i = i + 1
+    }
+    merged.push([cur_start, cur_end])
+    return merged
+}
+
+export fn iv_total_coverage(intervals: any) -> float {
+    let merged = iv_merge_all(intervals)
+    var total = 0.0
+    var i = 0
+    while i < len(merged) {
+        total = total + (float(merged[i][1]) - float(merged[i][0]))
+        i = i + 1
+    }
+    return total
+}
+
+export fn iv_gaps(intervals: any, range_start: any, range_end: any) -> any {
+    if range_start > range_end {
+        throw "iv_gaps: range_start must be <= range_end"
+    }
+    if range_start == range_end { return [] }
+
+    let merged = iv_merge_all(intervals)
+    var gaps = []
+    var cursor = range_start
+    var i = 0
+    while i < len(merged) {
+        let s = merged[i][0]
+        let e = merged[i][1]
+        if e <= cursor {
+            i = i + 1
+            continue
+        }
+        if s >= range_end {
+            break
+        }
+        if s > cursor {
+            gaps.push([cursor, s])
+        }
+        if e > cursor {
+            cursor = e
+        }
+        if cursor >= range_end {
+            break
+        }
+        i = i + 1
+    }
+    if cursor < range_end {
+        gaps.push([cursor, range_end])
+    }
+    return gaps
+}

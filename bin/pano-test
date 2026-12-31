@@ -55,6 +55,23 @@ else
 fi
 rm -f "$wfile"
 
+# 3b. Duplicate struct field diagnostic (E312)
+sfile="$(mktemp /tmp/pano_struct_XXXXXX.pn)"
+cat >"$sfile" <<'EOF'
+struct Point {
+    x: int
+    x: int
+}
+print("ok")
+EOF
+s_out="$("$PANO" check "$sfile" 2>&1 || true)"
+if ! "$PANO" check "$sfile" >/dev/null 2>&1 && echo "$s_out" | grep -q "E312"; then
+    pass "duplicate struct field diagnostic (E312)"
+else
+    fail "duplicate struct field diagnostic (E312)" "$s_out"
+fi
+rm -f "$sfile"
+
 # 4. pano run hello.pn and fib(20)
 if [ "$("$PANO" run "$ROOT/examples/hello.pn")" = "Hello, Pano!" ]; then
     pass "pano run examples/hello.pn"
@@ -180,9 +197,38 @@ pkg_tmp="$(mktemp -d /tmp/pano_pkg_XXXXXX)"
 ) && pass "pano pkg (init/lock/verify + tamper detection)" || fail "pano pkg" "unexpected result"
 rm -rf "$pkg_tmp"
 
+# 5b. Unified pano build and pano test CLI commands
+build_out="/tmp/pano_cli_build_smoke_$$"
+if "$PANO" build "$ROOT/examples/hello.pn" -o "$build_out" >/dev/null 2>&1 \
+    && [ "$("$build_out")" = "Hello, Pano!" ]; then
+    pass "pano build (unified CLI)"
+else
+    fail "pano build (unified CLI)" "unexpected result"
+fi
+rm -f "$build_out"
+
+test_out="$("$PANO" test "$ROOT/tests/test_v130.pn" 2>&1 || true)"
+if echo "$test_out" | grep -q "PASS" && echo "$test_out" | grep -q "1 passed, 0 failed"; then
+    pass "pano test (static check + native run)"
+else
+    fail "pano test (static check + native run)" "$test_out"
+fi
+
+bad_test="$(mktemp /tmp/pano_badtest_XXXXXX.pn)"
+cat >"$bad_test" <<'EOF'
+let x: int = "bad"
+print("never")
+EOF
+if ! "$PANO" test "$bad_test" >/dev/null 2>&1; then
+    pass "pano test rejects static error before compile"
+else
+    fail "pano test rejects static error before compile" "expected non-zero exit"
+fi
+rm -f "$bad_test"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -288,7 +334,7 @@ if command -v gcc >/dev/null 2>&1; then
     else
         fail "examples/pkg_demo.pn" "Stage-2 compile failed"
     fi
-    for demo in "examples/fullstack_service_demo.pn" "examples/cron_scheduler_demo.pn" "examples/search_api_demo.pn"; do
+    for demo in "examples/fullstack_service_demo.pn" "examples/cron_scheduler_demo.pn" "examples/search_api_demo.pn" "examples/sql_wal_demo.pn" "examples/auth_totp_demo.pn"; do
         if "$PANO" emit-full "$ROOT/$demo" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
             dmout="$("$sb" 2>&1 || true)"
             if echo "$dmout" | grep -q "all_ok=true"; then

@@ -1,0 +1,159 @@
+// std/websocket.pn — Pure-Pano RFC 6455 WebSocket handshake and frame codec.
+// Supports text, binary, close, ping, pong opcodes, 7-bit/16-bit/64-bit payload
+// lengths, and masked client frames.
+
+import { sha1_bytes } from "./sha1"
+import { encode_bytes } from "./base64"
+
+let WS_MAGIC_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+fn ws_push_u16_be(out: any, value: int) {
+    out.push(bit_and(bit_shr(value, 8), 255))
+    out.push(bit_and(value, 255))
+}
+
+fn ws_push_u64_be(out: any, value: int) {
+    var shift = 56
+    while shift >= 0 {
+        out.push(bit_and(bit_shr(value, shift), 255))
+        shift = shift - 8
+    }
+}
+
+fn ws_read_u16_be(data: any, offset: int) -> int {
+    return bit_or(bit_shl(bit_and(data[offset], 255), 8), bit_and(data[offset + 1], 255))
+}
+
+fn ws_read_u64_be(data: any, offset: int) -> int {
+    var value = 0
+    var i = 0
+    while i < 8 {
+        value = value * 256 + bit_and(data[offset + i], 255)
+        i = i + 1
+    }
+    return value
+}
+
+export fn ws_accept_key(client_key: string) -> string {
+    let combined = trim(client_key) + WS_MAGIC_GUID
+    let digest = sha1_bytes(utf8_bytes(combined))
+    return encode_bytes(digest)
+}
+
+export fn ws_encode_frame(opcode: int, payload_bytes: any, mask_key: any) -> any {
+    let plen = len(payload_bytes)
+    var masked = false
+    if mask_key != null and len(mask_key) > 0 {
+        if len(mask_key) != 4 {
+            throw "ws_encode_frame: mask_key must be 4 bytes"
+        }
+        masked = true
+    }
+
+    var frame = []
+    // FIN = 1 (0x80), RSV1-3 = 0, opcode = low 4 bits
+    frame.push(bit_or(128, bit_and(opcode, 15)))
+
+    var mask_bit = 0
+    if masked {
+        mask_bit = 128
+    }
+
+    if plen <= 125 {
+        frame.push(bit_or(mask_bit, plen))
+    } else if plen <= 65535 {
+        frame.push(bit_or(mask_bit, 126))
+        ws_push_u16_be(frame, plen)
+    } else {
+        frame.push(bit_or(mask_bit, 127))
+        ws_push_u64_be(frame, plen)
+    }
+
+    if masked {
+        var mk = 0
+        while mk < 4 {
+            frame.push(bit_and(mask_key[mk], 255))
+            mk = mk + 1
+        }
+        var i = 0
+        while i < plen {
+            let b = bit_and(payload_bytes[i], 255)
+            let m = bit_and(mask_key[i % 4], 255)
+            frame.push(bit_xor(b, m))
+            i = i + 1
+        }
+    } else {
+        var j = 0
+        while j < plen {
+            frame.push(bit_and(payload_bytes[j], 255))
+            j = j + 1
+        }
+    }
+
+    return frame
+}
+
+export fn ws_decode_frame(frame_bytes: any) -> any {
+    let total = len(frame_bytes)
+    if total < 2 {
+        throw "ws_decode_frame: truncated frame header"
+    }
+
+    let b0 = bit_and(frame_bytes[0], 255)
+    let b1 = bit_and(frame_bytes[1], 255)
+    let fin = bit_and(b0, 128) != 0
+    let opcode = bit_and(b0, 15)
+    let masked = bit_and(b1, 128) != 0
+    var plen = bit_and(b1, 127)
+    var pos = 2
+
+    if plen == 126 {
+        if pos + 2 > total {
+            throw "ws_decode_frame: truncated 16-bit payload length"
+        }
+        plen = ws_read_u16_be(frame_bytes, pos)
+        pos = pos + 2
+    } else if plen == 127 {
+        if pos + 8 > total {
+            throw "ws_decode_frame: truncated 64-bit payload length"
+        }
+        plen = ws_read_u64_be(frame_bytes, pos)
+        pos = pos + 8
+    }
+
+    var mask = []
+    if masked {
+        if pos + 4 > total {
+            throw "ws_decode_frame: truncated masking key"
+        }
+        var mk = 0
+        while mk < 4 {
+            mask.push(bit_and(frame_bytes[pos + mk], 255))
+            mk = mk + 1
+        }
+        pos = pos + 4
+    }
+
+    if pos + plen > total {
+        throw "ws_decode_frame: truncated payload"
+    }
+
+    var payload = []
+    var i = 0
+    while i < plen {
+        var b = bit_and(frame_bytes[pos + i], 255)
+        if masked {
+            b = bit_xor(b, mask[i % 4])
+        }
+        payload.push(b)
+        i = i + 1
+    }
+
+    return {
+        "fin": fin,
+        "opcode": opcode,
+        "masked": masked,
+        "payload": payload,
+        "frame_len": pos + plen,
+    }
+}

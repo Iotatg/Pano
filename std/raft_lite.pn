@@ -1,0 +1,213 @@
+// std/raft_lite.pn — Deterministic Raft-inspired consensus state model.
+// NOTE: This is an in-memory, single-process simulation model for deterministic
+// testing and state-machine verification — it does NOT perform networked RPCs,
+// disk persistence, or wall-clock election timeouts.
+
+fn raft_quorum(node_count: int) -> int {
+    return (node_count / 2) + 1
+}
+
+fn raft_last_log_term(node: any) -> int {
+    let entries = node["log"]
+    let n = len(entries)
+    if n == 0 {
+        return 0
+    }
+    return entries[n - 1]["term"]
+}
+
+fn raft_log_up_to_date(cand_term: int, cand_len: int, voter_term: int, voter_len: int) -> bool {
+    if cand_term != voter_term {
+        return cand_term > voter_term
+    }
+    return cand_len >= voter_len
+}
+
+fn raft_has_id(ids: any, target: string) -> bool {
+    var i = 0
+    while i < len(ids) {
+        if ids[i] == target {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+fn raft_replicate_to_peer(leader: any, peer: any) -> bool {
+    if peer["term"] > leader["term"] {
+        return false
+    }
+    peer["term"] = leader["term"]
+    peer["role"] = "follower"
+    let llog = leader["log"]
+    let plog = peer["log"]
+    var match_len = len(plog)
+    if match_len > len(llog) {
+        match_len = len(llog)
+    }
+    var keep = 0
+    while keep < match_len {
+        if plog[keep]["term"] != llog[keep]["term"] {
+            break
+        }
+        keep = keep + 1
+    }
+    var synced = []
+    var i = 0
+    while i < keep {
+        synced.push(plog[i])
+        i = i + 1
+    }
+    while i < len(llog) {
+        synced.push({"term": llog[i]["term"], "command": llog[i]["command"]})
+        i = i + 1
+    }
+    peer["log"] = synced
+    return true
+}
+
+export fn raft_cluster_new(node_ids: any) -> any {
+    var ids = []
+    var nodes = {}
+    var i = 0
+    while i < len(node_ids) {
+        let nid = node_ids[i]
+        if not raft_has_id(ids, nid) {
+            ids.push(nid)
+            nodes[nid] = {
+                "id": nid,
+                "role": "follower",
+                "term": 0,
+                "voted_for": "",
+                "log": [],
+                "commit_index": 0,
+            }
+        }
+        i = i + 1
+    }
+    return {
+        "node_ids": ids,
+        "nodes": nodes,
+        "leader_id": "",
+        "current_term": 0,
+    }
+}
+
+export fn raft_request_vote(cluster: any, candidate_id: string) -> bool {
+    let nodes = cluster["nodes"]
+    let ids = cluster["node_ids"]
+    if len(ids) == 0 or not nodes.has(candidate_id) {
+        return false
+    }
+
+    let cand = nodes[candidate_id]
+    let new_term = cand["term"] + 1
+    cand["term"] = new_term
+    cand["role"] = "candidate"
+    cand["voted_for"] = candidate_id
+    if new_term > cluster["current_term"] {
+        cluster["current_term"] = new_term
+    }
+
+    let cand_last_term = raft_last_log_term(cand)
+    let cand_last_len = len(cand["log"])
+    var votes = 1
+
+    var i = 0
+    while i < len(ids) {
+        let pid = ids[i]
+        if pid != candidate_id {
+            let peer = nodes[pid]
+            if new_term >= peer["term"] {
+                if new_term > peer["term"] {
+                    peer["term"] = new_term
+                    peer["role"] = "follower"
+                    peer["voted_for"] = ""
+                }
+                let can_vote = (peer["voted_for"] == "" or peer["voted_for"] == candidate_id)
+                let peer_last_term = raft_last_log_term(peer)
+                let peer_last_len = len(peer["log"])
+                if can_vote and raft_log_up_to_date(cand_last_term, cand_last_len, peer_last_term, peer_last_len) {
+                    peer["voted_for"] = candidate_id
+                    votes = votes + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+
+    if votes >= raft_quorum(len(ids)) {
+        cand["role"] = "leader"
+        var j = 0
+        while j < len(ids) {
+            let pid = ids[j]
+            if pid != candidate_id and nodes[pid]["term"] <= new_term {
+                nodes[pid]["role"] = "follower"
+            }
+            j = j + 1
+        }
+        cluster["leader_id"] = candidate_id
+        return true
+    }
+
+    cand["role"] = "follower"
+    if cluster["leader_id"] == candidate_id {
+        cluster["leader_id"] = ""
+    }
+    return false
+}
+
+export fn raft_append_entry(cluster: any, leader_id: string, command: any) -> bool {
+    let nodes = cluster["nodes"]
+    let ids = cluster["node_ids"]
+    if not nodes.has(leader_id) {
+        return false
+    }
+    let leader = nodes[leader_id]
+    if leader["role"] != "leader" or cluster["leader_id"] != leader_id {
+        return false
+    }
+
+    let entry = {"term": leader["term"], "command": command}
+    leader["log"].push(entry)
+    var acks = 1
+
+    var i = 0
+    while i < len(ids) {
+        let pid = ids[i]
+        if pid != leader_id {
+            if raft_replicate_to_peer(leader, nodes[pid]) {
+                acks = acks + 1
+            }
+        }
+        i = i + 1
+    }
+
+    if acks >= raft_quorum(len(ids)) {
+        let commit_idx = len(leader["log"])
+        leader["commit_index"] = commit_idx
+        var j = 0
+        while j < len(ids) {
+            let pid = ids[j]
+            if pid != leader_id and nodes[pid]["term"] == leader["term"] {
+                nodes[pid]["commit_index"] = commit_idx
+            }
+            j = j + 1
+        }
+        return true
+    }
+    return false
+}
+
+export fn raft_leader(cluster: any) -> string {
+    return cluster["leader_id"]
+}
+
+export fn raft_log_len(cluster: any, node_id: string) -> int {
+    let nodes = cluster["nodes"]
+    if not nodes.has(node_id) {
+        return -1
+    }
+    return len(nodes[node_id]["log"])
+}

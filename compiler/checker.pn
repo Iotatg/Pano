@@ -63,6 +63,10 @@ fn builtin_signatures() -> any {
         "tcp_close": {"min": 1, "max": 1, "ret": "null"},
         "tcp_set_timeout": {"min": 2, "max": 2, "ret": "null"},
         "tcp_ready": {"min": 2, "max": 2, "ret": "bool"},
+        "tcp_bound_port": {"min": 1, "max": 1, "ret": "int"},
+        "fs_rename": {"min": 2, "max": 2, "ret": "bool"},
+        "fs_is_dir": {"min": 1, "max": 1, "ret": "bool"},
+        "fs_copy": {"min": 2, "max": 2, "ret": "bool"},
         "tcp_poll_many": {"min": 2, "max": 2, "ret": "array"},
         "env_set": {"min": 2, "max": 2, "ret": "bool"},
         "env_unset": {"min": 1, "max": 1, "ret": "bool"},
@@ -190,7 +194,24 @@ export fn check(ctx: any, prog: any) {
                 c["funcs"][fname] = {"params": ptypes, "ret": s["ret"], "line": s["line"], "col": s["col"]}
             }
         } else if s["k"] == "Struct" {
-            c["structs"][s["name"]] = s["fields"]
+            let sname = s["name"]
+            if c["structs"].has(sname) {
+                report_error(ctx, "E302", "duplicate struct '" + sname + "'", s["line"], s["col"], "rename one of the structs")
+            } else {
+                var seen_fields = {}
+                var fi = 0
+                while fi < len(s["fields"]) {
+                    let fld = s["fields"][fi]
+                    let flname = fld["name"]
+                    if seen_fields.has(flname) {
+                        report_error(ctx, "E312", "duplicate field '" + flname + "' in struct '" + sname + "'", s["line"], s["col"], "remove or rename the duplicate field")
+                    } else {
+                        seen_fields[flname] = true
+                    }
+                    fi = fi + 1
+                }
+                c["structs"][sname] = s["fields"]
+            }
         } else if s["k"] == "Import" {
             var ni = 0
             while ni < len(s["names"]) {

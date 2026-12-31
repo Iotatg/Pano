@@ -1,0 +1,86 @@
+// std/sse.pn — Pure-Pano Server-Sent Events (SSE) encoder and incremental parser.
+
+fn sse_normalize_eol(text: string) -> string {
+    let s = replace(text, "\r\n", "\n")
+    return replace(s, "\r", "\n")
+}
+
+export fn sse_format_event(event_type: string, data: string, id: string) -> string {
+    var out = ""
+    if len(id) > 0 {
+        out = out + "id: " + id + "\n"
+    }
+    if len(event_type) > 0 {
+        out = out + "event: " + event_type + "\n"
+    }
+    let normalized = sse_normalize_eol(data)
+    let lines = normalized.split("\n")
+    if len(lines) == 0 {
+        out = out + "data: \n"
+    } else {
+        var i = 0
+        while i < len(lines) {
+            out = out + "data: " + lines[i] + "\n"
+            i = i + 1
+        }
+    }
+    out = out + "\n"
+    return out
+}
+
+export fn sse_parse_stream(raw_text: string) -> any {
+    let normalized = sse_normalize_eol(raw_text)
+    let lines = normalized.split("\n")
+    var events = []
+    var cur_event = ""
+    var cur_id = ""
+    var data_lines = []
+    var has_data = false
+
+    var i = 0
+    while i < len(lines) {
+        let line = lines[i]
+        if line == "" {
+            if has_data {
+                var ev_type = cur_event
+                if ev_type == "" {
+                    ev_type = "message"
+                }
+                events.push({
+                    "event": ev_type,
+                    "data": data_lines.join("\n"),
+                    "id": cur_id,
+                })
+            }
+            cur_event = ""
+            data_lines = []
+            has_data = false
+        } else if starts_with(line, ":") {
+            // Comment line — ignored per SSE specification.
+        } else {
+            let colon = index_of(line, ":")
+            var field = line
+            var value = ""
+            if colon >= 0 {
+                field = substring(line, 0, colon)
+                value = substring(line, colon + 1, len(line))
+                if starts_with(value, " ") {
+                    value = substring(value, 1, len(value))
+                }
+            }
+            if field == "event" {
+                cur_event = value
+            } else if field == "data" {
+                data_lines.push(value)
+                has_data = true
+            } else if field == "id" {
+                if index_of(value, "\0") < 0 {
+                    cur_id = value
+                }
+            }
+        }
+        i = i + 1
+    }
+
+    return events
+}

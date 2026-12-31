@@ -1,0 +1,122 @@
+// std/fft.pn — Pure-Pano radix-2 Cooley-Tukey FFT and inverse FFT.
+// Complex values are represented as 2-element arrays [re, im].
+
+import { PI } from "./math"
+
+export fn fft_is_pow2(n: int) -> bool {
+    if n <= 0 { return false }
+    return bit_and(n, n - 1) == 0
+}
+
+fn fft_bit_reverse_copy(samples: any) -> any {
+    if type_of(samples) != "array" {
+        throw "fft: input must be an array of [re, im] pairs"
+    }
+    let n = len(samples)
+    if n == 0 {
+        throw "fft: input must not be empty"
+    }
+    if not fft_is_pow2(n) {
+        throw "fft: input length must be a power of 2, got " + str(n)
+    }
+
+    var bits = 0
+    var tmp = n
+    while tmp > 1 {
+        tmp = tmp div 2
+        bits = bits + 1
+    }
+
+    var out = []
+    var i = 0
+    while i < n {
+        out.push([0.0, 0.0])
+        i = i + 1
+    }
+
+    i = 0
+    while i < n {
+        var rev = 0
+        var x = i
+        var b = 0
+        while b < bits {
+            rev = rev * 2 + (x % 2)
+            x = x div 2
+            b = b + 1
+        }
+        let s = samples[i]
+        out[rev] = [float(s[0]), float(s[1])]
+        i = i + 1
+    }
+    return out
+}
+
+fn fft_transform(samples: any, inverse: bool) -> any {
+    var a = fft_bit_reverse_copy(samples)
+    let n = len(a)
+    if n == 1 { return a }
+
+    var sign = -1.0
+    if inverse { sign = 1.0 }
+
+    var size = 2
+    while size <= n {
+        let half = size div 2
+        let angle_step = sign * 2.0 * PI / float(size)
+        var start = 0
+        while start < n {
+            var k = 0
+            while k < half {
+                let angle = angle_step * float(k)
+                let wr = cos(angle)
+                let wi = sin(angle)
+                let i0 = start + k
+                let i1 = i0 + half
+                let u_re = a[i0][0]
+                let u_im = a[i0][1]
+                let v_re = a[i1][0]
+                let v_im = a[i1][1]
+                let t_re = wr * v_re - wi * v_im
+                let t_im = wr * v_im + wi * v_re
+                a[i0] = [u_re + t_re, u_im + t_im]
+                a[i1] = [u_re - t_re, u_im - t_im]
+                k = k + 1
+            }
+            start = start + size
+        }
+        size = size * 2
+    }
+
+    if inverse {
+        let inv_n = 1.0 / float(n)
+        var i = 0
+        while i < n {
+            a[i] = [a[i][0] * inv_n, a[i][1] * inv_n]
+            i = i + 1
+        }
+    }
+    return a
+}
+
+export fn fft_forward(samples: any) -> any {
+    return fft_transform(samples, false)
+}
+
+export fn fft_inverse(spectrum: any) -> any {
+    return fft_transform(spectrum, true)
+}
+
+export fn fft_magnitudes(spectrum: any) -> any {
+    if type_of(spectrum) != "array" {
+        throw "fft_magnitudes: input must be an array of [re, im] pairs"
+    }
+    var mags = []
+    var i = 0
+    while i < len(spectrum) {
+        let re = float(spectrum[i][0])
+        let im = float(spectrum[i][1])
+        mags.push(sqrt(re * re + im * im))
+        i = i + 1
+    }
+    return mags
+}
