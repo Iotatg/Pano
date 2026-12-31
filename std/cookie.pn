@@ -39,6 +39,16 @@ export fn cookie_format_set(name: string, value: string, opts: any) -> string {
         return out
     }
 
+    if opts.has("domain") and opts["domain"] != null {
+        let d = str(opts["domain"])
+        if len(d) > 0 {
+            if cookie_has_bad_chars(d, true) {
+                throw "cookie_format_set: invalid domain"
+            }
+            out = out + "; Domain=" + d
+        }
+    }
+
     if opts.has("path") and opts["path"] != null {
         let p = str(opts["path"])
         if len(p) > 0 {
@@ -68,5 +78,26 @@ export fn cookie_format_set(name: string, value: string, opts: any) -> string {
         }
     }
 
+    return out
+}
+
+export fn cookie_parse_header(header: string) -> any {
+    var out = {}
+    let pairs = split(header, ";")
+    var i = 0
+    while i < len(pairs) {
+        let part = trim(pairs[i])
+        if len(part) > 0 {
+            let eq = index_of(part, "=")
+            if eq > 0 {
+                let name = trim(part[:eq])
+                let val = trim(part[eq + 1:])
+                if len(name) > 0 {
+                    out[name] = val
+                }
+            }
+        }
+        i++
+    }
     return out
 }

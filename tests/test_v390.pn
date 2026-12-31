@@ -1,0 +1,23 @@
+// tests/test_v390.pn — Pano v3.9.0 tests: cookie parse/domain & hex O(N)/string helpers.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { cookie_format_set, cookie_parse_header } from "../std/cookie"
+import { hex_encode_str, hex_decode_str, hex_to_ascii_safe } from "../std/hex"
+
+let s = new_suite("pano-v3.9.0")
+
+// 1. Cookie domain + incoming Cookie header parsing
+let hdr = cookie_format_set("sid", "abc=123", {"domain": "example.com", "path": "/", "http_only": true, "same_site": "lax"})
+assert_true(s, "cookie domain set", index_of(hdr, "Domain=example.com") >= 0)
+let parsed = cookie_parse_header("sid=abc=123; theme=dark; empty=")
+assert_eq(s, "cookie parse preserves = in value", parsed["sid"], "abc=123")
+assert_eq(s, "cookie parse second", parsed["theme"], "dark")
+assert_eq(s, "cookie parse empty val", parsed["empty"], "")
+
+// 2. Hex string roundtrip & ASCII-safe rendering
+let hx = hex_encode_str("Pano!")
+assert_eq(s, "hex_encode_str", hx, "50616e6f21")
+assert_eq(s, "hex_decode_str", hex_decode_str(hx), "Pano!")
+assert_eq(s, "hex_to_ascii_safe", hex_to_ascii_safe([65, 0, 127, 90]), "A..Z")
+
+report(s)

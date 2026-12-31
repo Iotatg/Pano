@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.9.0] - 2026-12-31
+
+### Added
+- **`std/cookie.pn`:** adds `cookie_parse_header` (using slice splitting) and
+  validated `domain` support in `cookie_format_set`.
+- **`std/hex.pn`:** adds `hex_encode_str`/`hex_decode_str` and converts
+  `hex_encode` and `hex_to_ascii_safe` to O(N) chunked joining.
+- **Tests:** `tests/test_v390.pn`.
+
 ## [3.8.0] - 2026-12-31
 
 ### Added

@@ -26,14 +26,18 @@ fn hex_format_u32(val: int) -> string {
 }
 
 export fn hex_encode(bytes: any) -> string {
-    var out = ""
+    var parts = []
     let n = len(bytes)
     var i = 0
     while i < n {
-        out = out + hex_format_byte(bytes[i])
+        parts.push(hex_format_byte(bytes[i]))
         i++
     }
-    return out
+    return parts.join("")
+}
+
+export fn hex_encode_str(text: string) -> string {
+    return hex_encode(utf8_bytes(text))
 }
 
 export fn hex_decode(text: string) -> any {
@@ -55,20 +59,24 @@ export fn hex_decode(text: string) -> any {
     return out
 }
 
+export fn hex_decode_str(text: string) -> string {
+    return utf8_string(hex_decode(text))
+}
+
 export fn hex_to_ascii_safe(bytes: any) -> string {
-    var out = ""
+    var parts = []
     let n = len(bytes)
     var i = 0
     while i < n {
         let b = bit_and(bytes[i], 255)
         if b >= 32 and b <= 126 {
-            out = out + chr(b)
+            parts.push(chr(b))
         } else {
-            out = out + "."
+            parts.push(".")
         }
         i++
     }
-    return out
+    return parts.join("")
 }
 
 export fn hexdump_bytes(bytes: any, width: int) -> string {
