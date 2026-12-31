@@ -1,0 +1,102 @@
+// examples/webgl_bloom.pn — Two-pass WebGL2 post-processing bloom showcase:
+// offscreen FBO scene pass + fullscreen radial bloom, ACES tone-map & vignette.
+// Build: ./bin/pano web examples/webgl_bloom.pn -o /tmp/webgl_bloom.html
+
+import {
+    v3, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z,
+    m4_perspective, m4_look_at, camera_orbit,
+    mesh_torus, mesh_sphere, mesh_blade,
+    render_init, render_upload, render_begin, render_draw,
+    sky_init, sky_draw, steel_init, steel_draw,
+    glow_init, glow_draw, fire_init, fire_upload, fire_update, fire_draw,
+    bloom_init, bloom_begin, bloom_present
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Bloom Post-Process", 960, 600)
+var g_sky = null
+var g_steel = null
+var g_glow = null
+var g_fire = null
+var g_bloom = null
+var g_ring1 = null
+var g_ring2 = null
+var g_core = null
+var g_blade = null
+var g_particles = null
+var g_count = 64
+
+fn hash01(seed: float) -> float {
+    let s = sin(seed * 127.1 + 311.7) * 43758.5453
+    return s - float(floor(s))
+}
+
+fn fill_sparks(t: float) -> any {
+    var pos = []
+    var sizes = []
+    var heats = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i)
+        let raw = t * (0.45 + hash01(fi + 1.0) * 0.65) + hash01(fi + 13.0)
+        let life = raw - float(floor(raw))
+        let ang = hash01(fi + 29.0) * 6.283185307179586 + t * 0.85
+        let rad = 0.25 + life * 2.1
+        pos.push(cos(ang) * rad)
+        pos.push(-1.2 + life * 3.8)
+        pos.push(sin(ang) * rad)
+        sizes.push((1.0 - life * 0.7) * 1.4)
+        heats.push(1.0 - life)
+        i = i + 1
+    }
+    return {"pos": pos, "size": sizes, "heat": heats}
+}
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_steel = steel_init()
+    g_glow = glow_init()
+    g_fire = fire_init()
+    g_bloom = bloom_init(960, 600)
+    g_ring1 = render_upload(g_r, mesh_torus(2.15, 0.14, 56, 18))
+    g_ring2 = render_upload(g_r, mesh_torus(2.95, 0.11, 56, 18))
+    g_core = render_upload(g_r, mesh_sphere(0.75, 24, 16))
+    g_blade = render_upload(g_r, mesh_blade(3.4, 0.36, 0.09, 0.28, 0.25, 16))
+    let p0 = fill_sparks(0.0)
+    g_particles = fire_upload(p0["pos"], p0["size"], p0["heat"])
+    webgl_animate("frame")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let eye = camera_orbit(v3(0.0, 0.0, 0.0), 0.4 + t * 0.25, 0.28, 8.6)
+    let view = m4_look_at(eye, v3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.92, 960.0 / 600.0, 0.1, 120.0)
+    let light_pos = v3(3.5 * cos(t * 0.8), 4.0, 3.5 * sin(t * 0.8))
+
+    // Pass 1: Offscreen FBO scene pass
+    let _bb = bloom_begin(g_bloom)
+    let _bg = render_begin([0.02, 0.02, 0.05, 1.0], eye, light_pos)
+    let _sk = sky_draw(g_sky, [0.02, 0.03, 0.11], [0.14, 0.07, 0.18], [0.02, 0.02, 0.04])
+
+    let m_r1 = m4_mul(m4_rotate_x(t * 0.65), m4_rotate_y(t * 0.4))
+    let m_r2 = m4_mul(m4_rotate_z(-t * 0.5), m4_rotate_x(1.1))
+    let m_b = m4_mul(m4_translate(0.0, -1.6, 0.0), m4_rotate_y(t * 0.8))
+    let _d1 = render_draw(g_r, g_ring1, m_r1, view, proj, eye, light_pos, [0.22, 0.85, 1.0], 80.0)
+    let _d2 = render_draw(g_r, g_ring2, m_r2, view, proj, eye, light_pos, [1.0, 0.35, 0.72], 80.0)
+    let _db = steel_draw(g_steel, g_blade, m_b, view, proj, eye, light_pos, [1.0, 0.90, 0.75], [0.95, 0.92, 0.98], 0.12)
+    let _dc = render_draw(g_r, g_core, m4_scale(0.85, 0.85, 0.85), view, proj, eye, light_pos, [1.0, 0.72, 0.25], 64.0)
+
+    let _g0 = glow_draw(g_glow, g_core, m4_scale(1.45, 1.45, 1.45), view, proj, eye, [1.0, 0.46, 0.12], 0.72, 2.2, t)
+    let _g1 = glow_draw(g_glow, g_ring1, m_r1, view, proj, eye, [0.16, 0.88, 1.0], 0.55, 1.8, t + 1.0)
+    let _g2 = glow_draw(g_glow, g_ring2, m_r2, view, proj, eye, [1.0, 0.28, 0.72], 0.55, 1.8, t + 2.0)
+
+    let pf = fill_sparks(t)
+    let _fu = fire_update(g_particles, pf["pos"], pf["size"], pf["heat"])
+    let _fd = fire_draw(g_fire, g_particles, view, proj, 310.0)
+
+    // Pass 2: Fullscreen radial bloom + ACES tone-map + vignette
+    let _bp = bloom_present(g_bloom, 1.35, 1.15)
+    let err = webgl_gl_error()
+    webgl_log("2-Pass Bloom + ACES · glErr=" + str(err))
+    return null
+}

@@ -1631,3 +1631,98 @@ export fn instanced_draw(ins: any, gpu: any, offsets_buf: int, colors_buf: int, 
     webgl_attrib_divisor(ins["a_scale"], 0)
     return null
 }
+
+// ---------- Multi-pass post-processing bloom, ACES tone-map & vignette ----------
+
+export fn bloom_vertex_src() -> string {
+    return sky_vertex_src()
+}
+
+export fn bloom_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec2 v_uv;",
+        "out vec4 frag;",
+        "uniform sampler2D u_tex;",
+        "uniform vec2 u_texel;",
+        "uniform float u_strength;",
+        "uniform float u_exposure;",
+        "vec3 bright_sample(vec2 uv) {",
+        "  vec3 c = texture(u_tex, clamp(uv, 0.001, 0.999)).rgb;",
+        "  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));",
+        "  float w = smoothstep(0.45, 0.92, lum);",
+        "  return c * w;",
+        "}",
+        "vec3 aces_map(vec3 x) {",
+        "  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);",
+        "}",
+        "void main() {",
+        "  vec3 base = texture(u_tex, v_uv).rgb;",
+        "  vec3 bl = bright_sample(v_uv) * 0.22;",
+        "  float r1 = 2.5;",
+        "  float r2 = 6.0;",
+        "  bl += bright_sample(v_uv + vec2(r1, 0.0) * u_texel) * 0.08;",
+        "  bl += bright_sample(v_uv - vec2(r1, 0.0) * u_texel) * 0.08;",
+        "  bl += bright_sample(v_uv + vec2(0.0, r1) * u_texel) * 0.08;",
+        "  bl += bright_sample(v_uv - vec2(0.0, r1) * u_texel) * 0.08;",
+        "  bl += bright_sample(v_uv + vec2(r1, r1) * u_texel * 0.7) * 0.06;",
+        "  bl += bright_sample(v_uv + vec2(-r1, r1) * u_texel * 0.7) * 0.06;",
+        "  bl += bright_sample(v_uv + vec2(r1, -r1) * u_texel * 0.7) * 0.06;",
+        "  bl += bright_sample(v_uv + vec2(-r1, -r1) * u_texel * 0.7) * 0.06;",
+        "  bl += bright_sample(v_uv + vec2(r2, 0.0) * u_texel) * 0.055;",
+        "  bl += bright_sample(v_uv - vec2(r2, 0.0) * u_texel) * 0.055;",
+        "  bl += bright_sample(v_uv + vec2(0.0, r2) * u_texel) * 0.055;",
+        "  bl += bright_sample(v_uv - vec2(0.0, r2) * u_texel) * 0.055;",
+        "  vec3 col = (base + bl * u_strength) * u_exposure;",
+        "  col = aces_map(col);",
+        "  vec2 d = v_uv - vec2(0.5);",
+        "  float vig = clamp(1.0 - dot(d, d) * 0.65, 0.45, 1.0);",
+        "  frag = vec4(col * vig, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn bloom_init(width: int, height: int) -> any {
+    let tex = webgl_texture_empty(width, height)
+    let fb = webgl_framebuffer(tex)
+    let vs = webgl_shader(GL_VERTEX_SHADER, bloom_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, bloom_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "fb": fb,
+        "tex": tex,
+        "width": width,
+        "height": height,
+        "program": prog,
+        "u_tex": webgl_uniform(prog, "u_tex"),
+        "u_texel": webgl_uniform(prog, "u_texel"),
+        "u_strength": webgl_uniform(prog, "u_strength"),
+        "u_exposure": webgl_uniform(prog, "u_exposure")
+    }
+}
+
+export fn bloom_begin(bl: any) -> any {
+    webgl_bind_framebuffer(bl["fb"])
+    webgl_enable(GL_DEPTH_TEST)
+    webgl_depth_mask(true)
+    return null
+}
+
+export fn bloom_present(bl: any, strength: float, exposure: float) -> any {
+    webgl_bind_framebuffer(-1)
+    webgl_disable(GL_DEPTH_TEST)
+    webgl_depth_mask(false)
+    webgl_disable(GL_BLEND)
+    webgl_use_program(bl["program"])
+    webgl_bind_texture(bl["tex"], 0)
+    webgl_uniform1i(bl["u_tex"], 0)
+    webgl_uniform2f(bl["u_texel"], 1.0 / float(bl["width"]), 1.0 / float(bl["height"]))
+    webgl_uniform1f(bl["u_strength"], strength)
+    webgl_uniform1f(bl["u_exposure"], exposure)
+    webgl_draw_arrays(GL_TRIANGLES, 0, 3)
+    webgl_depth_mask(true)
+    webgl_enable(GL_DEPTH_TEST)
+    return null
+}

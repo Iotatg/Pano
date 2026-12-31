@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0] - 2026-12-31
+
+### Added
+- **Two-pass WebGL2 bloom & ACES tone-mapping pipeline (`std/gl3d.pn`):**
+  added `bloom_vertex_src`, `bloom_fragment_src`, `bloom_init`, `bloom_begin`,
+  and `bloom_present` (offscreen FBO scene pass + 13-tap dual-ring radial bright
+  bloom + ACES filmic tone map + subtle vignette).
+- **Showcase (`examples/webgl_bloom.pn`):** spinning neon cyan/magenta rings,
+  forged blade, glowing core, and rising sparks rendered through the 2-pass
+  bloom post-processor, verified in headless Chrome (`glErr=0`).
+
 ## [2.1.0] - 2026-12-31
 
 ### Fixed
