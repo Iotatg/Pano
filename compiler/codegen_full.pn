@@ -274,7 +274,10 @@ fn emit_full_expr(state: any, e: any) -> string {
             }
             if name == "len" { return "pn_len(" + ac[0] + ")" }
             if name == "str" { return "pn_to_str(" + ac[0] + ")" }
-            if name == "int" { return "pn_to_int(" + ac[0] + ")" }
+            if name == "int" {
+                if len(ac) >= 2 { return "pn_to_int_base(" + ac[0] + ", " + ac[1] + ")" }
+                return "pn_to_int(" + ac[0] + ")"
+            }
             if name == "float" { return "pn_to_float(" + ac[0] + ")" }
             if name == "bool" { return "pn_bool(pn_truthy(" + ac[0] + "))" }
             if name == "abs" { return "pn_abs(" + ac[0] + ")" }
@@ -289,12 +292,21 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "substring" { return "pn_substring(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")" }
             if name == "starts_with" { return "pn_starts_with(" + ac[0] + ", " + ac[1] + ")" }
             if name == "ends_with" { return "pn_ends_with(" + ac[0] + ", " + ac[1] + ")" }
-            if name == "index_of" { return "pn_index_of(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "index_of" {
+                if len(ac) >= 3 { return "pn_index_of_from(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")" }
+                return "pn_index_of(" + ac[0] + ", " + ac[1] + ")"
+            }
             if name == "trim" { return "pn_trim(" + ac[0] + ")" }
             if name == "lower" { return "pn_lower(" + ac[0] + ")" }
             if name == "upper" { return "pn_upper(" + ac[0] + ")" }
-            if name == "replace" { return "pn_replace(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")" }
-            if name == "split" { return "pn_split(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "replace" {
+                if len(ac) >= 4 { return "pn_replace_n(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ", " + ac[3] + ")" }
+                return "pn_replace(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")"
+            }
+            if name == "split" {
+                if len(ac) < 2 { return "pn_split_ws(" + ac[0] + ")" }
+                return "pn_split(" + ac[0] + ", " + ac[1] + ")"
+            }
             if name == "join" { return "pn_join(" + ac[0] + ", " + ac[1] + ")" }
             if name == "range" { return "pn_range((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")" }
             if name == "read_file" { return "pn_read_file(" + ac[0] + ")" }

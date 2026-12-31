@@ -137,7 +137,7 @@ make bench
 
 ## Documentation
 
-- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.3.0`
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes through `v1.15.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
 - [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 126 pure-English `std/*.pn` modules

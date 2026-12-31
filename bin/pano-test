@@ -11,12 +11,18 @@ failures=0
 pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1: ${2:-}"; failures=$((failures + 1)); }
 
-# 1. Batch self-check of all compiler/*.pn files in one native process
+# 1. Batch self-check of all compiler/*.pn and std/*.pn files in one native process
 if "$PANO" check --batch "$ROOT"/compiler/*.pn >/tmp/pano_t_batch.out 2>&1; then
     pass "batch self-check compiler/*.pn"
 else
     fail "batch self-check compiler/*.pn" "$(cat /tmp/pano_t_batch.out)"
 fi
+if "$PANO" check --batch "$ROOT"/std/*.pn >/tmp/pano_t_std_batch.out 2>&1; then
+    pass "batch self-check std/*.pn (all 126 modules)"
+else
+    fail "batch self-check std/*.pn" "$(cat /tmp/pano_t_std_batch.out)"
+fi
+rm -f /tmp/pano_t_std_batch.out
 
 # 2. Pre-compile error battery (JSON output)
 if err_out="$("$PANO" check "$ROOT/examples/errors_demo.pn" --json 2>&1)"; then
@@ -357,6 +363,10 @@ while k < 30 {
 print(big.remove("x15"))
 print(big.has("x15"))
 print(big["x29"])
+print(int("ff", 16))
+print(index_of("ababa", "ba", 2))
+print(replace("aaa", "a", "b", 1))
+print(split("  one   two\tthree  ").join(","))
 var nums = [5, 2, 9, 1, 3]
 nums.sort()
 print(nums.join(","))

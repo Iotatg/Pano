@@ -1,7 +1,7 @@
-# Pano v1.3.0 Developer Tutorials
+# Pano v1.15.0 Developer Tutorials
 
 Concise, copy-pasteable guides for building, verifying, serving, and shipping
-programs with Pano `v1.3.0` (`119` pure-English standard library modules).
+programs with Pano `v1.15.0` (`126` pure-English standard library modules).
 
 ---
 

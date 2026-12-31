@@ -3,6 +3,22 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.15.0] - 2026-12-31
+
+### Fixed
+- **Optional builtin argument parity in C11 (`compiler/runtime_c.pn`, `compiler/codegen_full.pn`):**
+  Added `pn_to_int_base` (`int(s, base)`), `pn_index_of_from`
+  (`index_of(s, sub, from)`), `pn_replace_n` (`replace(s, old, new, max)`), and
+  `pn_split_ws` (`split(s)`), matching `compiler/checker.pn` and the JS backend.
+
+### Added
+- **Full stdlib batch check (`bin/pano-test`):** CI now statically checks all
+  126 `std/*.pn` modules in one native batch pass, plus tests for optional
+  builtin arguments (`int("ff", 16)`, `index_of(..., 2)`, `replace(..., 1)`,
+  `split(ws)`).
+- **Documentation sync:** updated stale `v1.3.0` / `119` references in
+  `README.md` and `docs/tutorials.md`.
+
 ## [1.14.0] - 2026-12-31
 
 ### Added

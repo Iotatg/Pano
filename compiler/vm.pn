@@ -230,7 +230,10 @@ fn eval_expr(rt: any, e: any) -> any {
             }
             if name == "len" { return len(vals[0]) }
             if name == "str" { return str(vals[0]) }
-            if name == "int" { return int(vals[0]) }
+            if name == "int" {
+                if len(vals) >= 2 { return int(vals[0], vals[1]) }
+                return int(vals[0])
+            }
             if name == "float" { return float(vals[0]) }
             if name == "bool" { return bool(vals[0]) }
             if name == "abs" { return abs(vals[0]) }
@@ -255,15 +258,37 @@ fn eval_expr(rt: any, e: any) -> any {
             if name == "ord" { return ord(vals[0]) }
             if name == "chr" { return chr(vals[0]) }
             if name == "substring" { return substring(vals[0], vals[1], vals[2]) }
-            if name == "index_of" { return index_of(vals[0], vals[1]) }
+            if name == "index_of" {
+                if len(vals) >= 3 { return index_of(vals[0], vals[1], vals[2]) }
+                return index_of(vals[0], vals[1])
+            }
             if name == "starts_with" { return starts_with(vals[0], vals[1]) }
             if name == "ends_with" { return ends_with(vals[0], vals[1]) }
             if name == "trim" { return trim(vals[0]) }
             if name == "lower" { return lower(vals[0]) }
             if name == "upper" { return upper(vals[0]) }
-            if name == "replace" { return replace(vals[0], vals[1], vals[2]) }
+            if name == "replace" {
+                if len(vals) >= 4 { return replace(vals[0], vals[1], vals[2], vals[3]) }
+                return replace(vals[0], vals[1], vals[2])
+            }
             if name == "split" {
-                if len(vals) < 2 { return split(vals[0], " ") }
+                if len(vals) < 2 {
+                    let s = vals[0]
+                    var parts = []
+                    var cur = ""
+                    var wi = 0
+                    while wi < len(s) {
+                        let ch = s[wi]
+                        if ch == " " or ch == "\t" or ch == "\n" or ch == "\r" {
+                            if len(cur) > 0 { parts.push(cur); cur = "" }
+                        } else {
+                            cur = cur + ch
+                        }
+                        wi = wi + 1
+                    }
+                    if len(cur) > 0 { parts.push(cur) }
+                    return parts
+                }
                 return split(vals[0], vals[1])
             }
             if name == "join" {
