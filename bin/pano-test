@@ -110,26 +110,45 @@ else
     fail "pano fmt"
 fi
 
-# 6. Pure-Pano test suites (tests/test_compiler.pn, tests/test_all.pn) + demos
-if [ -x "$BOOTSTRAP" ]; then
+# 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
+if command -v gcc >/dev/null 2>&1; then
     for suite in "tests/test_compiler.pn" "tests/test_all.pn"; do
-        sout="$("$BOOTSTRAP" run "$ROOT/$suite" 2>&1 || true)"
-        if echo "$sout" | grep -q "0 failed"; then
-            pass "$suite (pure Pano)"
+        sc="/tmp/pano_s2_suite.c"
+        sb="/tmp/pano_s2_suite"
+        if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+            sout="$("$sb" 2>&1 || true)"
+            if echo "$sout" | grep -q "0 failed"; then
+                pass "$suite (Stage-2 native)"
+            else
+                fail "$suite" "$sout"
+            fi
         else
-            fail "$suite" "$sout"
+            fail "$suite" "Stage-2 compile failed"
         fi
+        rm -f "$sc" "$sb"
     done
-    if "$BOOTSTRAP" run "$ROOT/examples/std_demo.pn" | grep -q "contract_ok=true"; then
-        pass "examples/std_demo.pn"
+    sc="/tmp/pano_s2_demo.c"; sb="/tmp/pano_s2_demo"
+    if "$PANO" emit-full "$ROOT/examples/std_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        dout="$("$sb" 2>&1 || true)"
+        if echo "$dout" | grep -q "contract_ok=true" && echo "$dout" | grep -q "consume=true rem=6"; then
+            pass "examples/std_demo.pn (Stage-2 native)"
+        else
+            fail "examples/std_demo.pn" "$dout"
+        fi
     else
-        fail "examples/std_demo.pn"
+        fail "examples/std_demo.pn" "Stage-2 compile failed"
     fi
-    if "$BOOTSTRAP" run "$ROOT/examples/os_demo.pn" | grep -q "PanoOS 1.0"; then
-        pass "examples/os_demo.pn"
+    if "$PANO" emit-full "$ROOT/examples/os_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        oout="$("$sb" 2>&1 || true)"
+        if echo "$oout" | grep -q "PanoOS 1.0" && echo "$oout" | grep -q "u32=305419896"; then
+            pass "examples/os_demo.pn (Stage-2 native)"
+        else
+            fail "examples/os_demo.pn" "$oout"
+        fi
     else
-        fail "examples/os_demo.pn"
+        fail "examples/os_demo.pn" "Stage-2 compile failed"
     fi
+    rm -f "$sc" "$sb"
 fi
 
 # 7. Zero Python files audit

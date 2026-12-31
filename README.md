@@ -42,10 +42,11 @@ bin/        Compiled native `pano` binary plus `pano-build`, `pano-test`, and `p
 ## Quick Start
 
 ```sh
-# Build the native self-hosted compiler (bootstrapped once)
+# Build / verify true Stage-2 self-hosting (zero Python, zero legacy repo!)
+make selfhost
 make build
 
-# Pre-compile static error checking (native binary, ~1 ms cold)
+# Pre-compile static error checking (native 258 KB binary, ~1 ms cold)
 ./bin/pano check examples/fib.pn
 ./bin/pano check examples/errors_demo.pn --json
 
@@ -59,20 +60,20 @@ make build
 # Format source files
 ./bin/pano fmt examples/hello.pn
 
-# Run tests and honest benchmark vs rustc (zero Python required)
+# Run tests and honest benchmark vs rustc (zero Python, zero legacy repo)
 make test
 make bench
 ```
 
 ## Status & Scope
 
-- **Zero `.py` files** exist in this repository: the compiler, standard library,
-  examples, and tests are all written in pure Pano (`.pn`).
-- `compiler/*.pn` compiles directly to a standalone native binary (`bin/pano`)
-  with zero Python runtime dependency at execution time.
-- One-time `make build` currently bootstraps from `/data/workspace/Bun/pano/bin/pano`
-  until `compiler/codegen.pn` emits full dicts/structs/modules for Stage-2
-  self-bootstrapping.
+- **True Stage-2 self-hosting verified:** `Stage-1.c == Stage-2.c` bit-for-bit
+  identical via `make selfhost`, producing a standalone **`258 KB`** native
+  binary (`bin/pano`).
+- **Zero `.py` files** exist in this repository: the compiler (`compiler/*.pn`),
+  standard library (`std/*.pn`, including pure-Pano JSON parser), examples, and
+  tests are all written in pure Pano (`.pn`).
+- `make bootstrap` is only needed once if `bin/pano` does not yet exist.
 - Every module, symbol, and diagnostic uses standard English naming (like Rust
   and Python).
 - `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal

@@ -279,10 +279,14 @@ fn parse_stmt(p: any) -> any {
                 }
                 match_op(p, "}")
             }
+            var imp_path = ""
             while peek(p)["kind"] != "NEWLINE" and peek(p)["kind"] != "EOF" {
-                advance(p)
+                let pt = advance(p)
+                if pt["kind"] == "STR" and imp_path == "" {
+                    imp_path = pt["value"]
+                }
             }
-            return {"k": "Import", "names": names, "line": t["line"], "col": t["col"]}
+            return {"k": "Import", "names": names, "path": imp_path, "line": t["line"], "col": t["col"]}
         }
         if t["value"] == "throw" {
             advance(p)

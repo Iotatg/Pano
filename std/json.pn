@@ -1,4 +1,4 @@
-// std/json.pn — Pure-Pano JSON serializer and parser.
+// std/json.pn — 100% pure-Pano JSON serializer and recursive-descent parser.
 
 fn escape_str(text: string) -> string {
     var out = ""
@@ -44,6 +44,136 @@ export fn stringify(value: any) -> string {
     return "null"
 }
 
+fn jskip(p: any) {
+    let src = p["src"]
+    let n = p["n"]
+    while p["i"] < n {
+        let ch = src[p["i"]]
+        if ch == " " or ch == "\t" or ch == "\r" or ch == "\n" {
+            p["i"] = p["i"] + 1
+        } else {
+            break
+        }
+    }
+}
+
+fn jparse_str(p: any) -> string {
+    let src = p["src"]
+    let n = p["n"]
+    p["i"] = p["i"] + 1
+    var out = ""
+    while p["i"] < n {
+        let ch = src[p["i"]]
+        if ch == "\\" and p["i"] + 1 < n {
+            let nx = src[p["i"] + 1]
+            if nx == "n" { out = out + "\n" }
+            else if nx == "t" { out = out + "\t" }
+            else if nx == "r" { out = out + "\r" }
+            else if nx == "\\" { out = out + "\\" }
+            else if nx == "\"" { out = out + "\"" }
+            else { out = out + nx }
+            p["i"] = p["i"] + 2
+            continue
+        }
+        if ch == "\"" {
+            p["i"] = p["i"] + 1
+            return out
+        }
+        out = out + ch
+        p["i"] = p["i"] + 1
+    }
+    return out
+}
+
+fn jparse_num(p: any) -> any {
+    let src = p["src"]
+    let n = p["n"]
+    let start = p["i"]
+    var is_flt = false
+    if p["i"] < n and src[p["i"]] == "-" { p["i"] = p["i"] + 1 }
+    while p["i"] < n {
+        let c = ord(src[p["i"]])
+        if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
+        else { break }
+    }
+    if p["i"] < n and src[p["i"]] == "." {
+        is_flt = true
+        p["i"] = p["i"] + 1
+        while p["i"] < n {
+            let c = ord(src[p["i"]])
+            if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
+            else { break }
+        }
+    }
+    let raw = substring(src, start, p["i"])
+    if is_flt { return float(raw) }
+    return int(raw)
+}
+
+fn jparse_val(p: any) -> any {
+    jskip(p)
+    let src = p["src"]
+    let n = p["n"]
+    if p["i"] >= n { return null }
+    let ch = src[p["i"]]
+    if ch == "\"" { return jparse_str(p) }
+    if ch == "[" {
+        p["i"] = p["i"] + 1
+        var arr = []
+        jskip(p)
+        if p["i"] < n and src[p["i"]] == "]" {
+            p["i"] = p["i"] + 1
+            return arr
+        }
+        while p["i"] < n {
+            arr.push(jparse_val(p))
+            jskip(p)
+            if p["i"] < n and src[p["i"]] == "," {
+                p["i"] = p["i"] + 1
+                continue
+            }
+            if p["i"] < n and src[p["i"]] == "]" {
+                p["i"] = p["i"] + 1
+                break
+            }
+            break
+        }
+        return arr
+    }
+    if ch == "{" {
+        p["i"] = p["i"] + 1
+        var obj = {}
+        jskip(p)
+        if p["i"] < n and src[p["i"]] == "}" {
+            p["i"] = p["i"] + 1
+            return obj
+        }
+        while p["i"] < n {
+            jskip(p)
+            let k = jparse_str(p)
+            jskip(p)
+            if p["i"] < n and src[p["i"]] == ":" { p["i"] = p["i"] + 1 }
+            obj[k] = jparse_val(p)
+            jskip(p)
+            if p["i"] < n and src[p["i"]] == "," {
+                p["i"] = p["i"] + 1
+                continue
+            }
+            if p["i"] < n and src[p["i"]] == "}" {
+                p["i"] = p["i"] + 1
+                break
+            }
+            break
+        }
+        return obj
+    }
+    if ch == "t" { p["i"] = p["i"] + 4; return true }
+    if ch == "f" { p["i"] = p["i"] + 5; return false }
+    if ch == "n" { p["i"] = p["i"] + 4; return null }
+    return jparse_num(p)
+}
+
 export fn parse(text: string) -> any {
-    return json_parse(text)
+    let p = {"src": text, "n": len(text), "i": 0}
+    return jparse_val(p)
 }

@@ -1,0 +1,457 @@
+// compiler/codegen_full.pn — Full-AST boxed PVal C11 emitter + recursive
+// multi-file module bundler for true Stage-2 self-hosting of Pano.
+
+import { runtime_c_header } from "./runtime_c"
+import { make_context, format_human } from "./diagnostics"
+import { tokenize } from "./lexer"
+import { parse } from "./parser"
+
+fn c_str_escape(text: string) -> string {
+    let raw = utf8_bytes(text)
+    var out = ""
+    var i = 0
+    let n = len(raw)
+    while i < n {
+        let b = raw[i]
+        if b == 92 { out = out + "\\\\" }
+        else if b == 34 { out = out + "\\\"" }
+        else if b == 10 { out = out + "\\n" }
+        else if b == 13 { out = out + "\\r" }
+        else if b == 9 { out = out + "\\t" }
+        else if b == 0 { out = out + "\\0" }
+        else if b >= 32 and b <= 126 { out = out + chr(b) }
+        else {
+            // Emit non-ASCII bytes as hex escapes so C string literals stay pure ASCII.
+            let hex = "0123456789abcdef"
+            out = out + "\\x" + hex[b div 16] + hex[b % 16]
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn c_var(name: string) -> string {
+    return "pv_" + name
+}
+
+fn c_fn(name: string) -> string {
+    return "pf_" + name
+}
+
+fn next_tmp(state: any) -> string {
+    let id = state["tmp"]
+    state["tmp"] = id + 1
+    return str(id)
+}
+
+fn dirname_simple(path: string) -> string {
+    let parts = path.split("/")
+    if len(parts) <= 1 { return "." }
+    parts.pop()
+    let joined = parts.join("/")
+    if len(joined) == 0 { return "/" }
+    return joined
+}
+
+fn normalize_path(path: string) -> string {
+    let absolute = starts_with(path, "/")
+    let parts = path.split("/")
+    var stack = []
+    var i = 0
+    while i < len(parts) {
+        let p = parts[i]
+        if p == "" or p == "." {
+            i = i + 1
+            continue
+        }
+        if p == ".." {
+            if len(stack) > 0 and stack[len(stack) - 1] != ".." {
+                stack.pop()
+            } else if not absolute {
+                stack.push("..")
+            }
+        } else {
+            stack.push(p)
+        }
+        i = i + 1
+    }
+    let out = stack.join("/")
+    if absolute { return "/" + out }
+    if len(out) == 0 { return "." }
+    return out
+}
+
+fn resolve_module(base_file: string, imp_path: string) -> string {
+    var target = imp_path
+    if not starts_with(target, "/") {
+        target = dirname_simple(base_file) + "/" + target
+    }
+    if not ends_with(target, ".pn") {
+        target = target + ".pn"
+    }
+    return normalize_path(target)
+}
+
+fn collect_modules(file_path: string, visited: any, fn_nodes: any, main_stmts: any, is_entry: bool) {
+    let norm = normalize_path(file_path)
+    if visited.has(norm) { return }
+    visited[norm] = true
+    if not file_exists(norm) {
+        print("error: imported module not found: " + norm)
+        exit(1)
+    }
+    let src = read_file(norm)
+    let ctx = make_context(norm, src)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    if ctx["errors"] > 0 {
+        print(format_human(ctx))
+        exit(1)
+    }
+    let stmts = prog["stmts"]
+    // Visit imported dependencies first.
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Import" and s.has("path") and len(s["path"]) > 0 {
+            let dep = resolve_module(norm, s["path"])
+            collect_modules(dep, visited, fn_nodes, main_stmts, false)
+        }
+        i = i + 1
+    }
+    // Register functions and top-level bindings (entry statements run in main).
+    i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            fn_nodes.push(s)
+        } else if is_entry and s["k"] != "Import" and s["k"] != "Struct" {
+            main_stmts.push(s)
+        } else if (not is_entry) and s["k"] == "Let" {
+            main_stmts.push(s)
+        }
+        i = i + 1
+    }
+}
+
+fn emit_full_expr(state: any, e: any) -> string {
+    let k = e["k"]
+    if k == "Null" { return "pn_null()" }
+    if k == "Bool" {
+        if e["v"] { return "pn_bool(1)" }
+        return "pn_bool(0)"
+    }
+    if k == "Int" { return "pn_int(" + str(e["v"]) + "LL)" }
+    if k == "Float" { return "pn_float(" + str(e["v"]) + ")" }
+    if k == "Str" { return "pn_str(\"" + c_str_escape(e["v"]) + "\")" }
+    if k == "Ident" { return c_var(e["name"]) }
+    if k == "Array" {
+        let items = e["items"]
+        if len(items) == 0 { return "pn_list_new()" }
+        let t = next_tmp(state)
+        var s = "({ PVal _l" + t + " = pn_list_new(); "
+        var i = 0
+        while i < len(items) {
+            s = s + "pn_list_push(_l" + t + ", " + emit_full_expr(state, items[i]) + "); "
+            i = i + 1
+        }
+        return s + "_l" + t + "; })"
+    }
+    if k == "Dict" {
+        let entries = e["entries"]
+        if len(entries) == 0 { return "pn_dict_new()" }
+        let t = next_tmp(state)
+        var s = "({ PVal _d" + t + " = pn_dict_new(); "
+        var i = 0
+        while i < len(entries) {
+            let pair = entries[i]
+            s = s + "pn_dict_set(_d" + t + ", " + emit_full_expr(state, pair[0]) + ", " + emit_full_expr(state, pair[1]) + "); "
+            i = i + 1
+        }
+        return s + "_d" + t + "; })"
+    }
+    if k == "Un" {
+        let inner = emit_full_expr(state, e["e"])
+        if e["op"] == "not" { return "pn_bool(!pn_truthy(" + inner + "))" }
+        return "pn_neg(" + inner + ")"
+    }
+    if k == "Bin" {
+        let op = e["op"]
+        if op == "and" {
+            let t = next_tmp(state)
+            let lv = emit_full_expr(state, e["l"])
+            let rv = emit_full_expr(state, e["r"])
+            return "({ PVal _a" + t + " = " + lv + "; pn_truthy(_a" + t + ") ? (" + rv + ") : _a" + t + "; })"
+        }
+        if op == "or" {
+            let t = next_tmp(state)
+            let lv = emit_full_expr(state, e["l"])
+            let rv = emit_full_expr(state, e["r"])
+            return "({ PVal _o" + t + " = " + lv + "; pn_truthy(_o" + t + ") ? _o" + t + " : (" + rv + "); })"
+        }
+        let t = next_tmp(state)
+        let lc = emit_full_expr(state, e["l"])
+        let rc = emit_full_expr(state, e["r"])
+        let wrap = "({ PVal _l" + t + " = " + lc + "; PVal _r" + t + " = " + rc + "; "
+        let lv = "_l" + t
+        let rv = "_r" + t
+        if op == "+" { return wrap + "pn_add(" + lv + ", " + rv + "); })" }
+        if op == "-" { return wrap + "pn_sub(" + lv + ", " + rv + "); })" }
+        if op == "*" { return wrap + "pn_mul(" + lv + ", " + rv + "); })" }
+        if op == "/" { return wrap + "pn_div(" + lv + ", " + rv + "); })" }
+        if op == "div" { return wrap + "pn_fdiv(" + lv + ", " + rv + "); })" }
+        if op == "%" { return wrap + "pn_mod(" + lv + ", " + rv + "); })" }
+        if op == "==" { return wrap + "pn_bool(pn_eq(" + lv + ", " + rv + ")); })" }
+        if op == "!=" { return wrap + "pn_bool(!pn_eq(" + lv + ", " + rv + ")); })" }
+        if op == "<" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") < 0); })" }
+        if op == "<=" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") <= 0); })" }
+        if op == ">" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") > 0); })" }
+        if op == ">=" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") >= 0); })" }
+    }
+    if k == "Index" {
+        return "pn_get(" + emit_full_expr(state, e["obj"]) + ", " + emit_full_expr(state, e["idx"]) + ")"
+    }
+    if k == "Field" {
+        return "pn_dict_get(" + emit_full_expr(state, e["obj"]) + ", pn_str(\"" + c_str_escape(e["name"]) + "\"))"
+    }
+    if k == "Method" {
+        let obj = emit_full_expr(state, e["obj"])
+        let name = e["name"]
+        let args = e["args"]
+        if name == "push" { return "pn_list_push(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "pop" { return "pn_list_pop(" + obj + ")" }
+        if name == "len" { return "pn_len(" + obj + ")" }
+        if name == "has" { return "pn_dict_has(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "split" { return "pn_split(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "join" { return "pn_join(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "trim" { return "pn_trim(" + obj + ")" }
+        if name == "lower" { return "pn_lower(" + obj + ")" }
+        if name == "upper" { return "pn_upper(" + obj + ")" }
+        if name == "replace" { return "pn_replace(" + obj + ", " + emit_full_expr(state, args[0]) + ", " + emit_full_expr(state, args[1]) + ")" }
+        if name == "index_of" { return "pn_index_of(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "starts_with" { return "pn_starts_with(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "ends_with" { return "pn_ends_with(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        return "pn_null()"
+    }
+    if k == "Call" {
+        let callee = e["callee"]
+        let args = e["args"]
+        var ac = []
+        var i = 0
+        while i < len(args) {
+            ac.push(emit_full_expr(state, args[i]))
+            i = i + 1
+        }
+        if callee["k"] == "Ident" {
+            let name = callee["name"]
+            if name == "print" {
+                if len(ac) == 0 { return "pn_print(NULL, 0)" }
+                return "pn_print((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")"
+            }
+            if name == "len" { return "pn_len(" + ac[0] + ")" }
+            if name == "str" { return "pn_to_str(" + ac[0] + ")" }
+            if name == "int" { return "pn_to_int(" + ac[0] + ")" }
+            if name == "float" { return "pn_to_float(" + ac[0] + ")" }
+            if name == "bool" { return "pn_bool(pn_truthy(" + ac[0] + "))" }
+            if name == "abs" { return "pn_abs(" + ac[0] + ")" }
+            if name == "min" { return "pn_min((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")" }
+            if name == "max" { return "pn_max((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")" }
+            if name == "sum" { return "pn_sum(" + ac[0] + ")" }
+            if name == "type_of" { return "pn_type_of(" + ac[0] + ")" }
+            if name == "ord" { return "pn_ord(" + ac[0] + ")" }
+            if name == "chr" { return "pn_chr(" + ac[0] + ")" }
+            if name == "utf8_bytes" { return "pn_utf8_bytes(" + ac[0] + ")" }
+            if name == "utf8_string" { return "pn_utf8_string(" + ac[0] + ")" }
+            if name == "substring" { return "pn_substring(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")" }
+            if name == "starts_with" { return "pn_starts_with(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "ends_with" { return "pn_ends_with(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "index_of" { return "pn_index_of(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "trim" { return "pn_trim(" + ac[0] + ")" }
+            if name == "lower" { return "pn_lower(" + ac[0] + ")" }
+            if name == "upper" { return "pn_upper(" + ac[0] + ")" }
+            if name == "replace" { return "pn_replace(" + ac[0] + ", " + ac[1] + ", " + ac[2] + ")" }
+            if name == "split" { return "pn_split(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "join" { return "pn_join(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "range" { return "pn_range((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")" }
+            if name == "read_file" { return "pn_read_file(" + ac[0] + ")" }
+            if name == "write_file" { return "pn_write_file(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "file_exists" { return "pn_file_exists(" + ac[0] + ")" }
+            if name == "args" { return "pn_args()" }
+            if name == "now" { return "pn_now()" }
+            if name == "exit" {
+                if len(ac) == 0 { return "pn_exit(pn_int(0))" }
+                return "pn_exit(" + ac[0] + ")"
+            }
+            if state["fn_names"].has(name) {
+                return c_fn(name) + "(" + ac.join(", ") + ")"
+            }
+        }
+    }
+    return "pn_null()"
+}
+
+fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
+    let k = s["k"]
+    if k == "Let" {
+        let vexpr = emit_full_expr(state, s["val"])
+        if top_level {
+            return indent + c_var(s["name"]) + " = " + vexpr + ";\n"
+        }
+        return indent + "PVal " + c_var(s["name"]) + " = " + vexpr + ";\n"
+    }
+    if k == "Assign" {
+        let op = s["op"]
+        let tgt = s["target"]
+        let rhs = emit_full_expr(state, s["val"])
+        if tgt["k"] == "Ident" {
+            let vn = c_var(tgt["name"])
+            if op == "=" { return indent + vn + " = " + rhs + ";\n" }
+            if op == "+=" { return indent + vn + " = pn_add(" + vn + ", " + rhs + ");\n" }
+            if op == "-=" { return indent + vn + " = pn_sub(" + vn + ", " + rhs + ");\n" }
+            if op == "*=" { return indent + vn + " = pn_mul(" + vn + ", " + rhs + ");\n" }
+            if op == "/=" { return indent + vn + " = pn_div(" + vn + ", " + rhs + ");\n" }
+        }
+        if tgt["k"] == "Index" {
+            let obj = emit_full_expr(state, tgt["obj"])
+            let idx = emit_full_expr(state, tgt["idx"])
+            return indent + "pn_set(" + obj + ", " + idx + ", " + rhs + ");\n"
+        }
+        if tgt["k"] == "Field" {
+            let obj = emit_full_expr(state, tgt["obj"])
+            return indent + "pn_dict_set(" + obj + ", pn_str(\"" + c_str_escape(tgt["name"]) + "\"), " + rhs + ");\n"
+        }
+        return ""
+    }
+    if k == "Return" {
+        if s["val"] == null { return indent + "return pn_null();\n" }
+        return indent + "return " + emit_full_expr(state, s["val"]) + ";\n"
+    }
+    if k == "Break" { return indent + "break;\n" }
+    if k == "Continue" { return indent + "continue;\n" }
+    if k == "Assert" {
+        return indent + "if (!pn_truthy(" + emit_full_expr(state, s["val"]) + ")) pn_die(\"assertion failed\");\n"
+    }
+    if k == "If" {
+        var out = indent + "if (pn_truthy(" + emit_full_expr(state, s["cond"]) + ")) {\n"
+        var i = 0
+        while i < len(s["then"]) {
+            out = out + emit_full_stmt(state, s["then"][i], indent + "  ", false)
+            i = i + 1
+        }
+        out = out + indent + "}"
+        if len(s["else"]) > 0 {
+            out = out + " else {\n"
+            var j = 0
+            while j < len(s["else"]) {
+                out = out + emit_full_stmt(state, s["else"][j], indent + "  ", false)
+                j = j + 1
+            }
+            out = out + indent + "}"
+        }
+        return out + "\n"
+    }
+    if k == "While" {
+        var out = indent + "while (pn_truthy(" + emit_full_expr(state, s["cond"]) + ")) {\n"
+        var i = 0
+        while i < len(s["body"]) {
+            out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
+            i = i + 1
+        }
+        return out + indent + "}\n"
+    }
+    if k == "For" {
+        let t = next_tmp(state)
+        let it_expr = emit_full_expr(state, s["iter"])
+        var out = indent + "{ PVal _it" + t + " = pn_iter_keys(" + it_expr + "); for (int64_t _i" + t + " = 0; _i" + t + " < _it" + t + ".u.l->len; _i" + t + "++) { PVal " + c_var(s["var"]) + " = _it" + t + ".u.l->items[_i" + t + "];\n"
+        var i = 0
+        while i < len(s["body"]) {
+            out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
+            i = i + 1
+        }
+        return out + indent + "} }\n"
+    }
+    if k == "ExprStmt" {
+        return indent + "(void)(" + emit_full_expr(state, s["expr"]) + ");\n"
+    }
+    return ""
+}
+
+export fn emit_full_bundle(entry_path: string) -> string {
+    var visited = {}
+    var fn_nodes = []
+    var main_stmts = []
+    collect_modules(entry_path, visited, fn_nodes, main_stmts, true)
+
+    var fn_names = {}
+    var i = 0
+    while i < len(fn_nodes) {
+        fn_names[fn_nodes[i]["name"]] = true
+        i = i + 1
+    }
+    let state = {"fn_names": fn_names, "tmp": 0}
+
+    var out = runtime_c_header()
+
+    // Emit global static storage for top-level bindings so helper fns can read them (e.g. VERSION).
+    var seen_globals = {}
+    i = 0
+    while i < len(main_stmts) {
+        let ms = main_stmts[i]
+        if ms["k"] == "Let" and not seen_globals.has(ms["name"]) {
+            seen_globals[ms["name"]] = true
+            out = out + "static PVal " + c_var(ms["name"]) + ";\n"
+        }
+        i = i + 1
+    }
+    out = out + "\n"
+
+    // Forward declarations for all functions (supports mutual recursion).
+    i = 0
+    while i < len(fn_nodes) {
+        let f = fn_nodes[i]
+        var ps = []
+        var j = 0
+        while j < len(f["params"]) {
+            ps.push("PVal " + c_var(f["params"][j]["name"]))
+            j = j + 1
+        }
+        var sig = "void"
+        if len(ps) > 0 { sig = ps.join(", ") }
+        out = out + "static PVal " + c_fn(f["name"]) + "(" + sig + ");\n"
+        i = i + 1
+    }
+    out = out + "\n"
+
+    // Function definitions.
+    i = 0
+    while i < len(fn_nodes) {
+        let f = fn_nodes[i]
+        var ps = []
+        var j = 0
+        while j < len(f["params"]) {
+            ps.push("PVal " + c_var(f["params"][j]["name"]))
+            j = j + 1
+        }
+        var sig = "void"
+        if len(ps) > 0 { sig = ps.join(", ") }
+        out = out + "static PVal " + c_fn(f["name"]) + "(" + sig + ") {\n"
+        var b = 0
+        while b < len(f["body"]) {
+            out = out + emit_full_stmt(state, f["body"][b], "  ", false)
+            b = b + 1
+        }
+        out = out + "  return pn_null();\n}\n\n"
+        i = i + 1
+    }
+
+    // Entry point.
+    out = out + "int main(int argc, char **argv) {\n"
+    out = out + "  pn_argc = argc;\n  pn_argv = argv;\n"
+    i = 0
+    while i < len(main_stmts) {
+        out = out + emit_full_stmt(state, main_stmts[i], "  ", true)
+        i = i + 1
+    }
+    out = out + "  return 0;\n}\n"
+    return out
+}
