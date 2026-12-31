@@ -1,0 +1,81 @@
+// examples/webgl_ocean.pn — Pano v3.0.0 WebGL2 showcase:
+// Animated 4-wave Gerstner ocean, sunset sky, rocky island lighthouse, glowing
+// beacon, bobbing buoy, and 2-pass ACES bloom post-processing.
+// Build: ./bin/pano web examples/webgl_ocean.pn -o /tmp/webgl_ocean.html
+
+import {
+    v3, m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_y,
+    m4_perspective, m4_look_at, camera_orbit,
+    mesh_grid, mesh_cylinder, mesh_cone, mesh_sphere,
+    render_init, render_upload, render_begin, render_draw,
+    sky_init, sky_draw, glow_init, glow_draw,
+    water_init, water_draw, bloom_init, bloom_begin, bloom_present
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Gerstner Ocean & Lighthouse", 960, 600)
+var g_sky = null
+var g_water = null
+var g_glow = null
+var g_bloom = null
+var g_ocean = null
+var g_island = null
+var g_tower = null
+var g_stripe = null
+var g_roof = null
+var g_beacon = null
+var g_buoy = null
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_water = water_init()
+    g_glow = glow_init()
+    g_bloom = bloom_init(960, 600)
+    g_ocean = render_upload(g_r, mesh_grid(52.0, 72))
+    g_island = render_upload(g_r, mesh_cone(2.9, 2.2, 24))
+    g_tower = render_upload(g_r, mesh_cylinder(0.42, 0.62, 2.6, 20))
+    g_stripe = render_upload(g_r, mesh_cylinder(0.50, 0.56, 0.72, 20))
+    g_roof = render_upload(g_r, mesh_cone(0.58, 0.58, 20))
+    g_beacon = render_upload(g_r, mesh_sphere(0.32, 16, 12))
+    g_buoy = render_upload(g_r, mesh_sphere(0.24, 16, 12))
+    webgl_animate("frame")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let eye = camera_orbit(v3(0.0, 1.2, 0.0), 0.55 + t * 0.14, 0.24, 10.2)
+    let view = m4_look_at(eye, v3(0.0, 1.2, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.88, 960.0 / 600.0, 0.1, 140.0)
+    let sun_dir = v3(-0.35, 0.24, -0.90)
+    let light_pos = v3(-7.0, 6.0, -14.0)
+    let horizon = [0.76, 0.36, 0.28]
+
+    let _bb = bloom_begin(g_bloom)
+    let _bg = render_begin([0.08, 0.06, 0.14, 1.0], eye, light_pos)
+    let _sk = sky_draw(g_sky, [0.05, 0.08, 0.26], horizon, [0.02, 0.04, 0.09])
+
+    // Animated Gerstner ocean surface
+    let _wd = water_draw(g_water, g_ocean, m4_identity(), view, proj, eye, sun_dir, t, horizon)
+
+    // Rocky island & striped lighthouse
+    let _di = render_draw(g_r, g_island, m4_translate(0.0, 0.05, 0.0), view, proj, eye, light_pos, [0.20, 0.18, 0.16], 10.0)
+    let _dt = render_draw(g_r, g_tower, m4_translate(0.0, 2.05, 0.0), view, proj, eye, light_pos, [0.93, 0.90, 0.85], 28.0)
+    let _ds = render_draw(g_r, g_stripe, m4_translate(0.0, 2.05, 0.0), view, proj, eye, light_pos, [0.85, 0.18, 0.16], 32.0)
+    let _dr = render_draw(g_r, g_roof, m4_translate(0.0, 3.92, 0.0), view, proj, eye, light_pos, [0.16, 0.18, 0.24], 40.0)
+
+    // Glowing beacon & soft bloom halo
+    let _db = render_draw(g_r, g_beacon, m4_translate(0.0, 3.45, 0.0), view, proj, eye, light_pos, [1.0, 0.95, 0.62], 96.0)
+    let _gb = glow_draw(g_glow, g_beacon, m4_mul(m4_translate(0.0, 3.45, 0.0), m4_scale(1.55, 1.55, 1.55)), view, proj, eye, [1.0, 0.78, 0.32], 0.52, 0.6, t)
+
+    // Bobbing signal buoy riding the wave field
+    let bx = 3.8 * cos(t * 0.12 + 0.6)
+    let bz = 3.8 * sin(t * 0.12 + 0.6)
+    let by = sin(bx * 0.65 + t * 1.35) * 0.26 + sin(bz * 1.05 + t * 1.85) * 0.17 + 0.05
+    let m_buoy = m4_mul(m4_translate(bx, by, bz), m4_rotate_y(t * 0.8))
+    let _dy = render_draw(g_r, g_buoy, m_buoy, view, proj, eye, light_pos, [1.0, 0.36, 0.14], 48.0)
+    let _gy = glow_draw(g_glow, g_buoy, m4_mul(m_buoy, m4_scale(1.22, 1.22, 1.22)), view, proj, eye, [1.0, 0.48, 0.20], 0.35, 0.6, t + 1.5)
+
+    let _bp = bloom_present(g_bloom, 1.35, 1.08)
+    let err = webgl_gl_error()
+    webgl_log("Gerstner Ocean + Lighthouse · 72x72 grid · glErr=" + str(err))
+    return null
+}

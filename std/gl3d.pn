@@ -3,7 +3,7 @@
 
 import {
     GL_TRIANGLES, GL_POINTS, GL_DEPTH_TEST, GL_CULL_FACE, GL_BACK, GL_BLEND,
-    GL_SRC_ALPHA, GL_ONE, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
+    GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
     GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LEQUAL
 } from "./webgl"
 
@@ -1724,5 +1724,177 @@ export fn bloom_present(bl: any, strength: float, exposure: float) -> any {
     webgl_draw_arrays(GL_TRIANGLES, 0, 3)
     webgl_depth_mask(true)
     webgl_enable(GL_DEPTH_TEST)
+    return null
+}
+
+// ---------- Animated Gerstner ocean surface & subdivided XZ grid ----------
+
+export fn mesh_grid(size: float, segs: int) -> any {
+    var n = segs
+    if n < 2 { n = 2 }
+    var pos = []
+    var nor = []
+    var idx = []
+    let half = size * 0.5
+    var z = 0
+    while z <= n {
+        let vz = (float(z) / float(n)) * size - half
+        var x = 0
+        while x <= n {
+            let vx = (float(x) / float(n)) * size - half
+            pos.push(vx)
+            pos.push(0.0)
+            pos.push(vz)
+            nor.push(0.0)
+            nor.push(1.0)
+            nor.push(0.0)
+            x = x + 1
+        }
+        z = z + 1
+    }
+    let row = n + 1
+    z = 0
+    while z < n {
+        var x = 0
+        while x < n {
+            let p0 = z * row + x
+            let p1 = p0 + 1
+            let p2 = p0 + row
+            let p3 = p2 + 1
+            idx.push(p0)
+            idx.push(p2)
+            idx.push(p1)
+            idx.push(p1)
+            idx.push(p2)
+            idx.push(p3)
+            x = x + 1
+        }
+        z = z + 1
+    }
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": row * row}
+}
+
+export fn water_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 a_pos;",
+        "in vec3 a_norm;",
+        "uniform mat4 u_model;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "uniform float u_time;",
+        "out vec3 v_world;",
+        "out vec3 v_norm;",
+        "out float v_foam;",
+        "out float v_edge;",
+        "vec3 gerstner(vec2 p, vec2 d, float amp, float freq, float speed, float steep, inout vec3 tang, inout vec3 bino) {",
+        "  vec2 dn = normalize(d);",
+        "  float phase = dot(dn, p) * freq + u_time * speed;",
+        "  float s = sin(phase);",
+        "  float c = cos(phase);",
+        "  float wa = steep;",
+        "  tang += vec3(-dn.x * dn.x * wa * s, dn.x * amp * freq * c, -dn.x * dn.y * wa * s);",
+        "  bino += vec3(-dn.x * dn.y * wa * s, dn.y * amp * freq * c, -dn.y * dn.y * wa * s);",
+        "  return vec3(dn.x * (steep / freq) * c, amp * s, dn.y * (steep / freq) * c);",
+        "}",
+        "void main() {",
+        "  vec3 p = a_pos;",
+        "  vec3 tang = vec3(1.0, 0.0, 0.0);",
+        "  vec3 bino = vec3(0.0, 0.0, 1.0);",
+        "  vec3 disp = vec3(0.0);",
+        "  disp += gerstner(p.xz, vec2(1.0, 0.25), 0.26, 0.65, 1.35, 0.24, tang, bino);",
+        "  disp += gerstner(p.xz, vec2(0.35, 1.0), 0.17, 1.05, 1.85, 0.20, tang, bino);",
+        "  disp += gerstner(p.xz, vec2(-0.7, 0.6), 0.10, 1.95, 2.35, 0.15, tang, bino);",
+        "  disp += gerstner(p.xz, vec2(-0.4, -0.9), 0.06, 3.10, 2.95, 0.10, tang, bino);",
+        "  float edge = 1.0 - smoothstep(10.0, 24.0, length(p.xz));",
+        "  disp *= edge;",
+        "  vec4 wp = u_model * vec4(p + disp, 1.0);",
+        "  v_world = wp.xyz;",
+        "  v_norm = normalize(mix(vec3(0.0, 1.0, 0.0), cross(bino, tang), edge));",
+        "  v_foam = smoothstep(0.20, 0.48, disp.y) * edge;",
+        "  v_edge = edge;",
+        "  gl_Position = u_proj * u_view * wp;",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn water_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_norm;",
+        "in float v_foam;",
+        "in float v_edge;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_sun_dir;",
+        "uniform vec3 u_sky_color;",
+        "uniform float u_time;",
+        "out vec4 frag;",
+        "void main() {",
+        "  vec3 n = normalize(v_norm);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 l = normalize(u_sun_dir);",
+        "  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);",
+        "  vec3 deep = vec3(0.02, 0.08, 0.20);",
+        "  vec3 shallow = vec3(0.04, 0.34, 0.42);",
+        "  float sss = pow(max(dot(v, -l + n * 0.5), 0.0), 3.0) * 0.55;",
+        "  vec3 water = mix(deep, shallow, clamp(v_foam * 0.9 + sss, 0.0, 1.0));",
+        "  vec3 refl = reflect(-v, n);",
+        "  float sky_h = clamp(refl.y * 1.6, 0.0, 1.0);",
+        "  vec3 sky_col = mix(u_sky_color, vec3(0.14, 0.20, 0.46), sky_h);",
+        "  vec3 col = mix(water, sky_col, fres * 0.85);",
+        "  vec3 h = normalize(l + v);",
+        "  float spec1 = pow(max(dot(n, h), 0.0), 220.0) * 3.2;",
+        "  float spec2 = pow(max(dot(n, h), 0.0), 32.0) * 0.35;",
+        "  col += vec3(1.0, 0.72, 0.38) * (spec1 + spec2);",
+        "  float ripple = 0.5 + 0.5 * sin(v_world.x * 3.7 + v_world.z * 2.9 + u_time * 2.2);",
+        "  float foam = v_foam * (0.45 + 0.35 * ripple);",
+        "  col = mix(col, vec3(0.92, 0.95, 0.98), clamp(foam * 0.65, 0.0, 0.75));",
+        "  float dist = length(u_eye - v_world);",
+        "  float fog = max(smoothstep(9.0, 24.0, dist), 1.0 - v_edge);",
+        "  col = mix(col, u_sky_color, fog);",
+        "  frag = vec4(col, v_edge);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn water_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, water_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, water_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "u_model": webgl_uniform(prog, "u_model"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_time": webgl_uniform(prog, "u_time"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_sun_dir": webgl_uniform(prog, "u_sun_dir"),
+        "u_sky_color": webgl_uniform(prog, "u_sky_color")
+    }
+}
+
+export fn water_draw(wt: any, gpu: any, model: array, view: array, proj: array, eye: array, sun_dir: array, time: float, sky_color: array) -> any {
+    webgl_use_program(wt["program"])
+    webgl_uniform_matrix4(wt["u_model"], model)
+    webgl_uniform_matrix4(wt["u_view"], view)
+    webgl_uniform_matrix4(wt["u_proj"], proj)
+    webgl_uniform1f(wt["u_time"], time)
+    webgl_uniform3f(wt["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(wt["u_sun_dir"], sun_dir[0], sun_dir[1], sun_dir[2])
+    webgl_uniform3f(wt["u_sky_color"], sky_color[0], sky_color[1], sky_color[2])
+    webgl_bind_attrib(wt["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(wt["a_norm"], gpu["norm"], 3)
+    webgl_enable(GL_BLEND)
+    webgl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    webgl_disable(GL_BLEND)
     return null
 }

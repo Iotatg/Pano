@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.0.0] - 2026-12-31
+
+### Added
+- **WebGL2 Gerstner ocean shader & grid mesh (`std/gl3d.pn`):** added
+  `mesh_grid(size, segs)`, `water_vertex_src`, `water_fragment_src`,
+  `water_init`, and `water_draw` (4 directional Gerstner waves with analytical
+  normals, Schlick Fresnel sky reflection, subsurface crest glow, foam, sun
+  glints, and horizon fog).
+- **Showcase (`examples/webgl_ocean.pn`):** animated sunset ocean, rocky
+  island lighthouse with glowing beacon, bobbing buoy, and 2-pass ACES bloom
+  post-processing, verified in headless Chrome (`glErr=0`).
+
 ## [2.12.0] - 2026-12-31
 
 ### Added
