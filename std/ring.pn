@@ -59,3 +59,35 @@ export fn ring_to_list(r: any) -> any {
     }
     return out
 }
+
+export fn ring_peek(r: any) -> any {
+    if r["size"] == 0 {
+        throw "ring_peek on empty ring buffer"
+    }
+    return r["buf"][r["head"]]
+}
+
+export fn ring_clear(r: any) {
+    let buf = r["buf"]
+    var i = 0
+    while i < r["cap"] {
+        buf[i] = null
+        i = i + 1
+    }
+    r["head"] = 0
+    r["tail"] = 0
+    r["size"] = 0
+}
+
+export fn ring_push_overwrite(r: any, value: any) {
+    let buf = r["buf"]
+    let tail = r["tail"]
+    let cap = r["cap"]
+    buf[tail] = value
+    r["tail"] = (tail + 1) % cap
+    if r["size"] >= cap {
+        r["head"] = (r["head"] + 1) % cap
+    } else {
+        r["size"] = r["size"] + 1
+    }
+}

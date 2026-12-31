@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.8.0] - 2026-12-31
+
+### Added
+- **`std/ring.pn`:** adds `ring_peek`, `ring_clear`, and circular
+  `ring_push_overwrite`.
+- **`std/rate.pn`:** adds `bucket_wait_sec` (returns wait time, `0.0` if ready,
+  or `-1.0` if unreachable) and `bucket_reset`.
+- **Tests:** `tests/test_v380.pn`.
+
 ## [3.7.0] - 2026-12-31
 
 ### Added

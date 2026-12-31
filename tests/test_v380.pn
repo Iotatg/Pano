@@ -1,0 +1,31 @@
+// tests/test_v380.pn — Pano v3.8.0 tests: ring peek/clear/overwrite & rate bucket_wait_sec/reset.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { ring_new, ring_len, ring_push_overwrite, ring_peek, ring_pop, ring_clear, ring_to_list } from "../std/ring"
+import { bucket_new, bucket_take, bucket_available, bucket_wait_sec, bucket_reset } from "../std/rate"
+
+let s = new_suite("pano-v3.8.0")
+
+// 1. Ring overwrite, peek & clear
+let r = ring_new(3)
+ring_push_overwrite(r, "a")
+ring_push_overwrite(r, "b")
+ring_push_overwrite(r, "c")
+ring_push_overwrite(r, "d")
+assert_eq(s, "ring overwrite len 3", ring_len(r), 3)
+assert_eq(s, "ring_peek oldest kept", ring_peek(r), "b")
+assert_eq(s, "ring_to_list order", ring_to_list(r).join(","), "b,c,d")
+assert_eq(s, "ring_pop b", ring_pop(r), "b")
+ring_clear(r)
+assert_eq(s, "ring_clear len 0", ring_len(r), 0)
+
+// 2. Rate limiter wait_sec & reset
+let b = bucket_new(4.0, 2.0, 0.0)
+assert_true(s, "bucket_take 4", bucket_take(b, 4.0, 0.0))
+assert_true(s, "bucket_wait_sec 3 tokens", abs(bucket_wait_sec(b, 3.0, 0.0) - 1.5) < 0.001)
+assert_true(s, "bucket_wait_sec over cap", bucket_wait_sec(b, 5.0, 0.0) == -1.0)
+assert_true(s, "bucket_wait_sec ready after refill", bucket_wait_sec(b, 2.0, 1.0) == 0.0)
+bucket_reset(b, 2.0)
+assert_true(s, "bucket_reset full", bucket_available(b, 2.0) == 4.0)
+
+report(s)

@@ -52,3 +52,29 @@ export fn bucket_take(bucket: any, tokens: float, now_sec: float) -> bool {
     }
     return false
 }
+
+export fn bucket_wait_sec(bucket: any, tokens: float, now_sec: float) -> float {
+    let need = float(tokens)
+    if need < 0.0 {
+        throw "bucket_wait_sec: tokens must be non-negative"
+    }
+    let cap = float(bucket["capacity"])
+    if need > cap {
+        return -1.0
+    }
+    bucket_refill(bucket, now_sec)
+    let avail = float(bucket["tokens"])
+    if avail >= need {
+        return 0.0
+    }
+    let rate = float(bucket["refill_per_sec"])
+    if rate <= 0.0 {
+        return -1.0
+    }
+    return (need - avail) / rate
+}
+
+export fn bucket_reset(bucket: any, now_sec: float) {
+    bucket["tokens"] = float(bucket["capacity"])
+    bucket["last_sec"] = float(now_sec)
+}
