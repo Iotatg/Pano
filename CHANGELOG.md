@@ -3,6 +3,16 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.19.0] - 2026-12-31
+
+### Performance
+- **Cross-module export cache (`compiler/checker.pn`):** memoized parsed module
+  export signatures in `chk_export_cache` across `check()` calls in the same
+  process (plus `chk_invalidate_cache(path)` for editors/LSP). Measured
+  speedups: `batch check compiler/*.pn` dropped from `366.25 ms` to `258.55 ms`
+  (**1.42× faster**), and `pano web webgl_swords.pn` dropped from `107.75 ms`
+  to `95.08 ms`.
+
 ## [1.18.0] - 2026-12-31
 
 ### Added

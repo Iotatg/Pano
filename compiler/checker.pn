@@ -60,8 +60,18 @@ fn chk_literal_ty(val: any) -> string {
     return "any"
 }
 
+var chk_export_cache = {}
+
+export fn chk_invalidate_cache(path: string) {
+    let norm = chk_normalize(path)
+    if chk_export_cache.has(norm) {
+        chk_export_cache.remove(norm)
+    }
+}
+
 fn chk_load_exports(mod_path: string, visited: any) -> any {
     let norm = chk_normalize(mod_path)
+    if chk_export_cache.has(norm) { return chk_export_cache[norm] }
     if visited.has(norm) { return null }
     visited[norm] = true
     if not file_exists(norm) { return null }
@@ -90,7 +100,9 @@ fn chk_load_exports(mod_path: string, visited: any) -> any {
         }
         i = i + 1
     }
-    return {"fns": fns, "vars": vars}
+    let res = {"fns": fns, "vars": vars}
+    chk_export_cache[norm] = res
+    return res
 }
 
 fn builtin_signatures() -> any {

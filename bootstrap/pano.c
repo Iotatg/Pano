@@ -793,6 +793,7 @@ static PVal pn_iter_keys(PVal v) {
   pn_die("value is not iterable"); return pn_list_new();
 }
 
+static PVal pv_chk_export_cache;
 static PVal pv_SHA_MASK;
 static PVal pv_SHA_K;
 static PVal pv_SHA_HEX;
@@ -860,6 +861,7 @@ static PVal pf_chk_dirname(PVal pv_path);
 static PVal pf_chk_normalize(PVal pv_path);
 static PVal pf_chk_resolve_module(PVal pv_base_file, PVal pv_imp_path);
 static PVal pf_chk_literal_ty(PVal pv_val);
+static PVal pf_chk_invalidate_cache(PVal pv_path);
 static PVal pf_chk_load_exports(PVal pv_mod_path, PVal pv_visited);
 static PVal pf_builtin_signatures(void);
 static PVal pf_types_compatible(PVal pv_expected, PVal pv_actual);
@@ -2214,8 +2216,19 @@ static PVal pf_chk_literal_ty(PVal pv_val) {
   return pn_null();
 }
 
+static PVal pf_chk_invalidate_cache(PVal pv_path) {
+  PVal pv_norm = pf_chk_normalize(pv_path);
+  if (pn_truthy(pn_dict_has(pv_chk_export_cache, pv_norm))) {
+    (void)(pn_remove(pv_chk_export_cache, pv_norm));
+  }
+  return pn_null();
+}
+
 static PVal pf_chk_load_exports(PVal pv_mod_path, PVal pv_visited) {
   PVal pv_norm = pf_chk_normalize(pv_mod_path);
+  if (pn_truthy(pn_dict_has(pv_chk_export_cache, pv_norm))) {
+    { PVal _rv = pn_get(pv_chk_export_cache, pv_norm); return _rv; }
+  }
   if (pn_truthy(pn_dict_has(pv_visited, pv_norm))) {
     { PVal _rv = pn_null(); return _rv; }
   }
@@ -2254,7 +2267,9 @@ static PVal pf_chk_load_exports(PVal pv_mod_path, PVal pv_visited) {
     }
     pv_i = ({ PVal _l918 = pv_i; PVal _r918 = pn_int(1LL); pn_add(_l918, _r918); });
   }
-  { PVal _rv = ({ PVal _d919 = pn_dict_new(); pn_dict_set(_d919, pn_str("fns"), pv_fns); pn_dict_set(_d919, pn_str("vars"), pv_vars); _d919; }); return _rv; }
+  PVal pv_res = ({ PVal _d919 = pn_dict_new(); pn_dict_set(_d919, pn_str("fns"), pv_fns); pn_dict_set(_d919, pn_str("vars"), pv_vars); _d919; });
+  pn_set(pv_chk_export_cache, pv_norm, pv_res);
+  { PVal _rv = pv_res; return _rv; }
   return pn_null();
 }
 
@@ -8161,10 +8176,11 @@ static PVal pf_sort_strings(PVal pv_arr) {
 int main(int argc, char **argv) {
   pn_argc = argc;
   pn_argv = argv;
+  pv_chk_export_cache = pn_dict_new();
   pv_SHA_MASK = pn_int(4294967295LL);
   pv_SHA_K = ({ PVal _l5350 = pn_list_new(); pn_list_push(_l5350, pn_int(1116352408LL)); pn_list_push(_l5350, pn_int(1899447441LL)); pn_list_push(_l5350, pn_int(3049323471LL)); pn_list_push(_l5350, pn_int(3921009573LL)); pn_list_push(_l5350, pn_int(961987163LL)); pn_list_push(_l5350, pn_int(1508970993LL)); pn_list_push(_l5350, pn_int(2453635748LL)); pn_list_push(_l5350, pn_int(2870763221LL)); pn_list_push(_l5350, pn_int(3624381080LL)); pn_list_push(_l5350, pn_int(310598401LL)); pn_list_push(_l5350, pn_int(607225278LL)); pn_list_push(_l5350, pn_int(1426881987LL)); pn_list_push(_l5350, pn_int(1925078388LL)); pn_list_push(_l5350, pn_int(2162078206LL)); pn_list_push(_l5350, pn_int(2614888103LL)); pn_list_push(_l5350, pn_int(3248222580LL)); pn_list_push(_l5350, pn_int(3835390401LL)); pn_list_push(_l5350, pn_int(4022224774LL)); pn_list_push(_l5350, pn_int(264347078LL)); pn_list_push(_l5350, pn_int(604807628LL)); pn_list_push(_l5350, pn_int(770255983LL)); pn_list_push(_l5350, pn_int(1249150122LL)); pn_list_push(_l5350, pn_int(1555081692LL)); pn_list_push(_l5350, pn_int(1996064986LL)); pn_list_push(_l5350, pn_int(2554220882LL)); pn_list_push(_l5350, pn_int(2821834349LL)); pn_list_push(_l5350, pn_int(2952996808LL)); pn_list_push(_l5350, pn_int(3210313671LL)); pn_list_push(_l5350, pn_int(3336571891LL)); pn_list_push(_l5350, pn_int(3584528711LL)); pn_list_push(_l5350, pn_int(113926993LL)); pn_list_push(_l5350, pn_int(338241895LL)); pn_list_push(_l5350, pn_int(666307205LL)); pn_list_push(_l5350, pn_int(773529912LL)); pn_list_push(_l5350, pn_int(1294757372LL)); pn_list_push(_l5350, pn_int(1396182291LL)); pn_list_push(_l5350, pn_int(1695183700LL)); pn_list_push(_l5350, pn_int(1986661051LL)); pn_list_push(_l5350, pn_int(2177026350LL)); pn_list_push(_l5350, pn_int(2456956037LL)); pn_list_push(_l5350, pn_int(2730485921LL)); pn_list_push(_l5350, pn_int(2820302411LL)); pn_list_push(_l5350, pn_int(3259730800LL)); pn_list_push(_l5350, pn_int(3345764771LL)); pn_list_push(_l5350, pn_int(3516065817LL)); pn_list_push(_l5350, pn_int(3600352804LL)); pn_list_push(_l5350, pn_int(4094571909LL)); pn_list_push(_l5350, pn_int(275423344LL)); pn_list_push(_l5350, pn_int(430227734LL)); pn_list_push(_l5350, pn_int(506948616LL)); pn_list_push(_l5350, pn_int(659060556LL)); pn_list_push(_l5350, pn_int(883997877LL)); pn_list_push(_l5350, pn_int(958139571LL)); pn_list_push(_l5350, pn_int(1322822218LL)); pn_list_push(_l5350, pn_int(1537002063LL)); pn_list_push(_l5350, pn_int(1747873779LL)); pn_list_push(_l5350, pn_int(1955562222LL)); pn_list_push(_l5350, pn_int(2024104815LL)); pn_list_push(_l5350, pn_int(2227730452LL)); pn_list_push(_l5350, pn_int(2361852424LL)); pn_list_push(_l5350, pn_int(2428436474LL)); pn_list_push(_l5350, pn_int(2756734187LL)); pn_list_push(_l5350, pn_int(3204031479LL)); pn_list_push(_l5350, pn_int(3329325298LL)); _l5350; });
   pv_SHA_HEX = pn_str("0123456789abcdef");
-  pv_VERSION = pn_str("1.18.0");
+  pv_VERSION = pn_str("1.19.0");
   pv_argv = pn_args();
   if (pn_truthy(({ PVal _o5351 = ({ PVal _o5352 = ({ PVal _l5353 = pn_len(pv_argv); PVal _r5353 = pn_int(0LL); pn_bool(pn_eq(_l5353, _r5353)); }); pn_truthy(_o5352) ? _o5352 : (({ PVal _l5354 = pn_get(pv_argv, pn_int(0LL)); PVal _r5354 = pn_str("--help"); pn_bool(pn_eq(_l5354, _r5354)); })); }); pn_truthy(_o5351) ? _o5351 : (({ PVal _l5355 = pn_get(pv_argv, pn_int(0LL)); PVal _r5355 = pn_str("-h"); pn_bool(pn_eq(_l5355, _r5355)); })); }))) {
     (void)(pf_print_usage());
