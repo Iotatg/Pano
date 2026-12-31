@@ -12,29 +12,4 @@ fi
 
 INPUT="$1"
 shift
-OUT=""
-FLAGS=(-O0 -pipe)
-while [ $# -gt 0 ]; do
-    case "$1" in
-        -o)
-            OUT="$2"
-            shift 2
-            ;;
-        --release)
-            FLAGS=(-O3 -march=native -pipe)
-            shift
-            ;;
-        *)
-            echo "error: unknown flag '$1'" >&2
-            exit 2
-            ;;
-    esac
-done
-
-if [ -z "$OUT" ]; then
-    OUT="${INPUT%.pn}"
-fi
-
-# Static check + header-free C11 emit happen in one native pass; aborts on error.
-C_SRC="$("$PANO" emit-c "$INPUT")"
-printf '%s\n' "$C_SRC" | gcc -x c - "${FLAGS[@]}" -o "$OUT"
+exec "$PANO" build "$INPUT" --quiet "$@"

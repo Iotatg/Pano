@@ -20,7 +20,7 @@ compiler/   Self-hosted Pano compiler (15 pure .pn modules)
   codegen.pn      Header-free scalar C11 emitter for fast native builds
   codegen_full.pn Boxed PVal C11 emitter + recursive multi-file bundler
   runtime_c.pn    Self-contained C11/POSIX runtime (PVal, TCP sockets, process_run, fs/sleep/stdin)
-  vm.pn           Direct AST evaluator for instant `pano run`
+  vm.pn           AST evaluator fallback for `pano run` (scalar fast path is native)
   fmt.pn          Idempotent source formatter
   mcp.pn          Native stdio JSON-RPC 2.0 MCP server (`pano mcp`)
   lsp.pn          Native stdio LSP 3.17 server (`pano lsp`)

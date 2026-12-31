@@ -3,6 +3,34 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.4.0] - 2026-12-31
+
+### Changed
+- **Native fast path for `pano run` (`compiler/main.pn`, `compiler/codegen.pn`):**
+  Programs in the unboxed scalar subset are now compiled with the header-free
+  scalar C11 backend (`gcc -O0 -pipe`) and executed natively. `pano run
+  examples/fib.pn` drops from seconds in the AST interpreter to roughly 40 ms
+  end-to-end; non-scalar programs still use the interpreter fallback.
+- **Conservative fast-path eligibility analyzer (`can_emit_fast`):** exact scalar
+  type tracking across functions, blocks, loops, and builtins; rejects arrays,
+  dicts, structs, imports, exceptions, mixed-type annotations, and string
+  ordering comparisons so dynamic Pano semantics are preserved.
+- **`pano build` / `pano test` scalar fast path:** eligible programs compile via
+  `emit_c`; everything else keeps the full `PVal` runtime bundle.
+- **`bin/pano-build` unified with `pano build`:** the shell wrapper now delegates
+  to the unified CLI (`pano build --quiet`), removing duplicated flag parsing and
+  fixing the float-annotation division divergence on the `pano-build` path.
+
+### Fixed
+- **Scalar C11 codegen (`emit_c`):** emits forward prototypes for all functions,
+  handles unary `not`/negation types correctly, uses Pano floor-division and
+  modulo helpers (`pano_idiv`, `pano_imod`) with divide-by-zero exit, and rewrites
+  integer `/=` compound assignment through the floor-division helper.
+
+### Performance
+- Default self-hosted `bin/pano` built with `-O3 -march=native -pipe` by
+  `make selfhost` (bootstrap snapshot remains portable `-O2 -pipe`).
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

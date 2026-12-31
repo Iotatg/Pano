@@ -38,6 +38,10 @@ fn infer_type(state: any, e: any) -> string {
         if state["vars"].has(e["name"]) { return state["vars"][e["name"]] }
         return "int"
     }
+    if k == "Un" {
+        if e["op"] == "not" { return "bool" }
+        return infer_type(state, e["e"])
+    }
     if k == "Bin" {
         let op = e["op"]
         if op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or" {
@@ -158,6 +162,16 @@ fn emit_expr(state: any, e: any) -> string {
                 return "(strcmp(" + lc + ", " + rc + ") != 0)"
             }
         }
+        if (op == "/" or op == "div") and lt == "int" and rt == "int" {
+            state["need_idiv"] = true
+            state["need_exit"] = true
+            return "pano_idiv(" + lc + ", " + rc + ")"
+        }
+        if op == "%" and lt == "int" and rt == "int" {
+            state["need_imod"] = true
+            state["need_exit"] = true
+            return "pano_imod(" + lc + ", " + rc + ")"
+        }
         if op == "div" { op = "/" }
         else if op == "and" { op = "&&" }
         else if op == "or" { op = "||" }
@@ -233,6 +247,11 @@ fn emit_stmt(state: any, s: any, indent: string) -> string {
         return indent + c_type(ty) + " " + s["name"] + " = " + emit_expr(state, s["val"]) + ";\n"
     }
     if k == "Assign" {
+        if s["op"] == "/=" and s["target"]["k"] == "Ident" and infer_type(state, s["target"]) == "int" {
+            state["need_idiv"] = true
+            state["need_exit"] = true
+            return indent + s["target"]["name"] + " = pano_idiv(" + s["target"]["name"] + ", " + emit_expr(state, s["val"]) + ");\n"
+        }
         return indent + emit_expr(state, s["target"]) + " " + s["op"] + " " + emit_expr(state, s["val"]) + ";\n"
     }
     if k == "Return" {
@@ -325,6 +344,24 @@ export fn emit_c(prog: any) -> string {
         }
         i = i + 1
     }
+    var protos = ""
+    i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            var ptypes = []
+            var pi = 0
+            while pi < len(s["params"]) {
+                ptypes.push(c_type(s["params"][pi]["ty"]))
+                pi = pi + 1
+            }
+            var pret = s["ret"]
+            if pret == "any" or pret == "null" { pret = "int" }
+            protos = protos + c_type(pret) + " " + s["name"] + "(" + ptypes.join(", ") + ");\n"
+        }
+        i = i + 1
+    }
+    if len(protos) > 0 { protos = protos + "\n" }
     let state = {
         "vars": {},
         "fn_rets": fn_rets,
@@ -336,6 +373,8 @@ export fn emit_c(prog: any) -> string {
         "need_strcat": false,
         "need_arr": false,
         "need_exit": false,
+        "need_idiv": false,
+        "need_imod": false,
     }
     var body = ""
     i = 0
@@ -398,6 +437,271 @@ export fn emit_c(prog: any) -> string {
     if state["need_strcat"] {
         head = head + "static const char* pano_str_cat(const char* a, const char* b) { unsigned long la = strlen(a), lb = strlen(b); char* out = (char*)malloc(la + lb + 1); memcpy(out, a, la); memcpy(out + la, b, lb + 1); return out; }\n"
     }
+    if state["need_idiv"] {
+        head = head + "static long long pano_idiv(long long a, long long b) { if (b == 0) exit(1); if (b == -1) return (long long)(0ULL - (unsigned long long)a); long long q = a / b, r = a % b; if (r != 0 && ((r < 0) != (b < 0))) q--; return q; }\n"
+    }
+    if state["need_imod"] {
+        head = head + "static long long pano_imod(long long a, long long b) { if (b == 0) exit(1); long long r = a % b; if (r != 0 && ((r < 0) != (b < 0))) r += b; return r; }\n"
+    }
     if len(head) > 0 { head = head + "\n" }
-    return head + body
+    return head + protos + body
+}
+
+fn fast_scalar(t: string) -> bool {
+    return t == "int" or t == "float" or t == "bool" or t == "string"
+}
+
+fn fast_num(t: string) -> bool {
+    return t == "int" or t == "float"
+}
+
+fn fast_copy(d: any) -> any {
+    var out = {}
+    for k in d { out[k] = d[k] }
+    return out
+}
+
+fn fast_expr(st: any, e: any) -> string {
+    let k = e["k"]
+    if k == "Int" { return "int" }
+    if k == "Float" { return "float" }
+    if k == "Bool" { return "bool" }
+    if k == "Str" { return "string" }
+    if k == "Ident" {
+        if st["vars"].has(e["name"]) { return st["vars"][e["name"]] }
+        return "bad"
+    }
+    if k == "Un" {
+        let t = fast_expr(st, e["e"])
+        if t == "bad" or t == "void" { return "bad" }
+        if e["op"] == "not" {
+            if t == "int" or t == "bool" { return "bool" }
+            return "bad"
+        }
+        if fast_num(t) { return t }
+        return "bad"
+    }
+    if k == "Bin" {
+        let lt = fast_expr(st, e["l"])
+        if lt == "bad" or lt == "void" { return "bad" }
+        let rt = fast_expr(st, e["r"])
+        if rt == "bad" or rt == "void" { return "bad" }
+        let op = e["op"]
+        if op == "+" {
+            if lt == "string" or rt == "string" {
+                if lt == "string" and rt == "string" { return "string" }
+                return "bad"
+            }
+            if lt == "int" and rt == "int" { return "int" }
+            if fast_num(lt) and fast_num(rt) { return "float" }
+            return "bad"
+        }
+        if op == "-" or op == "*" or op == "/" or op == "div" or op == "%" {
+            if not (fast_num(lt) and fast_num(rt)) { return "bad" }
+            if op == "%" {
+                if lt == "int" and rt == "int" { return "int" }
+                return "bad"
+            }
+            if op == "div" {
+                if lt == "int" and rt == "int" { return "int" }
+                return "bad"
+            }
+            if lt == "int" and rt == "int" { return "int" }
+            return "float"
+        }
+        if op == "==" or op == "!=" {
+            if lt == "string" and rt == "string" { return "bool" }
+            if fast_num(lt) and fast_num(rt) { return "bool" }
+            if lt == "bool" and rt == "bool" { return "bool" }
+            return "bad"
+        }
+        if op == "<" or op == "<=" or op == ">" or op == ">=" {
+            if fast_num(lt) and fast_num(rt) { return "bool" }
+            return "bad"
+        }
+        if op == "and" or op == "or" {
+            if (lt == "bool" or lt == "int") and (rt == "bool" or rt == "int") { return "bool" }
+            return "bad"
+        }
+        return "bad"
+    }
+    if k == "Call" {
+        let callee = e["callee"]
+        if callee["k"] != "Ident" { return "bad" }
+        let name = callee["name"]
+        let args = e["args"]
+        var ats = []
+        var i = 0
+        while i < len(args) {
+            let at = fast_expr(st, args[i])
+            if at == "bad" or at == "void" { return "bad" }
+            ats.push(at)
+            i = i + 1
+        }
+        if name == "print" { return "void" }
+        if name == "len" {
+            if len(ats) == 1 and ats[0] == "string" { return "int" }
+            return "bad"
+        }
+        if name == "abs" {
+            if len(ats) == 1 and ats[0] == "int" { return "int" }
+            return "bad"
+        }
+        if name == "int" {
+            if len(ats) == 1 and (ats[0] == "int" or ats[0] == "float" or ats[0] == "bool") { return "int" }
+            return "bad"
+        }
+        if name == "float" {
+            if len(ats) == 1 and (ats[0] == "int" or ats[0] == "float" or ats[0] == "bool") { return "float" }
+            return "bad"
+        }
+        if not st["fns"].has(name) { return "bad" }
+        let fdef = st["fns"][name]
+        let params = fdef["params"]
+        if len(params) != len(ats) { return "bad" }
+        var j = 0
+        while j < len(params) {
+            if params[j]["ty"] != ats[j] { return "bad" }
+            j = j + 1
+        }
+        return fdef["ret"]
+    }
+    return "bad"
+}
+
+fn fast_block(st: any, stmts: any) -> bool {
+    var i = 0
+    while i < len(stmts) {
+        if not fast_stmt(st, stmts[i]) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn fast_stmt(st: any, s: any) -> bool {
+    let k = s["k"]
+    if k == "Let" {
+        let ty = s["ty"]
+        let vt = fast_expr(st, s["val"])
+        if vt == "bad" or vt == "void" { return false }
+        if ty == "" {
+            st["vars"][s["name"]] = vt
+            return true
+        }
+        if not fast_scalar(ty) { return false }
+        if ty != vt { return false }
+        st["vars"][s["name"]] = ty
+        return true
+    }
+    if k == "Assign" {
+        let tgt = s["target"]
+        if tgt["k"] != "Ident" { return false }
+        if not st["vars"].has(tgt["name"]) { return false }
+        let tt = st["vars"][tgt["name"]]
+        let vt = fast_expr(st, s["val"])
+        if vt == "bad" or vt == "void" { return false }
+        let op = s["op"]
+        if op == "=" { return tt == vt }
+        if not fast_num(tt) or not fast_num(vt) { return false }
+        return op == "+=" or op == "-=" or op == "*=" or op == "/="
+    }
+    if k == "Return" {
+        if st["ret"] == "" { return false }
+        if s["val"] == null { return false }
+        let vt = fast_expr(st, s["val"])
+        if vt == "bad" or vt == "void" { return false }
+        return vt == st["ret"]
+    }
+    if k == "Break" or k == "Continue" { return true }
+    if k == "Assert" {
+        let vt = fast_expr(st, s["val"])
+        if vt == "bad" or vt == "void" or vt == "string" { return false }
+        return true
+    }
+    if k == "If" {
+        let ct = fast_expr(st, s["cond"])
+        if ct == "bad" or ct == "void" or ct == "string" { return false }
+        let saved = fast_copy(st["vars"])
+        if not fast_block(st, s["then"]) { return false }
+        st["vars"] = saved
+        if not fast_block(st, s["else"]) { return false }
+        st["vars"] = saved
+        return true
+    }
+    if k == "While" {
+        let ct = fast_expr(st, s["cond"])
+        if ct == "bad" or ct == "void" or ct == "string" { return false }
+        let saved = fast_copy(st["vars"])
+        if not fast_block(st, s["body"]) { return false }
+        st["vars"] = saved
+        return true
+    }
+    if k == "For" {
+        let it = s["iter"]
+        if it["k"] != "Call" { return false }
+        if it["callee"]["k"] != "Ident" or it["callee"]["name"] != "range" { return false }
+        let ia = it["args"]
+        if len(ia) != 1 and len(ia) != 2 { return false }
+        let saved = fast_copy(st["vars"])
+        var q = 0
+        while q < len(ia) {
+            if fast_expr(st, ia[q]) != "int" { return false }
+            q = q + 1
+        }
+        st["vars"][s["var"]] = "int"
+        if not fast_block(st, s["body"]) { return false }
+        st["vars"] = saved
+        return true
+    }
+    if k == "ExprStmt" {
+        let vt = fast_expr(st, s["expr"])
+        return vt != "bad"
+    }
+    return false
+}
+
+export fn can_emit_fast(prog: any) -> bool {
+    let stmts = prog["stmts"]
+    var fns = {}
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            if not fast_scalar(s["ret"]) { return false }
+            var j = 0
+            while j < len(s["params"]) {
+                if not fast_scalar(s["params"][j]["ty"]) { return false }
+                j = j + 1
+            }
+            fns[s["name"]] = s
+        } else if s["k"] == "Struct" or s["k"] == "Import" {
+            return false
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            var vars = {}
+            var p = 0
+            while p < len(s["params"]) {
+                vars[s["params"][p]["name"]] = s["params"][p]["ty"]
+                p = p + 1
+            }
+            let st = {"vars": vars, "fns": fns, "ret": s["ret"]}
+            if not fast_block(st, s["body"]) { return false }
+        }
+        i = i + 1
+    }
+    let top = {"vars": {}, "fns": fns, "ret": ""}
+    i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] != "Fn" {
+            if not fast_stmt(top, s) { return false }
+        }
+        i = i + 1
+    }
+    return true
 }

@@ -44,10 +44,10 @@ All 12 compiler modules are written in pure Pano:
 | [`compiler/ast.pn`](../compiler/ast.pn) | AST summary printer for `pano ast` and `pano explain` | `summarize_program` |
 | [`compiler/parser.pn`](../compiler/parser.pn) | Recursive-descent parser producing plain dictionary AST nodes | `parse` |
 | [`compiler/checker.pn`](../compiler/checker.pn) | Pre-compile static analyzer (scopes, mutability, types, arity, return paths, div-by-zero, unreachable code, unused locals, shadowing) | `check` |
-| [`compiler/codegen.pn`](../compiler/codegen.pn) | Header-free scalar C11 emitter for `pano emit-c` / `bin/pano-build` | `emit_c` |
+| [`compiler/codegen.pn`](../compiler/codegen.pn) | Header-free scalar C11 emitter and conservative fast-path eligibility analyzer | `emit_c`, `can_emit_fast` |
 | [`compiler/codegen_full.pn`](../compiler/codegen_full.pn) | Recursive `.pn` module bundler and boxed `PVal` C11 emitter for `pano emit-full` | `emit_full_bundle` |
 | [`compiler/runtime_c.pn`](../compiler/runtime_c.pn) | Self-contained C11/POSIX runtime header embedded into `emit-full` output | `runtime_c_header` |
-| [`compiler/vm.pn`](../compiler/vm.pn) | Direct AST evaluator for zero-compile-wait `pano run` | `execute` |
+| [`compiler/vm.pn`](../compiler/vm.pn) | Direct AST evaluator fallback for `pano run` (non-scalar programs) | `execute` |
 | [`compiler/fmt.pn`](../compiler/fmt.pn) | Idempotent source formatter (trims trailing whitespace, collapses blank runs) | `format_source` |
 | [`compiler/main.pn`](../compiler/main.pn) | Unified CLI entrypoint (`check`, `lint`, `verify`, `explain`, `run`, `emit-c`, `emit-full`, `ast`, `doc`, `fmt`, `lex`, `syntax`, `doctor`, `version`) | CLI dispatch |
 
@@ -69,7 +69,7 @@ language runtime:
 
 | Aspect | Scalar Fast Path ([`codegen.pn`](../compiler/codegen.pn)) | Full Runtime ([`codegen_full.pn`](../compiler/codegen_full.pn) + [`runtime_c.pn`](../compiler/runtime_c.pn)) |
 |---|---|---|
-| Invoked by | `pano emit-c`, [`bin/pano-build`](../bin/pano-build) | `pano emit-full`, `make selfhost` |
+| Invoked by | `pano emit-c`; eligible single-file programs in `pano run`, `pano build`, `pano test`, and [`bin/pano-build`](../bin/pano-build) | `pano emit-full`, `make selfhost`, and non-scalar programs in `pano build`/`pano test`/`pano run` (fallback) |
 | C headers | None (header-free) | `#define _POSIX_C_SOURCE 200809L` + standard C11 & POSIX headers |
 | External declarations | Emits only the `extern` libc symbols actually referenced (`puts`, `printf`, `llabs`, `exit`, `strlen`, `strcmp`, `malloc`, `memcpy`, `realloc`) | Links libc and `libm` (`-lm`) |
 | Value representation | Unboxed C types (`long long`, `double`, `int`, `const char*`) and simple integer dynamic arrays (`PanoArr`) | Tagged union `PVal` (`PN_NULL`, `PN_BOOL`, `PN_INT`, `PN_FLOAT`, `PN_STR`, `PN_LIST`, `PN_DICT`) |
@@ -88,9 +88,15 @@ language runtime:
 - `process_run` wraps `popen(cmd, "r")` and returns a dict with `code` (exit
   status from `pclose`) and `stdout` (captured output string).
 - `now()` reads `CLOCK_REALTIME` in seconds as a `double`.
-- [`compiler/vm.pn`](../compiler/vm.pn) provides a direct AST evaluator for
-  `pano run` without invoking `gcc`. It targets quick single-file execution
-  rather than full multi-file runtime parity.
+- `can_emit_fast` conservatively decides whether a single-file program fits
+  the unboxed scalar subset (exact scalar types, scalar user functions, `print`,
+  `len` on strings, `abs`, `int`, `float`, `range` loops). Eligible programs in
+  `pano run`, `pano build`, and `pano test` compile through the scalar C11
+  backend (`gcc -O0 -pipe`), so `pano run examples/fib.pn` executes natively in
+  tens of milliseconds total instead of seconds in the tree-walking interpreter.
+- [`compiler/vm.pn`](../compiler/vm.pn) remains as the semantics-preserving
+  fallback for programs that use arrays, dicts, structs, imports, exceptions,
+  or other runtime features.
 
 ## 4. Benchmark Methodology (`make bench` / `bin/pano-bench`)
 

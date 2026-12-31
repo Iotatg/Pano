@@ -20,7 +20,7 @@ selfhost:
 	gcc -O2 -pipe /tmp/pano-s1.c -lm -o /tmp/pano-s1
 	/tmp/pano-s1 emit-full compiler/main.pn -o /tmp/pano-s2.c
 	diff -u /tmp/pano-s1.c /tmp/pano-s2.c
-	gcc -O2 -pipe /tmp/pano-s2.c -lm -o bin/pano
+	gcc -O3 -march=native -pipe /tmp/pano-s2.c -lm -o bin/pano
 	cp /tmp/pano-s2.c bootstrap/pano.c
 	rm -f /tmp/pano-s1 /tmp/pano-s1.c /tmp/pano-s2.c
 	@echo "selfhost OK: Stage-1.c == Stage-2.c (bit-for-bit identical!)"
