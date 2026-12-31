@@ -3,6 +3,14 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.5.0] - 2026-12-31
+
+### Added
+- **`std/color.pn`:** adds `color_blue`, `color_magenta`, 24-bit TrueColor
+  `color_rgb` / `color_bg_rgb` (clamped `0..255`), and `color_hex_to_rgb`.
+- **`std/noise.pn`:** adds `fbm3d` and cellular `worley_noise2d`.
+- **Tests:** `tests/test_v450.pn`.
+
 ## [4.4.0] - 2026-12-31
 
 ### Fixed

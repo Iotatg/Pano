@@ -114,3 +114,44 @@ export fn noise_heightmap(width: int, height: int, scale: float, seed: int, octa
     }
     return out
 }
+
+export fn fbm3d(x: float, y: float, z: float, seed: int, octaves: int, lacunarity: float, gain: float) -> float {
+    var sum_v = 0.0
+    var amp = 1.0
+    var freq = 1.0
+    var norm = 0.0
+    var i = 0
+    while i < octaves {
+        sum_v = sum_v + value_noise3d(x * freq, y * freq, z * freq, seed + i * 37) * amp
+        norm = norm + amp
+        amp = amp * gain
+        freq = freq * lacunarity
+        i = i + 1
+    }
+    if norm <= 0.0 { return 0.0 }
+    return sum_v / norm
+}
+
+export fn worley_noise2d(x: float, y: float, seed: int) -> float {
+    let ix = floor(x)
+    let iy = floor(y)
+    var best = 10.0
+    var dy = -1
+    while dy <= 1 {
+        var dx = -1
+        while dx <= 1 {
+            let cx = ix + dx
+            let cy = iy + dy
+            let px = float(cx) + noise_hash2(cx, cy, seed)
+            let py = float(cy) + noise_hash2(cx, cy, seed + 101)
+            let ox = px - x
+            let oy = py - y
+            let d = sqrt(ox * ox + oy * oy)
+            if d < best { best = d }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+    if best > 1.0 { return 1.0 }
+    return best
+}

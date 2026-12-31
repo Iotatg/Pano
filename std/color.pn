@@ -22,6 +22,37 @@ export fn color_cyan(text: string) -> string {
     return color_wrap(text, "36")
 }
 
+export fn color_blue(text: string) -> string {
+    return color_wrap(text, "34")
+}
+
+export fn color_magenta(text: string) -> string {
+    return color_wrap(text, "35")
+}
+
+fn color_clamp255(v: int) -> int {
+    if v < 0 { return 0 }
+    if v > 255 { return 255 }
+    return v
+}
+
+export fn color_rgb(text: string, r: int, g: int, b: int) -> string {
+    return color_wrap(text, "38;2;" + str(color_clamp255(r)) + ";" + str(color_clamp255(g)) + ";" + str(color_clamp255(b)))
+}
+
+export fn color_bg_rgb(text: string, r: int, g: int, b: int) -> string {
+    return color_wrap(text, "48;2;" + str(color_clamp255(r)) + ";" + str(color_clamp255(g)) + ";" + str(color_clamp255(b)))
+}
+
+export fn color_hex_to_rgb(hex_str: string) -> any {
+    var s = trim(hex_str)
+    if starts_with(s, "#") { s = s[1:] }
+    if len(s) != 6 {
+        throw "color_hex_to_rgb: expected #RRGGBB"
+    }
+    return [int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)]
+}
+
 export fn color_bold(text: string) -> string {
     return color_wrap(text, "1")
 }

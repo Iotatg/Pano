@@ -1,0 +1,28 @@
+// tests/test_v450.pn — Pano v4.5.0 tests: TrueColor ANSI & 3D fBM / Worley cellular noise.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { color_rgb, color_bg_rgb, color_strip, color_hex_to_rgb } from "../std/color"
+import { fbm3d, worley_noise2d } from "../std/noise"
+
+let s = new_suite("pano-v4.5.0")
+
+// 1. TrueColor ANSI & hex-to-RGB
+let rgb = color_hex_to_rgb("#58a6ff")
+assert_eq(s, "hex_to_rgb r", rgb[0], 88)
+assert_eq(s, "hex_to_rgb g", rgb[1], 166)
+assert_eq(s, "hex_to_rgb b", rgb[2], 255)
+let styled = color_rgb("pano", 88, 166, 255)
+assert_true(s, "color_rgb has 38;2", index_of(styled, "38;2;88;166;255m") >= 0)
+assert_eq(s, "color_strip removes rgb", color_strip(styled), "pano")
+assert_eq(s, "color_strip removes bg_rgb", color_strip(color_bg_rgb("ok", 300, -5, 10)), "ok")
+
+// 2. fbm3d & Worley cellular noise bounds and determinism
+let f1 = fbm3d(1.2, 2.3, 3.4, 7, 4, 2.0, 0.5)
+let f2 = fbm3d(1.2, 2.3, 3.4, 7, 4, 2.0, 0.5)
+assert_true(s, "fbm3d deterministic", f1 == f2)
+assert_true(s, "fbm3d bounded", f1 >= 0.0 and f1 <= 1.0)
+let w1 = worley_noise2d(1.5, 2.5, 11)
+assert_true(s, "worley bounded", w1 >= 0.0 and w1 <= 1.0)
+assert_true(s, "worley deterministic", w1 == worley_noise2d(1.5, 2.5, 11))
+
+report(s)
