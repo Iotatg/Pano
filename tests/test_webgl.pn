@@ -3,11 +3,16 @@
 import { new_suite, assert_true, assert_eq, report } from "../std/test"
 import {
     v3, v3_add, v3_sub, v3_mul, v3_neg, v3_dot, v3_cross, v3_len, v3_norm, v3_lerp, v3_rot_y, v3_rot_x,
+    clampf, lerpf, smoothstepf,
+    q_identity, q_norm, q_from_axis_angle, q_mul, q_slerp, q_to_m4,
     m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z, m4_rotate_axis,
     m4_perspective, m4_look_at, m4_transpose, m4_mul_point, camera_orbit,
-    mesh_cube, mesh_plane, mesh_sphere, mesh_torus,
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus, mesh_cylinder, mesh_cone, mesh_blade,
+    mesh_compute_normals, mesh_transform, mesh_merge,
+    tex_checker, tex_stone, tex_brushed_metal,
     phong_vertex_src, phong_fragment_src,
-    glow_vertex_src, glow_fragment_src, fire_vertex_src, fire_fragment_src
+    glow_vertex_src, glow_fragment_src, fire_vertex_src, fire_fragment_src,
+    sky_vertex_src, sky_fragment_src, steel_fragment_src, textured_fragment_src
 } from "../std/gl3d"
 
 let s = new_suite("pano-webgl-3d")
@@ -120,6 +125,44 @@ assert_true(s, "cube winding outward", winding_ok(cube))
 assert_true(s, "plane winding up", winding_ok(plane))
 assert_true(s, "sphere winding outward", winding_ok(sphere))
 assert_true(s, "torus winding outward", winding_ok(torus))
+
+let cyl = mesh_cylinder(0.6, 0.8, 2.0, 16)
+let cone = mesh_cone(0.7, 1.5, 14)
+let blade = mesh_blade(3.0, 0.35, 0.08, 0.35, 0.25, 14)
+assert_true(s, "cylinder winding outward", winding_ok(cyl))
+assert_true(s, "cone winding outward", winding_ok(cone))
+assert_true(s, "blade winding outward", winding_ok(blade))
+let merged = mesh_merge(mesh_transform(cyl, m4_translate(0.0, 1.0, 0.0)), cone)
+assert_eq(s, "mesh merge count", merged["count"], cyl["count"] + cone["count"])
+let smooth_n = mesh_compute_normals(cube["positions"], cube["indices"])
+assert_eq(s, "compute_normals length", len(smooth_n), len(cube["positions"]))
+
+// easing & quaternions
+assert_true(s, "clampf bounds", near(clampf(-2.0, 0.0, 1.0), 0.0) and near(clampf(3.0, 0.0, 1.0), 1.0))
+assert_true(s, "lerpf midpoint", near(lerpf(10.0, 20.0, 0.5), 15.0))
+assert_true(s, "smoothstepf endpoints", near(smoothstepf(0.0, 1.0, 0.0), 0.0) and near(smoothstepf(0.0, 1.0, 1.0), 1.0))
+let q0 = q_identity()
+let q90 = q_from_axis_angle(v3(0.0, 1.0, 0.0), 1.5707963267948966)
+let qp = m4_mul_point(q_to_m4(q90), v3(1.0, 0.0, 0.0))
+assert_true(s, "quat rotate_y 90", near(qp[0], 0.0) and near(qp[2], -1.0))
+let qm = q_mul(q90, q90)
+let qp2 = m4_mul_point(q_to_m4(qm), v3(1.0, 0.0, 0.0))
+assert_true(s, "quat mul 180", near(qp2[0], -1.0) and near(qp2[2], 0.0))
+let qhalf = q_slerp(q0, q90, 0.5)
+assert_true(s, "quat slerp unit", near(sqrt(qhalf[0] * qhalf[0] + qhalf[1] * qhalf[1] + qhalf[2] * qhalf[2] + qhalf[3] * qhalf[3]), 1.0))
+assert_true(s, "quat norm fallback", near(q_norm([0.0, 0.0, 0.0, 0.0])[3], 1.0))
+
+// procedural RGBA textures & extra shaders
+let tchk = tex_checker(8, 2, [255, 0, 0], [0, 0, 255])
+assert_eq(s, "tex_checker size", len(tchk), 8 * 8 * 4)
+assert_eq(s, "tex_checker alpha", tchk[3], 255)
+let tst = tex_stone(16)
+assert_eq(s, "tex_stone size", len(tst), 16 * 16 * 4)
+let tbm = tex_brushed_metal(16, [180, 190, 200])
+assert_eq(s, "tex_brushed_metal size", len(tbm), 16 * 16 * 4)
+assert_true(s, "sky shader es300", index_of(sky_vertex_src(), "gl_VertexID") >= 0 and index_of(sky_fragment_src(), "u_horizon") >= 0)
+assert_true(s, "steel shader es300", index_of(steel_fragment_src(), "u_roughness") >= 0)
+assert_true(s, "textured shader es300", index_of(textured_fragment_src(), "sampler2D u_tex") >= 0)
 
 if not report(s) {
     exit(1)

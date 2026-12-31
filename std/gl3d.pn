@@ -7,6 +7,24 @@ import {
     GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LEQUAL
 } from "./webgl"
 
+// ---------- Scalar & easing helpers ----------
+
+export fn clampf(v: float, lo: float, hi: float) -> float {
+    if v < lo { return lo }
+    if v > hi { return hi }
+    return v
+}
+
+export fn lerpf(a: float, b: float, t: float) -> float {
+    return a + (b - a) * t
+}
+
+export fn smoothstepf(e0: float, e1: float, x: float) -> float {
+    if e1 == e0 { return 0.0 }
+    let t = clampf((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+}
+
 // ---------- vec3 ----------
 
 export fn v3(x: float, y: float, z: float) -> array {
@@ -634,5 +652,668 @@ export fn fire_draw(f: any, gpu: any, view: array, proj: array, scale: float) ->
     webgl_draw_arrays(GL_POINTS, 0, gpu["count"])
     webgl_depth_mask(true)
     webgl_disable(GL_BLEND)
+    return null
+}
+
+// ---------- Quaternions ([x, y, z, w]) ----------
+
+export fn q_identity() -> array {
+    return [0.0, 0.0, 0.0, 1.0]
+}
+
+export fn q_norm(q: array) -> array {
+    let l = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+    if l <= 0.000001 { return [0.0, 0.0, 0.0, 1.0] }
+    return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]
+}
+
+export fn q_from_axis_angle(axis: array, angle: float) -> array {
+    let a = v3_norm(axis)
+    let half = angle * 0.5
+    let s = sin(half)
+    return q_norm([a[0] * s, a[1] * s, a[2] * s, cos(half)])
+}
+
+export fn q_mul(a: array, b: array) -> array {
+    return [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+    ]
+}
+
+export fn q_slerp(a: array, b: array, t: float) -> array {
+    var qa = q_norm(a)
+    var qb = q_norm(b)
+    var dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3]
+    if dot < 0.0 {
+        dot = -dot
+        qb = [-qb[0], -qb[1], -qb[2], -qb[3]]
+    }
+    if dot > 0.9995 {
+        return q_norm([
+            lerpf(qa[0], qb[0], t),
+            lerpf(qa[1], qb[1], t),
+            lerpf(qa[2], qb[2], t),
+            lerpf(qa[3], qb[3], t)
+        ])
+    }
+    let theta0 = acos(clampf(dot, -1.0, 1.0))
+    let theta = theta0 * t
+    let sin_theta0 = sin(theta0)
+    let s0 = cos(theta) - dot * sin(theta) / sin_theta0
+    let s1 = sin(theta) / sin_theta0
+    return q_norm([
+        s0 * qa[0] + s1 * qb[0],
+        s0 * qa[1] + s1 * qb[1],
+        s0 * qa[2] + s1 * qb[2],
+        s0 * qa[3] + s1 * qb[3]
+    ])
+}
+
+export fn q_to_m4(q_in: array) -> array {
+    let q = q_norm(q_in)
+    let x = q[0]
+    let y = q[1]
+    let z = q[2]
+    let w = q[3]
+    let xx = x * x
+    let yy = y * y
+    let zz = z * z
+    let xy = x * y
+    let xz = x * z
+    let yz = y * z
+    let wx = w * x
+    let wy = w * y
+    let wz = w * z
+    return [
+        1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 0.0,
+        2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 0.0,
+        2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy), 0.0,
+        0.0, 0.0, 0.0, 1.0
+    ]
+}
+
+// ---------- Additional geometry builders & utilities ----------
+
+export fn mesh_cylinder(radius_top: float, radius_bottom: float, height: float, segments: int) -> any {
+    var segs = segments
+    if segs < 3 { segs = 3 }
+    let hh = height * 0.5
+    var pos = []
+    var nor = []
+    var idx = []
+    // Side vertices
+    var i = 0
+    let slope = (radius_bottom - radius_top) / height
+    while i <= segs {
+        let ang = float(i) / float(segs) * 6.283185307179586
+        let cx = cos(ang)
+        let cz = sin(ang)
+        let sn = v3_norm([cx, slope, cz])
+        pos.push(cx * radius_bottom)
+        pos.push(-hh)
+        pos.push(cz * radius_bottom)
+        nor.push(sn[0])
+        nor.push(sn[1])
+        nor.push(sn[2])
+        pos.push(cx * radius_top)
+        pos.push(hh)
+        pos.push(cz * radius_top)
+        nor.push(sn[0])
+        nor.push(sn[1])
+        nor.push(sn[2])
+        i = i + 1
+    }
+    i = 0
+    while i < segs {
+        let a = i * 2
+        let b = a + 2
+        idx.push(a)
+        idx.push(a + 1)
+        idx.push(b)
+        idx.push(a + 1)
+        idx.push(b + 1)
+        idx.push(b)
+        i = i + 1
+    }
+    // Top cap
+    if radius_top > 0.00001 {
+        let ct = len(pos) div 3
+        pos.push(0.0)
+        pos.push(hh)
+        pos.push(0.0)
+        nor.push(0.0)
+        nor.push(1.0)
+        nor.push(0.0)
+        i = 0
+        while i <= segs {
+            let ang = float(i) / float(segs) * 6.283185307179586
+            pos.push(cos(ang) * radius_top)
+            pos.push(hh)
+            pos.push(sin(ang) * radius_top)
+            nor.push(0.0)
+            nor.push(1.0)
+            nor.push(0.0)
+            i = i + 1
+        }
+        i = 0
+        while i < segs {
+            idx.push(ct)
+            idx.push(ct + 2 + i)
+            idx.push(ct + 1 + i)
+            i = i + 1
+        }
+    }
+    // Bottom cap
+    if radius_bottom > 0.00001 {
+        let cb = len(pos) div 3
+        pos.push(0.0)
+        pos.push(-hh)
+        pos.push(0.0)
+        nor.push(0.0)
+        nor.push(-1.0)
+        nor.push(0.0)
+        i = 0
+        while i <= segs {
+            let ang = float(i) / float(segs) * 6.283185307179586
+            pos.push(cos(ang) * radius_bottom)
+            pos.push(-hh)
+            pos.push(sin(ang) * radius_bottom)
+            nor.push(0.0)
+            nor.push(-1.0)
+            nor.push(0.0)
+            i = i + 1
+        }
+        i = 0
+        while i < segs {
+            idx.push(cb)
+            idx.push(cb + 1 + i)
+            idx.push(cb + 2 + i)
+            i = i + 1
+        }
+    }
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": len(pos) div 3}
+}
+
+export fn mesh_cone(radius: float, height: float, segments: int) -> any {
+    return mesh_cylinder(0.0, radius, height, segments)
+}
+
+fn gl3d_push_flat_tri(pos: any, nor: any, idx: any, a: array, b: array, c: array) {
+    let gn = v3_norm(v3_cross(v3_sub(b, a), v3_sub(c, a)))
+    let base = len(pos) div 3
+    pos.push(a[0])
+    pos.push(a[1])
+    pos.push(a[2])
+    pos.push(b[0])
+    pos.push(b[1])
+    pos.push(b[2])
+    pos.push(c[0])
+    pos.push(c[1])
+    pos.push(c[2])
+    var k = 0
+    while k < 3 {
+        nor.push(gn[0])
+        nor.push(gn[1])
+        nor.push(gn[2])
+        k = k + 1
+    }
+    idx.push(base)
+    idx.push(base + 1)
+    idx.push(base + 2)
+}
+
+export fn mesh_blade(length: float, width: float, thickness: float, curve: float, taper: float, segments: int) -> any {
+    var segs = segments
+    if segs < 2 { segs = 2 }
+    var pos = []
+    var nor = []
+    var idx = []
+    var rings = []
+    var i = 0
+    while i <= segs {
+        let t = float(i) / float(segs)
+        let y = t * length
+        let cx = curve * t * t
+        var wscale = 1.0 - t * taper
+        if t > 0.78 {
+            let tip_t = (t - 0.78) / 0.22
+            wscale = wscale * (1.0 - tip_t)
+        }
+        if wscale < 0.0 { wscale = 0.0 }
+        let hw = width * 0.5 * wscale
+        let ht = thickness * 0.5 * (1.0 - t * 0.65)
+        if i == segs {
+            rings.push([[cx, y, 0.0], [cx, y, 0.0], [cx, y, 0.0], [cx, y, 0.0]])
+        } else {
+            rings.push([
+                [cx + hw, y, 0.0],
+                [cx, y, -ht],
+                [cx - hw, y, 0.0],
+                [cx, y, ht]
+            ])
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < segs {
+        let r0 = rings[i]
+        let r1 = rings[i + 1]
+        var k = 0
+        while k < 4 {
+            let kn = (k + 1) % 4
+            let a = r0[k]
+            let b = r0[kn]
+            let c = r1[k]
+            let d = r1[kn]
+            gl3d_push_flat_tri(pos, nor, idx, a, b, c)
+            if i < segs - 1 {
+                gl3d_push_flat_tri(pos, nor, idx, b, d, c)
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    // Bottom hilt cap
+    let rb = rings[0]
+    let bc = [0.0, 0.0, 0.0]
+    var k = 0
+    while k < 4 {
+        let kn = (k + 1) % 4
+        gl3d_push_flat_tri(pos, nor, idx, bc, rb[kn], rb[k])
+        k = k + 1
+    }
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": len(pos) div 3}
+}
+
+export fn mesh_compute_normals(positions: array, indices: array) -> array {
+    var nor = []
+    var i = 0
+    while i < len(positions) {
+        nor.push(0.0)
+        i = i + 1
+    }
+    var tri = 0
+    while tri < len(indices) div 3 {
+        let i0 = indices[tri * 3] * 3
+        let i1 = indices[tri * 3 + 1] * 3
+        let i2 = indices[tri * 3 + 2] * 3
+        let a = [positions[i0], positions[i0 + 1], positions[i0 + 2]]
+        let b = [positions[i1], positions[i1 + 1], positions[i1 + 2]]
+        let c = [positions[i2], positions[i2 + 1], positions[i2 + 2]]
+        let gn = v3_cross(v3_sub(b, a), v3_sub(c, a))
+        nor[i0] = nor[i0] + gn[0]
+        nor[i0 + 1] = nor[i0 + 1] + gn[1]
+        nor[i0 + 2] = nor[i0 + 2] + gn[2]
+        nor[i1] = nor[i1] + gn[0]
+        nor[i1 + 1] = nor[i1 + 1] + gn[1]
+        nor[i1 + 2] = nor[i1 + 2] + gn[2]
+        nor[i2] = nor[i2] + gn[0]
+        nor[i2 + 1] = nor[i2 + 1] + gn[1]
+        nor[i2 + 2] = nor[i2 + 2] + gn[2]
+        tri = tri + 1
+    }
+    var v = 0
+    while v < len(nor) div 3 {
+        let base = v * 3
+        let nn = v3_norm([nor[base], nor[base + 1], nor[base + 2]])
+        nor[base] = nn[0]
+        nor[base + 1] = nn[1]
+        nor[base + 2] = nn[2]
+        v = v + 1
+    }
+    return nor
+}
+
+export fn mesh_transform(mesh: any, m: array) -> any {
+    let sp = mesh["positions"]
+    let sn = mesh["normals"]
+    var pos = []
+    var nor = []
+    var i = 0
+    while i < len(sp) div 3 {
+        let b = i * 3
+        let tp = m4_mul_point(m, [sp[b], sp[b + 1], sp[b + 2]])
+        pos.push(tp[0])
+        pos.push(tp[1])
+        pos.push(tp[2])
+        let nx = m[0] * sn[b] + m[4] * sn[b + 1] + m[8] * sn[b + 2]
+        let ny = m[1] * sn[b] + m[5] * sn[b + 1] + m[9] * sn[b + 2]
+        let nz = m[2] * sn[b] + m[6] * sn[b + 1] + m[10] * sn[b + 2]
+        let nn = v3_norm([nx, ny, nz])
+        nor.push(nn[0])
+        nor.push(nn[1])
+        nor.push(nn[2])
+        i = i + 1
+    }
+    var idx = []
+    var j = 0
+    while j < len(mesh["indices"]) {
+        idx.push(mesh["indices"][j])
+        j = j + 1
+    }
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": len(pos) div 3}
+}
+
+export fn mesh_merge(a: any, b: any) -> any {
+    var pos = []
+    var nor = []
+    var idx = []
+    var i = 0
+    while i < len(a["positions"]) {
+        pos.push(a["positions"][i])
+        nor.push(a["normals"][i])
+        i = i + 1
+    }
+    let off = len(a["positions"]) div 3
+    i = 0
+    while i < len(b["positions"]) {
+        pos.push(b["positions"][i])
+        nor.push(b["normals"][i])
+        i = i + 1
+    }
+    i = 0
+    while i < len(a["indices"]) {
+        idx.push(a["indices"][i])
+        i = i + 1
+    }
+    i = 0
+    while i < len(b["indices"]) {
+        idx.push(b["indices"][i] + off)
+        i = i + 1
+    }
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": len(pos) div 3}
+}
+
+// ---------- Procedural RGBA texture builders ----------
+
+export fn tex_checker(size: int, cell: int, c1: array, c2: array) -> array {
+    var out = []
+    var y = 0
+    while y < size {
+        var x = 0
+        while x < size {
+            let cx = x div cell
+            let cy = y div cell
+            var col = c1
+            if (cx + cy) % 2 == 1 { col = c2 }
+            out.push(col[0])
+            out.push(col[1])
+            out.push(col[2])
+            out.push(255)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return out
+}
+
+export fn tex_stone(size: int) -> array {
+    var out = []
+    var y = 0
+    while y < size {
+        var x = 0
+        while x < size {
+            let h = ((x * 73856093 + y * 19349663) % 29 + 29) % 29
+            let tx = x % 32
+            let ty = y % 32
+            var shade = 38 + h
+            if tx == 0 or ty == 0 or tx == 31 or ty == 31 { shade = 18 }
+            let tile_alt = ((x div 32) + (y div 32)) % 2
+            if tile_alt == 1 and shade > 20 { shade = shade + 10 }
+            out.push(shade)
+            out.push(shade + 4)
+            out.push(shade + 12)
+            out.push(255)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return out
+}
+
+export fn tex_brushed_metal(size: int, base: array) -> array {
+    var out = []
+    var y = 0
+    while y < size {
+        let streak = ((y * 131 + (y % 7) * 29) % 31) - 15
+        var x = 0
+        while x < size {
+            let fine = ((x * 17 + y * 53) % 11) - 5
+            var r = base[0] + streak + fine
+            var g = base[1] + streak + fine
+            var b = base[2] + streak + fine
+            if r < 0 { r = 0 }
+            if g < 0 { g = 0 }
+            if b < 0 { b = 0 }
+            if r > 255 { r = 255 }
+            if g > 255 { g = 255 }
+            if b > 255 { b = 255 }
+            out.push(r)
+            out.push(g)
+            out.push(b)
+            out.push(255)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return out
+}
+
+// ---------- Sky dome shader (fullscreen triangle, zero buffers) ----------
+
+export fn sky_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "out vec2 v_uv;",
+        "void main() {",
+        "  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);",
+        "  v_uv = p * 0.5 + 0.5;",
+        "  gl_Position = vec4(p, 0.999, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn sky_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec2 v_uv;",
+        "out vec4 frag;",
+        "uniform vec3 u_top;",
+        "uniform vec3 u_horizon;",
+        "uniform vec3 u_bottom;",
+        "void main() {",
+        "  float h = clamp(v_uv.y, 0.0, 1.0);",
+        "  vec3 col = h < 0.45 ? mix(u_bottom, u_horizon, h / 0.45) : mix(u_horizon, u_top, pow((h - 0.45) / 0.55, 0.85));",
+        "  frag = vec4(col, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn sky_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, sky_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, sky_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "u_top": webgl_uniform(prog, "u_top"),
+        "u_horizon": webgl_uniform(prog, "u_horizon"),
+        "u_bottom": webgl_uniform(prog, "u_bottom")
+    }
+}
+
+export fn sky_draw(sk: any, top: array, horizon: array, bottom: array) -> any {
+    webgl_disable(GL_DEPTH_TEST)
+    webgl_depth_mask(false)
+    webgl_use_program(sk["program"])
+    webgl_uniform3f(sk["u_top"], top[0], top[1], top[2])
+    webgl_uniform3f(sk["u_horizon"], horizon[0], horizon[1], horizon[2])
+    webgl_uniform3f(sk["u_bottom"], bottom[0], bottom[1], bottom[2])
+    webgl_draw_arrays(GL_TRIANGLES, 0, 3)
+    webgl_depth_mask(true)
+    webgl_enable(GL_DEPTH_TEST)
+    return null
+}
+
+// ---------- Metallic forged steel shader ----------
+
+export fn steel_vertex_src() -> string {
+    return phong_vertex_src()
+}
+
+export fn steel_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_normal;",
+        "out vec4 frag;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_light_pos;",
+        "uniform vec3 u_light_color;",
+        "uniform vec3 u_tint;",
+        "uniform float u_roughness;",
+        "void main() {",
+        "  vec3 n = normalize(v_normal);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 l = normalize(u_light_pos - v_world);",
+        "  vec3 h = normalize(l + v);",
+        "  vec3 r = reflect(-v, n);",
+        "  float env_t = clamp(r.y * 0.5 + 0.5, 0.0, 1.0);",
+        "  vec3 env_col = mix(vec3(0.08, 0.06, 0.08), vec3(0.55, 0.68, 0.88), env_t);",
+        "  float ndv = max(dot(n, v), 0.0);",
+        "  float fres = 0.08 + 0.92 * pow(1.0 - ndv, 3.0);",
+        "  float diff = max(dot(n, l), 0.0) * 0.28;",
+        "  float shin = mix(180.0, 22.0, clamp(u_roughness, 0.0, 1.0));",
+        "  float spec = pow(max(dot(n, h), 0.0), shin) * 1.9;",
+        "  float brush = 0.9 + 0.1 * sin(v_world.y * 85.0 + v_world.x * 20.0);",
+        "  vec3 rim = vec3(0.45, 0.72, 1.0) * pow(1.0 - ndv, 2.2) * 0.45;",
+        "  vec3 col = u_tint * (0.14 + diff) * u_light_color + env_col * u_tint * fres * 1.25 * brush + vec3(spec) * u_light_color + rim;",
+        "  col = col / (col + vec3(1.0));",
+        "  frag = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn steel_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, steel_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, steel_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "u_model": webgl_uniform(prog, "u_model"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_light_pos": webgl_uniform(prog, "u_light_pos"),
+        "u_light_color": webgl_uniform(prog, "u_light_color"),
+        "u_tint": webgl_uniform(prog, "u_tint"),
+        "u_roughness": webgl_uniform(prog, "u_roughness")
+    }
+}
+
+export fn steel_draw(st: any, gpu: any, model: array, view: array, proj: array, eye: array, light_pos: array, light_color: array, tint: array, roughness: float) -> any {
+    webgl_use_program(st["program"])
+    webgl_uniform_matrix4(st["u_model"], model)
+    webgl_uniform_matrix4(st["u_view"], view)
+    webgl_uniform_matrix4(st["u_proj"], proj)
+    webgl_uniform3f(st["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(st["u_light_pos"], light_pos[0], light_pos[1], light_pos[2])
+    webgl_uniform3f(st["u_light_color"], light_color[0], light_color[1], light_color[2])
+    webgl_uniform3f(st["u_tint"], tint[0], tint[1], tint[2])
+    webgl_uniform1f(st["u_roughness"], roughness)
+    webgl_bind_attrib(st["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(st["a_norm"], gpu["norm"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    return null
+}
+
+// ---------- Textured Phong shader (triplanar-lite world UVs) ----------
+
+export fn textured_vertex_src() -> string {
+    return phong_vertex_src()
+}
+
+export fn textured_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_normal;",
+        "out vec4 frag;",
+        "uniform sampler2D u_tex;",
+        "uniform float u_uv_scale;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_light_pos;",
+        "uniform vec3 u_light_color;",
+        "uniform vec3 u_tint;",
+        "uniform float u_ambient;",
+        "void main() {",
+        "  vec3 n = normalize(v_normal);",
+        "  vec2 uv = abs(n.y) > 0.6 ? v_world.xz : (abs(n.x) > 0.6 ? v_world.zy : v_world.xy);",
+        "  vec3 albedo = texture(u_tex, uv * u_uv_scale).rgb * u_tint;",
+        "  vec3 l = normalize(u_light_pos - v_world);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 h = normalize(l + v);",
+        "  float dist = length(u_light_pos - v_world);",
+        "  float atten = 1.0 / (1.0 + 0.035 * dist * dist);",
+        "  float diff = max(dot(n, l), 0.0) * atten;",
+        "  float spec = pow(max(dot(n, h), 0.0), 32.0) * 0.25 * atten;",
+        "  vec3 col = albedo * (u_ambient + diff * 1.4) * u_light_color + vec3(spec) * u_light_color;",
+        "  col = col / (col + vec3(1.0));",
+        "  frag = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn textured_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, textured_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, textured_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "u_model": webgl_uniform(prog, "u_model"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_tex": webgl_uniform(prog, "u_tex"),
+        "u_uv_scale": webgl_uniform(prog, "u_uv_scale"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_light_pos": webgl_uniform(prog, "u_light_pos"),
+        "u_light_color": webgl_uniform(prog, "u_light_color"),
+        "u_tint": webgl_uniform(prog, "u_tint"),
+        "u_ambient": webgl_uniform(prog, "u_ambient")
+    }
+}
+
+export fn textured_draw(tx: any, gpu: any, tex_id: int, uv_scale: float, model: array, view: array, proj: array, eye: array, light_pos: array, light_color: array, tint: array, ambient: float) -> any {
+    webgl_use_program(tx["program"])
+    webgl_bind_texture(tex_id, 0)
+    webgl_uniform1i(tx["u_tex"], 0)
+    webgl_uniform1f(tx["u_uv_scale"], uv_scale)
+    webgl_uniform_matrix4(tx["u_model"], model)
+    webgl_uniform_matrix4(tx["u_view"], view)
+    webgl_uniform_matrix4(tx["u_proj"], proj)
+    webgl_uniform3f(tx["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(tx["u_light_pos"], light_pos[0], light_pos[1], light_pos[2])
+    webgl_uniform3f(tx["u_light_color"], light_color[0], light_color[1], light_color[2])
+    webgl_uniform3f(tx["u_tint"], tint[0], tint[1], tint[2])
+    webgl_uniform1f(tx["u_ambient"], ambient)
+    webgl_bind_attrib(tx["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(tx["a_norm"], gpu["norm"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
     return null
 }

@@ -3,6 +3,33 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.0] - 2026-12-31
+
+### Added
+- **WebGL2 textures, framebuffers, scissor & resource cleanup (`runtime/pano_web.js`, `compiler/checker.pn`, `std/webgl.pn`):**
+  Added `webgl_texture_rgba`, `webgl_texture_empty`, `webgl_texture_params`,
+  `webgl_bind_texture`, `webgl_delete_texture`, `webgl_delete_buffer`,
+  `webgl_framebuffer`, `webgl_bind_framebuffer`, `webgl_read_pixel`, and
+  `webgl_scissor`, plus texture/framebuffer/scissor GL constants.
+- **3D math, geometry, procedural textures & shaders (`std/gl3d.pn`):**
+  - Easing/clamp helpers: `clampf`, `lerpf`, `smoothstepf`.
+  - Quaternions: `q_identity`, `q_norm`, `q_from_axis_angle`, `q_mul`, `q_slerp`, `q_to_m4`.
+  - Meshes & tools: `mesh_cylinder`, `mesh_cone`, `mesh_blade` (curved double-bevel forged blade), `mesh_compute_normals`, `mesh_transform`, `mesh_merge`.
+  - Procedural RGBA texture builders: `tex_checker`, `tex_stone`, `tex_brushed_metal`.
+  - Shaders: `sky_*` (zero-buffer fullscreen gradient dome), `steel_*` (anisotropic metallic steel), `textured_*` (triplanar-lite Phong with `sampler2D`).
+- **Six-shader showcase (`examples/webgl_swords.pn`):** sky dome, procedural
+  stone floor/altar, three forged steel swords (curved katana, greatsword,
+  azure blade), additive Fresnel aura glow, and rising dynamic fire particles.
+- **Tests (`tests/test_webgl.pn`, `bin/pano-test`):** outward winding checks for
+  cylinder/cone/blade, quaternion math, procedural texture bounds, extra shader
+  checks, headless Chrome six-shader showcase (`glErr=0`), and offscreen
+  framebuffer + RGBA texture + `read_pixel` verification.
+
+### Changed
+- **Automatic multi-stage `make selfhost` (`Makefile`):** automatically runs
+  Stage 3 verification when `runtime_c.pn` or `web_runtime.pn` changes cause
+  `Stage-1.c != Stage-2.c`, removing the manual 3-stage loop caveat.
+
 ## [1.6.0] - 2026-12-31
 
 ### Added

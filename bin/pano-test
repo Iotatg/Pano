@@ -561,6 +561,63 @@ EOF
         fail "WebGL attrib leak probe build" "$(cat /tmp/pano_t_leak.log 2>/dev/null)"
     fi
     rm -f "$leak_pn" "$leak_html" /tmp/pano_t_leak_checked.html /tmp/pano_t_leak_dom.html /tmp/pano_t_leak_chrome.log /tmp/pano_t_leak.log
+
+    swords_html="/tmp/pano_t_webgl_swords.html"
+    swords_probe="/tmp/pano_t_webgl_swords_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_swords.pn" -o "$swords_html" >/tmp/pano_t_swords.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(1.1,0.016);var err=document.getElementById("pano-error");document.body.dataset.panoSwordsProbe=(!err||!err.textContent)?"ok":"err:"+err.textContent;}catch(e){document.body.dataset.panoSwordsProbe="exc:"+e}</script></body>#' "$swords_html" > "$swords_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$swords_probe" >/tmp/pano_t_swords_dom.html 2>/tmp/pano_t_swords_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_swords_dom.html \
+            && grep -q 'data-pano-swords-probe="ok"' /tmp/pano_t_swords_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_swords_dom.html; then
+            pass "headless Chrome WebGL2 six-shader swords showcase (glErr=0)"
+        else
+            fail "headless Chrome WebGL2 six-shader swords showcase" "$(grep -oE 'data-pano-swords-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_swords_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_swords.pn build" "$(cat /tmp/pano_t_swords.log 2>/dev/null)"
+    fi
+    rm -f "$swords_html" "$swords_probe" /tmp/pano_t_swords.log /tmp/pano_t_swords_dom.html /tmp/pano_t_swords_chrome.log
+
+    fb_pn="/tmp/pano_t_fb.pn"
+    fb_html="/tmp/pano_t_fb.html"
+    cat >"$fb_pn" <<'EOF'
+let inited = webgl_init("fb probe", 32, 32)
+if inited {
+    let tex = webgl_texture_empty(16, 16)
+    let fb = webgl_framebuffer(tex)
+    webgl_bind_framebuffer(fb)
+    webgl_clear_color(1.0, 0.4, 0.1, 1.0)
+    webgl_clear(16384)
+    let px = webgl_read_pixel(8, 8)
+    webgl_bind_framebuffer(-1)
+    let err = webgl_gl_error()
+    let r = px[0]
+    let g = px[1]
+    let b = px[2]
+    let ok = (fb >= 0) and (r > 240) and (g > 90) and (g < 115) and (b > 15) and (b < 40) and (err == 0)
+    if ok {
+        webgl_log("fb_ok:" + str(r) + "," + str(g) + "," + str(b))
+    } else {
+        webgl_log("fb_bad:" + str(fb) + ":" + str(r) + "," + str(g) + "," + str(b) + ":err=" + str(err))
+    }
+    let checker = webgl_texture_rgba(2, 2, [255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,255,255])
+    webgl_bind_texture(checker, 0)
+    webgl_delete_texture(checker)
+}
+EOF
+    if "$PANO" web "$fb_pn" -o "$fb_html" >/tmp/pano_t_fb.log 2>&1 \
+        && timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=2000 --dump-dom "file://$fb_html" >/tmp/pano_t_fb_dom.html 2>/tmp/pano_t_fb_chrome.log \
+        && grep -q 'fb_ok:' /tmp/pano_t_fb_dom.html; then
+        pass "WebGL2 offscreen framebuffer, RGBA texture & read_pixel"
+    else
+        fail "WebGL2 offscreen framebuffer, RGBA texture & read_pixel" "$(grep -oE 'fb_(ok|bad)[^<"]*' /tmp/pano_t_fb_dom.html 2>/dev/null || cat /tmp/pano_t_fb.log 2>/dev/null)"
+    fi
+    rm -f "$fb_pn" "$fb_html" /tmp/pano_t_fb.log /tmp/pano_t_fb_dom.html /tmp/pano_t_fb_chrome.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

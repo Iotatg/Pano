@@ -1,0 +1,195 @@
+// examples/webgl_swords.pn — Six-shader Pano 3D showcase: sky dome, procedural
+// stone textures, three forged steel swords (curved katana, greatsword, azure
+// blade), additive Fresnel aura glow, and rising dynamic fire/ember particles.
+// Build: ./bin/pano web examples/webgl_swords.pn -o /tmp/webgl_swords.html
+
+import {
+    v3, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z,
+    m4_perspective, m4_look_at, camera_orbit,
+    q_from_axis_angle, q_slerp, q_to_m4,
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus, mesh_cylinder, mesh_cone, mesh_blade,
+    mesh_merge, mesh_transform,
+    tex_stone,
+    render_init, render_upload, render_begin, render_draw,
+    sky_init, sky_draw, steel_init, steel_draw, textured_init, textured_draw,
+    glow_init, glow_draw, fire_init, fire_upload, fire_update, fire_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Three Forged Blades", 960, 600)
+var g_sky = null
+var g_tex_prog = null
+var g_steel = null
+var g_glow = null
+var g_fire = null
+var g_stone_tex = -1
+
+var g_floor = null
+var g_altar = null
+var g_ring = null
+var g_core = null
+var g_katana_blade = null
+var g_katana_hilt = null
+var g_great_blade = null
+var g_great_hilt = null
+var g_azure_blade = null
+var g_azure_hilt = null
+var g_particles = null
+var g_count = 88
+
+var g_yaw = 0.28
+var g_pitch = 0.16
+var g_dist = 9.4
+
+fn build_hilt(guard_w: float, guard_h: float, guard_d: float, grip_len: float, grip_r: float) -> any {
+    let guard = mesh_transform(mesh_cube(), m4_mul(m4_translate(0.0, 0.0, 0.0), m4_scale(guard_w, guard_h, guard_d)))
+    let grip = mesh_transform(mesh_cylinder(grip_r, grip_r * 0.92, grip_len, 12), m4_translate(0.0, -grip_len * 0.5 - guard_h, 0.0))
+    let pommel = mesh_transform(mesh_cone(grip_r * 1.45, 0.26, 10), m4_mul(m4_translate(0.0, -grip_len - guard_h - 0.13, 0.0), m4_rotate_x(3.141592653589793)))
+    return mesh_merge(mesh_merge(guard, grip), pommel)
+}
+
+fn hash01(seed: float) -> float {
+    let s = sin(seed * 127.1 + 311.7) * 43758.5453
+    return s - float(floor(s))
+}
+
+fn fill_fire(t: float) -> any {
+    var pos = []
+    var sizes = []
+    var heats = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i)
+        let speed = 0.45 + hash01(fi + 3.0) * 0.78
+        let phase = hash01(fi + 19.0)
+        let raw_age = t * speed + phase
+        let life = raw_age - float(floor(raw_age))
+        let angle = hash01(fi + 41.0) * 6.283185307179586 + t * 0.55 * (0.5 - hash01(fi + 7.0))
+        let band = i % 3
+        var base_x = 0.0
+        var base_y = -0.35
+        var spread_mul = 1.0
+        if band == 1 {
+            base_x = -2.25
+            base_y = 0.35 + life * 0.8
+            spread_mul = 0.6
+        } else if band == 2 {
+            base_x = 2.25
+            base_y = 0.35 + life * 0.8
+            spread_mul = 0.6
+        }
+        let spread = (0.14 + life * 0.68) * spread_mul * (0.4 + hash01(fi + 73.0) * 0.6)
+        let sway = sin(t * 3.2 + fi * 1.9) * 0.14 * life
+        pos.push(base_x + cos(angle) * spread + sway)
+        pos.push(base_y + life * 3.6)
+        pos.push(sin(angle) * spread + cos(t * 2.5 + fi * 1.1) * 0.12 * life)
+        sizes.push((1.0 - life * 0.72) * (0.95 + hash01(fi + 97.0) * 1.15))
+        heats.push(1.0 - life)
+        i = i + 1
+    }
+    return {"pos": pos, "size": sizes, "heat": heats}
+}
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_tex_prog = textured_init()
+    g_steel = steel_init()
+    g_glow = glow_init()
+    g_fire = fire_init()
+    g_stone_tex = webgl_texture_rgba(64, 64, tex_stone(64))
+
+    g_floor = render_upload(g_r, mesh_plane(1.0))
+    g_altar = render_upload(g_r, mesh_cylinder(2.1, 2.45, 0.72, 16))
+    g_ring = render_upload(g_r, mesh_torus(1.45, 0.11, 48, 16))
+    g_core = render_upload(g_r, mesh_sphere(0.55, 24, 16))
+
+    // Left: curved katana
+    g_katana_blade = render_upload(g_r, mesh_blade(3.15, 0.22, 0.06, 0.42, 0.25, 18))
+    g_katana_hilt = render_upload(g_r, build_hilt(0.24, 0.04, 0.18, 0.85, 0.055))
+
+    // Center: heavy greatsword
+    g_great_blade = render_upload(g_r, mesh_blade(3.85, 0.56, 0.11, 0.0, 0.22, 12))
+    g_great_hilt = render_upload(g_r, build_hilt(0.72, 0.08, 0.12, 1.05, 0.075))
+
+    // Right: slender azure crystal blade
+    g_azure_blade = render_upload(g_r, mesh_blade(3.25, 0.30, 0.075, -0.14, 0.32, 14))
+    g_azure_hilt = render_upload(g_r, build_hilt(0.46, 0.06, 0.10, 0.88, 0.058))
+
+    let p0 = fill_fire(0.0)
+    g_particles = fire_upload(p0["pos"], p0["size"], p0["heat"])
+    webgl_animate("frame")
+} else {
+    webgl_log("WebGL2 is unavailable in this browser.")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let sx = webgl_canvas_width()
+    let sy = webgl_canvas_height()
+    if sx <= 0 or sy <= 0 { return null }
+
+    if webgl_mouse_down() {
+        g_yaw = g_yaw - webgl_mouse_dx() * 0.006
+        g_pitch = g_pitch - webgl_mouse_dy() * 0.006
+        if g_pitch < -0.5 { g_pitch = -0.5 }
+        if g_pitch > 1.25 { g_pitch = 1.25 }
+    }
+    let wheel = webgl_wheel()
+    if wheel != 0.0 {
+        g_dist = g_dist + wheel * 0.012
+        if g_dist < 4.5 { g_dist = 4.5 }
+        if g_dist > 18.0 { g_dist = 18.0 }
+    }
+    if webgl_key_down("a") or webgl_key_down("arrowleft") { g_yaw = g_yaw - 1.5 * dt }
+    if webgl_key_down("d") or webgl_key_down("arrowright") { g_yaw = g_yaw + 1.5 * dt }
+
+    let eye = camera_orbit(v3(0.0, 1.35, 0.0), g_yaw + 0.14 * sin(t * 0.35), g_pitch, g_dist)
+    let view = m4_look_at(eye, v3(0.0, 1.35, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.86, float(sx) / float(sy), 0.1, 120.0)
+    let light_pos = v3(1.6 * sin(t * 0.7), 3.6 + 0.25 * sin(t * 6.5), 2.8)
+    let light_col = [1.0, 0.88, 0.72]
+
+    let _bg = render_begin([0.04, 0.035, 0.07, 1.0], eye, light_pos)
+    // 1. Sky dome (zero vertex buffer)
+    let _sk = sky_draw(g_sky, [0.05, 0.07, 0.17], [0.22, 0.12, 0.16], [0.04, 0.03, 0.06])
+
+    // 2. Textured stone floor & altar
+    let floor_m = m4_mul(m4_translate(0.0, -1.1, 0.0), m4_scale(18.0, 1.0, 18.0))
+    let _fl = textured_draw(g_tex_prog, g_floor, g_stone_tex, 0.42, floor_m, view, proj, eye, light_pos, light_col, [0.95, 0.92, 1.0], 0.22)
+    let altar_m = m4_translate(0.0, -0.74, 0.0)
+    let _al = textured_draw(g_tex_prog, g_altar, g_stone_tex, 0.65, altar_m, view, proj, eye, light_pos, light_col, [1.15, 1.08, 1.02], 0.26)
+
+    // 3. Phong-lit bronze ring
+    let ring_m = m4_mul(m4_translate(0.0, -0.34, 0.0), m4_rotate_y(t * 0.5))
+    let _rg = render_draw(g_r, g_ring, ring_m, view, proj, eye, light_pos, [0.78, 0.48, 0.20], 72.0)
+
+    // 4. Three forged steel swords
+    let k_q = q_slerp(q_from_axis_angle(v3(0.0, 0.0, 1.0), 0.22), q_from_axis_angle(v3(0.0, 0.0, 1.0), 0.14), 0.5 + 0.5 * sin(t * 1.1))
+    let katana_m = m4_mul(m4_translate(-2.45, 0.85 + 0.08 * sin(t * 1.6), 0.2), m4_mul(q_to_m4(k_q), m4_rotate_y(0.35)))
+    let _kb = steel_draw(g_steel, g_katana_blade, katana_m, view, proj, eye, light_pos, light_col, [0.92, 0.86, 0.82], 0.18)
+    let _kh = render_draw(g_r, g_katana_hilt, katana_m, view, proj, eye, light_pos, [0.22, 0.14, 0.10], 24.0)
+
+    let great_m = m4_mul(m4_translate(0.0, 0.62 + 0.06 * sin(t * 1.2 + 1.0), -0.35), m4_rotate_y(sin(t * 0.45) * 0.22))
+    let _gb = steel_draw(g_steel, g_great_blade, great_m, view, proj, eye, light_pos, light_col, [0.80, 0.84, 0.90], 0.24)
+    let _gh = render_draw(g_r, g_great_hilt, great_m, view, proj, eye, light_pos, [0.28, 0.22, 0.16], 36.0)
+
+    let azure_m = m4_mul(m4_translate(2.45, 0.85 + 0.08 * cos(t * 1.5), 0.2), m4_mul(m4_rotate_z(-0.2), m4_rotate_y(-0.35)))
+    let _ab = steel_draw(g_steel, g_azure_blade, azure_m, view, proj, eye, light_pos, [0.85, 0.95, 1.0], [0.46, 0.78, 1.0], 0.12)
+    let _ah = render_draw(g_r, g_azure_hilt, azure_m, view, proj, eye, light_pos, [0.16, 0.22, 0.34], 42.0)
+
+    // 5. Additive Fresnel glow pass
+    let core_m = m4_mul(m4_translate(0.0, 0.15, 0.0), m4_scale(1.15, 1.35, 1.15))
+    let _g0 = glow_draw(g_glow, g_core, core_m, view, proj, eye, [1.0, 0.38, 0.06], 0.62, 2.4, t)
+    let _g1 = glow_draw(g_glow, g_katana_blade, m4_mul(katana_m, m4_scale(1.14, 1.01, 1.45)), view, proj, eye, [1.0, 0.44, 0.10], 0.42, 2.6, t + 0.8)
+    let _g2 = glow_draw(g_glow, g_great_blade, m4_mul(great_m, m4_scale(1.12, 1.01, 1.45)), view, proj, eye, [1.0, 0.72, 0.18], 0.36, 2.8, t + 1.6)
+    let _g3 = glow_draw(g_glow, g_azure_blade, m4_mul(azure_m, m4_scale(1.14, 1.01, 1.45)), view, proj, eye, [0.18, 0.72, 1.0], 0.52, 2.5, t + 2.4)
+
+    // 6. Additive rising fire & spark particles
+    let pf = fill_fire(t)
+    let _fu = fire_update(g_particles, pf["pos"], pf["size"], pf["heat"])
+    let _fd = fire_draw(g_fire, g_particles, view, proj, 320.0)
+
+    let err = webgl_gl_error()
+    let fps = float(round(webgl_fps() * 10.0)) / 10.0
+    webgl_log("Three Forged Blades · 6 shaders · glErr=" + str(err) + " · " + str(fps) + " fps")
+    return null
+}

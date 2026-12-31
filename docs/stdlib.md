@@ -15,8 +15,8 @@ Every module and exported symbol uses plain English names.
 
 | Module | Purpose | Key Exports |
 |---|---|---|
-| [`std/webgl.pn`](../std/webgl.pn) | WebGL2 constants (draw modes, depth/cull/blend factors, winding, buffer usage) | `GL_TRIANGLES`, `GL_POINTS`, `GL_DEPTH_TEST`, `GL_BLEND`, `GL_SRC_ALPHA`, `GL_ONE`, `GL_DYNAMIC_DRAW` |
-| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, procedural meshes, Phong/glow/fire shaders, and renderer | `v3`, `m4_perspective`, `m4_look_at`, `mesh_cube`, `mesh_sphere`, `mesh_torus`, `render_init`, `render_draw`, `glow_init`, `glow_draw`, `fire_init`, `fire_draw` |
+| [`std/webgl.pn`](../std/webgl.pn) | WebGL2 constants (draw modes, depth/cull/blend factors, textures, framebuffers, scissor) | `GL_TRIANGLES`, `GL_POINTS`, `GL_BLEND`, `GL_TEXTURE_2D`, `GL_FRAMEBUFFER`, `GL_DYNAMIC_DRAW` |
+| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, quaternions, meshes, procedural textures, Phong/steel/sky/textured/glow/fire shaders | `v3`, `q_slerp`, `m4_perspective`, `mesh_blade`, `mesh_cylinder`, `tex_stone`, `steel_init`, `sky_init`, `glow_draw`, `fire_draw` |
 
 Build a browser bundle with `pano web <file.pn> -o out.html` (WebGL2 runtime)
 or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.

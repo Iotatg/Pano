@@ -70,6 +70,7 @@ make selfhost
 # WebGL2 3D: build a self-contained browser bundle or plain ES2020 JavaScript
 ./bin/pano web examples/webgl_cube.pn -o /tmp/webgl_cube.html
 ./bin/pano web examples/webgl_fire.pn -o /tmp/webgl_fire.html
+./bin/pano web examples/webgl_swords.pn -o /tmp/webgl_swords.html
 ./bin/pano emit-js examples/webgl_cube.pn -o /tmp/webgl_cube.js
 
 # Built-in SHA-256 package manifest & lockfile CLI
