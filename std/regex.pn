@@ -286,18 +286,66 @@ export fn regex_find(pattern: string, text: string) -> string {
     return ""
 }
 
-export fn regex_replace_all(pattern: string, text: string, repl: string) -> string {
+export fn regex_find_all(pattern: string, text: string) -> any {
     let tokens = regex_parse(pattern)
     let tn = len(text)
-    var out = ""
+    var matches = []
+    if len(tokens) > 0 and tokens[0]["kind"] == "bol" {
+        let end_pos = regex_match_at(tokens, 0, text, 0, tn)
+        if end_pos >= 0 {
+            matches.push(substring(text, 0, end_pos))
+        }
+        return matches
+    }
     var pos = 0
     while pos <= tn {
         let end_pos = regex_match_at(tokens, 0, text, pos, tn)
         if end_pos >= 0 {
-            out = out + repl
+            matches.push(substring(text, pos, end_pos))
+            if end_pos == pos {
+                pos = pos + 1
+            } else {
+                pos = end_pos
+            }
+        } else {
+            pos = pos + 1
+        }
+    }
+    return matches
+}
+
+export fn regex_split(pattern: string, text: string) -> any {
+    let tokens = regex_parse(pattern)
+    let tn = len(text)
+    var parts = []
+    var start = 0
+    var pos = 0
+    while pos <= tn {
+        let end_pos = regex_match_at(tokens, 0, text, pos, tn)
+        if end_pos >= 0 and end_pos > pos {
+            parts.push(substring(text, start, pos))
+            start = end_pos
+            pos = end_pos
+        } else {
+            pos = pos + 1
+        }
+    }
+    parts.push(substring(text, start, tn))
+    return parts
+}
+
+export fn regex_replace_all(pattern: string, text: string, repl: string) -> string {
+    let tokens = regex_parse(pattern)
+    let tn = len(text)
+    var parts = []
+    var pos = 0
+    while pos <= tn {
+        let end_pos = regex_match_at(tokens, 0, text, pos, tn)
+        if end_pos >= 0 {
+            parts.push(repl)
             if end_pos == pos {
                 if pos < tn {
-                    out = out + text[pos]
+                    parts.push(text[pos])
                     pos = pos + 1
                 } else {
                     break
@@ -307,10 +355,10 @@ export fn regex_replace_all(pattern: string, text: string, repl: string) -> stri
             }
         } else {
             if pos < tn {
-                out = out + text[pos]
+                parts.push(text[pos])
             }
             pos = pos + 1
         }
     }
-    return out
+    return parts.join("")
 }

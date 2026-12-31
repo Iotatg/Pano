@@ -23,7 +23,7 @@ fn xml_parse_entity(ent: string) -> any {
             val = val * 16 + d
             i = i + 1
         }
-        if val >= 0 and val <= 127 { return chr(val) }
+        if (val >= 1 and val <= 55295) or (val >= 57344 and val <= 1114111) { return chr(val) }
         return null
     }
     if len(ent) >= 2 and ent[0] == "#" {
@@ -35,7 +35,7 @@ fn xml_parse_entity(ent: string) -> any {
             val = val * 10 + (c - 48)
             i = i + 1
         }
-        if val >= 0 and val <= 127 { return chr(val) }
+        if (val >= 1 and val <= 55295) or (val >= 57344 and val <= 1114111) { return chr(val) }
         return null
     }
     return null
@@ -52,7 +52,7 @@ export fn xml_escape(text: string) -> string {
 
 export fn xml_unescape(text: string) -> string {
     let n = len(text)
-    var out = ""
+    var parts = []
     var i = 0
     while i < n {
         if text[i] == "&" {
@@ -74,16 +74,16 @@ export fn xml_unescape(text: string) -> string {
                 let ent = substring(text, i + 1, semi)
                 let decoded = xml_parse_entity(ent)
                 if decoded != null {
-                    out = out + decoded
+                    parts.push(decoded)
                     i = semi + 1
                     continue
                 }
             }
         }
-        out = out + text[i]
+        parts.push(text[i])
         i = i + 1
     }
-    return out
+    return parts.join("")
 }
 
 export fn xml_tag(name: string, attrs: any, body: any) -> string {

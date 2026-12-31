@@ -1,0 +1,28 @@
+// tests/test_v290.pn — Pano v2.9.0 test suite: Unicode XML entities & regex find_all/split.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { xml_escape, xml_unescape, xml_tag } from "../std/xml"
+import { regex_find_all, regex_split, regex_replace_all } from "../std/regex"
+
+let s = new_suite("pano-v2.9.0")
+
+// 1. XML Unicode numeric entities (BMP + astral emoji + surrogate rejection)
+assert_eq(s, "xml named entities", xml_unescape("&lt;a&amp;b&gt; &quot;hi&apos;"), "<a&b> \"hi'")
+assert_eq(s, "xml hex greek alpha", xml_unescape("&#x03b1;"), "\u03b1")
+assert_eq(s, "xml dec euro sign", xml_unescape("&#8364;"), "\u20ac")
+assert_eq(s, "xml dec astral emoji", xml_unescape("&#128512;"), "\uD83D\uDE00")
+assert_eq(s, "xml hex astral emoji", xml_unescape("&#x1F600;"), "\uD83D\uDE00")
+assert_eq(s, "xml rejects surrogate", xml_unescape("&#xD800;"), "&#xD800;")
+assert_eq(s, "xml rejects zero entity", xml_unescape("&#0;"), "&#0;")
+assert_eq(s, "xml tag roundtrip", xml_tag("p", {"id": "1"}, xml_escape("a<b")), "<p id=\"1\">a&lt;b</p>")
+
+// 2. Regex find_all, split & chunked replace_all
+assert_eq(s, "regex_find_all ints", regex_find_all("\\d+", "a12 b3 c456").join(","), "12,3,456")
+assert_eq(s, "regex_find_all words", regex_find_all("[a-z]+", "12foo34bar").join("|"), "foo|bar")
+assert_eq(s, "regex_find_all none", len(regex_find_all("\\d+", "abc")), 0)
+assert_eq(s, "regex_find_all anchored", regex_find_all("^\\w+", "hi there").join(","), "hi")
+assert_eq(s, "regex_split whitespace", regex_split("\\s+", "one   two\tthree").join("|"), "one|two|three")
+assert_eq(s, "regex_split comma-space", regex_split(",\\s*", "a, b,c").join("|"), "a|b|c")
+assert_eq(s, "regex_replace_all digits", regex_replace_all("\\d+", "x1y22z", "#"), "x#y#z")
+
+report(s)

@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.9.0] - 2026-12-31
+
+### Added
+- **`std/regex.pn`:** added `regex_find_all(pattern, text)` and
+  `regex_split(pattern, text)`, and converted `regex_replace_all` to O(N) chunked
+  joining.
+- **Tests:** `tests/test_v290.pn`.
+
+### Fixed
+- **`std/xml.pn`:** `xml_unescape` now decodes full Unicode numeric entities
+  (BMP & astral code points such as `&#x03b1;`, `&#8364;`, `&#128512;`,
+  `&#x1F600;`) while rejecting null/surrogate entities, and builds output in O(N)
+  via chunked joining.
+
 ## [2.8.0] - 2026-12-31
 
 ### Performance

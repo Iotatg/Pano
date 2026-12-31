@@ -14,7 +14,7 @@ import { run_mcp_server } from "./mcp"
 import { run_lsp_server } from "./lsp"
 import { run_pkg_cli } from "./pkg_cli"
 
-let VERSION = "2.8.0"
+let VERSION = "2.9.0"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
