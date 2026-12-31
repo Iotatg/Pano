@@ -1,0 +1,58 @@
+// tests/test_v330.pn — Pano v3.3.0 tests: matrix inverse/det3/trace/sub/scale & heap/deque/set helpers.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { mat_mul, mat_sub, mat_scale, det3, trace, mat_inv } from "../std/matrix"
+import { heap_new, heap_push, heap_peek, heap_len, deque_new, deque_push_front, deque_push_back, deque_pop_front, set_new, set_add, set_diff, set_remove, set_has, set_values } from "../std/heap"
+
+let s = new_suite("pano-v3.3.0")
+
+// 1. Matrix ops & Gauss-Jordan inverse
+let m = [[2.0, 1.0, 1.0], [1.0, 3.0, 2.0], [1.0, 0.0, 0.0]]
+assert_true(s, "det3 exact", abs(det3(m) + 1.0) < 0.001)
+assert_true(s, "trace exact", abs(trace(m) - 5.0) < 0.001)
+let inv = mat_inv(m)
+let prod = mat_mul(m, inv)
+assert_true(s, "mat_inv diagonal 0", abs(prod[0][0] - 1.0) < 0.0001)
+assert_true(s, "mat_inv diagonal 1", abs(prod[1][1] - 1.0) < 0.0001)
+assert_true(s, "mat_inv off-diag", abs(prod[0][2]) < 0.0001)
+let sc = mat_scale([[1, 2], [3, 4]], 2.0)
+assert_true(s, "mat_scale", sc[1][1] == 8.0)
+let sb = mat_sub([[5, 7], [9, 1]], [[2, 3], [4, 1]])
+assert_eq(s, "mat_sub", sb[0][0] + sb[1][0], 8)
+
+var threw_sing = false
+try {
+    mat_inv([[1.0, 2.0], [2.0, 4.0]])
+} catch err {
+    threw_sing = true
+}
+assert_true(s, "mat_inv rejects singular", threw_sing)
+
+// 2. Heap, deque (slice/concat), and set helpers
+let h = heap_new()
+heap_push(h, 40)
+heap_push(h, 12)
+heap_push(h, 25)
+assert_eq(s, "heap_len", heap_len(h), 3)
+assert_eq(s, "heap_peek", heap_peek(h), 12)
+
+let dq = deque_new()
+deque_push_back(dq, "b")
+deque_push_front(dq, "a")
+deque_push_back(dq, "c")
+assert_eq(s, "deque_pop_front 1", deque_pop_front(dq), "a")
+assert_eq(s, "deque_pop_front 2", deque_pop_front(dq), "b")
+
+let sa = set_new()
+set_add(sa, "x")
+set_add(sa, "y")
+set_add(sa, "z")
+let sb2 = set_new()
+set_add(sb2, "y")
+let df = set_diff(sa, sb2)
+assert_true(s, "set_diff has x", set_has(df, "x"))
+assert_true(s, "set_diff omits y", not set_has(df, "y"))
+set_remove(df, "x")
+assert_eq(s, "set_values after remove", set_values(df).join(","), "z")
+
+report(s)

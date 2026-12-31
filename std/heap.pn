@@ -46,6 +46,16 @@ export fn heap_pop(h: any) -> any {
     return root
 }
 
+export fn heap_peek(h: any) -> any {
+    let d = h["data"]
+    if len(d) == 0 { throw "heap_peek on empty heap" }
+    return d[0]
+}
+
+export fn heap_len(h: any) -> int {
+    return len(h["data"])
+}
+
 export fn deque_new() -> any {
     return {"data": []}
 }
@@ -55,26 +65,14 @@ export fn deque_push_back(dq: any, val: any) {
 }
 
 export fn deque_push_front(dq: any, val: any) {
-    var next = [val]
-    var i = 0
-    while i < len(dq["data"]) {
-        next.push(dq["data"][i])
-        i++
-    }
-    dq["data"] = next
+    dq["data"] = [val] + dq["data"]
 }
 
 export fn deque_pop_front(dq: any) -> any {
     let d = dq["data"]
     if len(d) == 0 { throw "deque_pop_front on empty deque" }
     let head = d[0]
-    var rest = []
-    var i = 1
-    while i < len(d) {
-        rest.push(d[i])
-        i++
-    }
-    dq["data"] = rest
+    dq["data"] = d[1:]
     return head
 }
 
@@ -107,4 +105,20 @@ export fn set_intersect(a: any, b: any) -> any {
         if set_has(b, k) { set_add(out, k) }
     }
     return out
+}
+
+export fn set_diff(a: any, b: any) -> any {
+    let out = set_new()
+    for k in a["map"] {
+        if not set_has(b, k) { set_add(out, k) }
+    }
+    return out
+}
+
+export fn set_remove(st: any, key: any) {
+    st["map"].remove(key)
+}
+
+export fn set_values(st: any) -> any {
+    return st["map"].keys()
 }

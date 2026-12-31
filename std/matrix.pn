@@ -36,6 +36,9 @@ export fn transpose(m: any) -> any {
 }
 
 export fn mat_add(a: any, b: any) -> any {
+    if len(a) != len(b) or (len(a) > 0 and len(a[0]) != len(b[0])) {
+        throw "mat_add: shape mismatch"
+    }
     var out = []
     var r = 0
     while r < len(a) {
@@ -51,7 +54,45 @@ export fn mat_add(a: any, b: any) -> any {
     return out
 }
 
+export fn mat_sub(a: any, b: any) -> any {
+    if len(a) != len(b) or (len(a) > 0 and len(a[0]) != len(b[0])) {
+        throw "mat_sub: shape mismatch"
+    }
+    var out = []
+    var r = 0
+    while r < len(a) {
+        var row = []
+        var c = 0
+        while c < len(a[0]) {
+            row.push(a[r][c] - b[r][c])
+            c++
+        }
+        out.push(row)
+        r++
+    }
+    return out
+}
+
+export fn mat_scale(m: any, s: float) -> any {
+    var out = []
+    var r = 0
+    while r < len(m) {
+        var row = []
+        var c = 0
+        while c < len(m[0]) {
+            row.push(float(m[r][c]) * s)
+            c++
+        }
+        out.push(row)
+        r++
+    }
+    return out
+}
+
 export fn mat_mul(a: any, b: any) -> any {
+    if len(a) == 0 or len(b) == 0 or len(a[0]) != len(b) {
+        throw "mat_mul: shape mismatch"
+    }
     let rows = len(a)
     let inner = len(a[0])
     let cols = len(b[0])
@@ -78,4 +119,103 @@ export fn mat_mul(a: any, b: any) -> any {
 
 export fn det2(m: any) -> float {
     return float(m[0][0]) * float(m[1][1]) - float(m[0][1]) * float(m[1][0])
+}
+
+export fn det3(m: any) -> float {
+    let a = float(m[0][0])
+    let b = float(m[0][1])
+    let c = float(m[0][2])
+    let d = float(m[1][0])
+    let e = float(m[1][1])
+    let f = float(m[1][2])
+    let g = float(m[2][0])
+    let h = float(m[2][1])
+    let i = float(m[2][2])
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+}
+
+export fn trace(m: any) -> float {
+    let n = len(m)
+    var acc = 0.0
+    var i = 0
+    while i < n {
+        acc += float(m[i][i])
+        i++
+    }
+    return acc
+}
+
+export fn mat_inv(m: any) -> any {
+    let n = len(m)
+    if n == 0 or len(m[0]) != n {
+        throw "mat_inv: matrix must be square and non-empty"
+    }
+    var aug = []
+    var r = 0
+    while r < n {
+        var row = []
+        var c = 0
+        while c < n {
+            row.push(float(m[r][c]))
+            c++
+        }
+        c = 0
+        while c < n {
+            if r == c { row.push(1.0) }
+            else { row.push(0.0) }
+            c++
+        }
+        aug.push(row)
+        r++
+    }
+    var col = 0
+    while col < n {
+        var piv = col
+        var best = abs(aug[col][col])
+        r = col + 1
+        while r < n {
+            let av = abs(aug[r][col])
+            if av > best {
+                best = av
+                piv = r
+            }
+            r++
+        }
+        if best < 1e-12 {
+            throw "mat_inv: singular matrix"
+        }
+        if piv != col {
+            let tmp = aug[col]
+            aug[col] = aug[piv]
+            aug[piv] = tmp
+        }
+        let diag = aug[col][col]
+        var c = 0
+        while c < 2 * n {
+            aug[col][c] = aug[col][c] / diag
+            c++
+        }
+        r = 0
+        while r < n {
+            if r != col {
+                let factor = aug[r][col]
+                if factor != 0.0 {
+                    c = 0
+                    while c < 2 * n {
+                        aug[r][c] = aug[r][c] - factor * aug[col][c]
+                        c++
+                    }
+                }
+            }
+            r++
+        }
+        col++
+    }
+    var out = []
+    r = 0
+    while r < n {
+        out.push(aug[r][n:])
+        r++
+    }
+    return out
 }

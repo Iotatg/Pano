@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.3.0] - 2026-12-31
+
+### Added
+- **`std/matrix.pn`:** adds `mat_sub`, `mat_scale`, `det3`, `trace`,
+  Gauss-Jordan `mat_inv` (with partial pivoting & singular check), and shape
+  validation in `mat_add`/`mat_mul`.
+- **`std/heap.pn`:** adds `heap_peek`, `heap_len`, `set_diff`, `set_remove`,
+  `set_values`, and rewrites `deque_push_front`/`deque_pop_front` using slice &
+  concat fast paths (`[val] + data`, `data[1:]`).
+- **Tests:** `tests/test_v330.pn`.
+
 ## [3.2.0] - 2026-12-31
 
 ### Added
