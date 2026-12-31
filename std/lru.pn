@@ -1,73 +1,114 @@
-// std/lru.pn — Fixed-capacity Least-Recently-Used (LRU) cache.
+// std/lru.pn — Fixed-capacity O(1) Least-Recently-Used (LRU) cache
+// backed by a hash dict and doubly-linked key order list.
 
-fn lru_find_idx(cache: any, key: any) -> int {
-    let entries = cache["entries"]
-    var i = 0
-    while i < len(entries) {
-        if entries[i]["k"] == key {
-            return i
-        }
-        i = i + 1
+fn lru_unlink(cache: any, node: any) {
+    let nodes = cache["nodes"]
+    let pk = node["prev"]
+    let nk = node["next"]
+    if pk != null {
+        nodes[pk]["next"] = nk
+    } else {
+        cache["head"] = nk
     }
-    return -1
+    if nk != null {
+        nodes[nk]["prev"] = pk
+    } else {
+        cache["tail"] = pk
+    }
+    node["prev"] = null
+    node["next"] = null
 }
 
-fn lru_move_to_back(entries: any, idx: int) {
-    let last = len(entries) - 1
-    if idx < 0 or idx >= last {
-        return
+fn lru_push_back(cache: any, node: any) {
+    let key = node["k"]
+    let tk = cache["tail"]
+    node["prev"] = tk
+    node["next"] = null
+    if tk != null {
+        cache["nodes"][tk]["next"] = key
+    } else {
+        cache["head"] = key
     }
-    let target = entries[idx]
-    var i = idx
-    while i < last {
-        entries[i] = entries[i + 1]
-        i = i + 1
-    }
-    entries[last] = target
+    cache["tail"] = key
 }
 
 export fn lru_new(cap: int) -> any {
     if cap <= 0 {
         throw "lru_new: capacity must be > 0"
     }
-    return {"cap": cap, "entries": []}
+    return {"cap": cap, "nodes": {}, "head": null, "tail": null}
 }
 
 export fn lru_len(cache: any) -> int {
-    return len(cache["entries"])
+    return len(cache["nodes"])
 }
 
 export fn lru_has(cache: any, key: any) -> bool {
-    return lru_find_idx(cache, key) >= 0
+    return cache["nodes"].has(key)
 }
 
 export fn lru_get(cache: any, key: any) -> any {
-    let idx = lru_find_idx(cache, key)
-    if idx < 0 {
+    let nodes = cache["nodes"]
+    if not nodes.has(key) {
         return null
     }
-    let entries = cache["entries"]
-    let val = entries[idx]["v"]
-    lru_move_to_back(entries, idx)
-    return val
+    let node = nodes[key]
+    if cache["tail"] != key {
+        lru_unlink(cache, node)
+        lru_push_back(cache, node)
+    }
+    return node["v"]
 }
 
 export fn lru_put(cache: any, key: any, val: any) {
-    let entries = cache["entries"]
-    let idx = lru_find_idx(cache, key)
-    if idx >= 0 {
-        entries[idx]["v"] = val
-        lru_move_to_back(entries, idx)
+    let nodes = cache["nodes"]
+    if nodes.has(key) {
+        let node = nodes[key]
+        node["v"] = val
+        if cache["tail"] != key {
+            lru_unlink(cache, node)
+            lru_push_back(cache, node)
+        }
         return
     }
-    if len(entries) >= cache["cap"] {
-        var i = 0
-        let last = len(entries) - 1
-        while i < last {
-            entries[i] = entries[i + 1]
-            i = i + 1
+    if len(nodes) >= cache["cap"] {
+        let oldest_key = cache["head"]
+        if oldest_key != null {
+            let oldest = nodes[oldest_key]
+            lru_unlink(cache, oldest)
+            nodes.remove(oldest_key)
         }
-        entries.pop()
     }
-    entries.push({"k": key, "v": val})
+    let fresh = {"k": key, "v": val, "prev": null, "next": null}
+    nodes[key] = fresh
+    lru_push_back(cache, fresh)
+}
+
+export fn lru_remove(cache: any, key: any) -> bool {
+    let nodes = cache["nodes"]
+    if not nodes.has(key) {
+        return false
+    }
+    let node = nodes[key]
+    lru_unlink(cache, node)
+    nodes.remove(key)
+    return true
+}
+
+export fn lru_clear(cache: any) {
+    cache["nodes"] = {}
+    cache["head"] = null
+    cache["tail"] = null
+}
+
+export fn lru_keys(cache: any) -> any {
+    // Returns keys ordered from least-recently-used to most-recently-used.
+    var out = []
+    let nodes = cache["nodes"]
+    var cur = cache["head"]
+    while cur != null {
+        out.push(cur)
+        cur = nodes[cur]["next"]
+    }
+    return out
 }

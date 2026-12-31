@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.4.0] - 2026-12-31
+
+### Changed
+- **O(1) hash + doubly-linked `std/lru.pn`:** upgrades `lru_get`, `lru_put`,
+  and `lru_has` from O(cap) list scans/shifts to O(1) dict + linked-list ops
+  (with `null` sentinels supporting `""`, `0`, and `false` keys), and adds
+  `lru_remove`, `lru_clear`, and `lru_keys`.
+- **`std/trie.pn`:** adds `trie_count(t)` and branch-pruning
+  `trie_remove(t, word)`, and uses native C `qsort` (`keys().sort()`) in
+  `trie_sorted_chars`.
+- **Tests:** `tests/test_v340.pn`.
+
 ## [3.3.0] - 2026-12-31
 
 ### Added

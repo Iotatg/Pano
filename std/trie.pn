@@ -21,21 +21,8 @@ fn trie_find_node(t: any, text: string) -> any {
 }
 
 fn trie_sorted_chars(children: any) -> any {
-    var out = []
-    for ch in children {
-        out.push(ch)
-    }
-    var i = 1
-    while i < len(out) {
-        let key = out[i]
-        var j = i - 1
-        while j >= 0 and out[j] > key {
-            out[j + 1] = out[j]
-            j = j - 1
-        }
-        out[j + 1] = key
-        i = i + 1
-    }
+    var out = children.keys()
+    out.sort()
     return out
 }
 
@@ -93,4 +80,43 @@ export fn trie_autocomplete(t: any, prefix: string) -> any {
     var out = []
     trie_collect(node, prefix, out)
     return out
+}
+
+fn trie_count_node(node: any) -> int {
+    var total = 0
+    if node["end"] { total = 1 }
+    let children = node["children"]
+    for ch in children {
+        total = total + trie_count_node(children[ch])
+    }
+    return total
+}
+
+export fn trie_count(t: any) -> int {
+    return trie_count_node(t)
+}
+
+fn trie_remove_rec(node: any, word: string, idx: int) -> any {
+    if idx == len(word) {
+        if not node["end"] {
+            return {"removed": false, "prune": false}
+        }
+        node["end"] = false
+        return {"removed": true, "prune": len(node["children"]) == 0}
+    }
+    let ch = word[idx]
+    let children = node["children"]
+    if not children.has(ch) {
+        return {"removed": false, "prune": false}
+    }
+    let res = trie_remove_rec(children[ch], word, idx + 1)
+    if res["prune"] {
+        children.remove(ch)
+    }
+    let should_prune = (not node["end"]) and len(children) == 0
+    return {"removed": res["removed"], "prune": should_prune}
+}
+
+export fn trie_remove(t: any, word: string) -> bool {
+    return trie_remove_rec(t, word, 0)["removed"]
 }

@@ -1,0 +1,51 @@
+// tests/test_v340.pn — Pano v3.4.0 tests: O(1) LRU cache & trie remove/count.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { lru_new, lru_put, lru_get, lru_has, lru_len, lru_remove, lru_clear, lru_keys } from "../std/lru"
+import { trie_new, trie_insert, trie_has, trie_autocomplete, trie_count, trie_remove } from "../std/trie"
+
+let s = new_suite("pano-v3.4.0")
+
+// 1. O(1) doubly-linked LRU cache with zero/empty keys, remove, keys & clear
+let c = lru_new(3)
+lru_put(c, "", "empty")
+lru_put(c, 0, "zero")
+lru_put(c, "c", "three")
+assert_eq(s, "lru get empty key", lru_get(c, ""), "empty")
+assert_eq(s, "lru get zero key", lru_get(c, 0), "zero")
+lru_put(c, "d", "four")
+assert_true(s, "lru evicted c", not lru_has(c, "c"))
+assert_eq(s, "lru len 3", lru_len(c), 3)
+assert_true(s, "lru remove empty", lru_remove(c, ""))
+assert_true(s, "lru remove missing false", not lru_remove(c, "nope"))
+assert_eq(s, "lru len after remove", lru_len(c), 2)
+assert_eq(s, "lru keys order", lru_keys(c).join(","), "0,d")
+lru_clear(c)
+assert_eq(s, "lru clear len 0", lru_len(c), 0)
+
+// Larger stress (hash bucket rehash + eviction)
+let big = lru_new(50)
+var i = 0
+while i < 200 {
+    lru_put(big, "k" + str(i), i)
+    i = i + 1
+}
+assert_eq(s, "lru stress len 50", lru_len(big), 50)
+assert_true(s, "lru stress evicted old", not lru_has(big, "k0"))
+assert_eq(s, "lru stress kept latest", lru_get(big, "k199"), 199)
+
+// 2. Trie count, native qsort autocomplete & branch-pruning remove
+let t = trie_new()
+trie_insert(t, "pan")
+trie_insert(t, "pano")
+trie_insert(t, "panic")
+trie_insert(t, "apple")
+assert_eq(s, "trie count 4", trie_count(t), 4)
+assert_eq(s, "trie autocomplete sorted", trie_autocomplete(t, "pa").join(","), "pan,panic,pano")
+assert_true(s, "trie remove pan", trie_remove(t, "pan"))
+assert_true(s, "trie pan removed", not trie_has(t, "pan"))
+assert_true(s, "trie pano preserved", trie_has(t, "pano"))
+assert_true(s, "trie remove missing false", not trie_remove(t, "missing"))
+assert_eq(s, "trie count 3", trie_count(t), 3)
+
+report(s)
