@@ -930,6 +930,10 @@ static PVal pf_emit_js_program(PVal pv_entry_path);
 static PVal pf_emit_js_bundle(PVal pv_entry_path);
 static PVal pf_js_html_escape(PVal pv_text);
 static PVal pf_emit_web_bundle(PVal pv_entry_path, PVal pv_title, PVal pv_width, PVal pv_height);
+static PVal pf_fmt_repeat_spaces(PVal pv_count);
+static PVal pf_fmt_rtrim(PVal pv_line);
+static PVal pf_fmt_ltrim(PVal pv_line);
+static PVal pf_fmt_scan_line(PVal pv_line, PVal pv_in_block);
 static PVal pf_format_source(PVal pv_source);
 static PVal pf_mj_hex_val(PVal pv_ch);
 static PVal pf_mj_hex2(PVal pv_n);
@@ -6870,46 +6874,176 @@ static PVal pf_emit_web_bundle(PVal pv_entry_path, PVal pv_title, PVal pv_width,
   return pn_null();
 }
 
+static PVal pf_fmt_repeat_spaces(PVal pv_count) {
+  PVal pv_out = pn_str("");
+  PVal pv_i = pn_int(0LL);
+  while (pn_truthy(({ PVal _l4690 = pv_i; PVal _r4690 = pv_count; pn_bool(pn_cmp(_l4690, _r4690) < 0); }))) {
+    pv_out = ({ PVal _l4691 = pv_out; PVal _r4691 = pn_str(" "); pn_add(_l4691, _r4691); });
+    pv_i = ({ PVal _l4692 = pv_i; PVal _r4692 = pn_int(1LL); pn_add(_l4692, _r4692); });
+  }
+  { PVal _rv = pv_out; return _rv; }
+  return pn_null();
+}
+
+static PVal pf_fmt_rtrim(PVal pv_line) {
+  PVal pv_end = pn_len(pv_line);
+  while (pn_truthy(({ PVal _l4693 = pv_end; PVal _r4693 = pn_int(0LL); pn_bool(pn_cmp(_l4693, _r4693) > 0); }))) {
+    PVal pv_ch = pn_get(pv_line, ({ PVal _l4694 = pv_end; PVal _r4694 = pn_int(1LL); pn_sub(_l4694, _r4694); }));
+    if (pn_truthy(({ PVal _o4695 = ({ PVal _o4696 = ({ PVal _l4697 = pv_ch; PVal _r4697 = pn_str(" "); pn_bool(pn_eq(_l4697, _r4697)); }); pn_truthy(_o4696) ? _o4696 : (({ PVal _l4698 = pv_ch; PVal _r4698 = pn_str("\t"); pn_bool(pn_eq(_l4698, _r4698)); })); }); pn_truthy(_o4695) ? _o4695 : (({ PVal _l4699 = pv_ch; PVal _r4699 = pn_str("\r"); pn_bool(pn_eq(_l4699, _r4699)); })); }))) {
+      pv_end = ({ PVal _l4700 = pv_end; PVal _r4700 = pn_int(1LL); pn_sub(_l4700, _r4700); });
+    } else {
+      break;
+    }
+  }
+  { PVal _rv = pn_substring(pv_line, pn_int(0LL), pv_end); return _rv; }
+  return pn_null();
+}
+
+static PVal pf_fmt_ltrim(PVal pv_line) {
+  PVal pv_start = pn_int(0LL);
+  PVal pv_n = pn_len(pv_line);
+  while (pn_truthy(({ PVal _l4701 = pv_start; PVal _r4701 = pv_n; pn_bool(pn_cmp(_l4701, _r4701) < 0); }))) {
+    PVal pv_ch = pn_get(pv_line, pv_start);
+    if (pn_truthy(({ PVal _o4702 = ({ PVal _l4703 = pv_ch; PVal _r4703 = pn_str(" "); pn_bool(pn_eq(_l4703, _r4703)); }); pn_truthy(_o4702) ? _o4702 : (({ PVal _l4704 = pv_ch; PVal _r4704 = pn_str("\t"); pn_bool(pn_eq(_l4704, _r4704)); })); }))) {
+      pv_start = ({ PVal _l4705 = pv_start; PVal _r4705 = pn_int(1LL); pn_add(_l4705, _r4705); });
+    } else {
+      break;
+    }
+  }
+  { PVal _rv = pn_substring(pv_line, pv_start, pv_n); return _rv; }
+  return pn_null();
+}
+
+static PVal pf_fmt_scan_line(PVal pv_line, PVal pv_in_block) {
+  PVal pv_opens = pn_int(0LL);
+  PVal pv_closes = pn_int(0LL);
+  PVal pv_lead_closes = pn_int(0LL);
+  PVal pv_saw_other = pn_bool(0);
+  PVal pv_in_str = pn_bool(0);
+  PVal pv_blk = pv_in_block;
+  PVal pv_i = pn_int(0LL);
+  PVal pv_n = pn_len(pv_line);
+  while (pn_truthy(({ PVal _l4706 = pv_i; PVal _r4706 = pv_n; pn_bool(pn_cmp(_l4706, _r4706) < 0); }))) {
+    PVal pv_ch = pn_get(pv_line, pv_i);
+    if (pn_truthy(pv_blk)) {
+      if (pn_truthy(({ PVal _a4707 = ({ PVal _a4708 = ({ PVal _l4709 = pv_ch; PVal _r4709 = pn_str("*"); pn_bool(pn_eq(_l4709, _r4709)); }); pn_truthy(_a4708) ? (({ PVal _l4710 = ({ PVal _l4711 = pv_i; PVal _r4711 = pn_int(1LL); pn_add(_l4711, _r4711); }); PVal _r4710 = pv_n; pn_bool(pn_cmp(_l4710, _r4710) < 0); })) : _a4708; }); pn_truthy(_a4707) ? (({ PVal _l4712 = pn_get(pv_line, ({ PVal _l4713 = pv_i; PVal _r4713 = pn_int(1LL); pn_add(_l4713, _r4713); })); PVal _r4712 = pn_str("/"); pn_bool(pn_eq(_l4712, _r4712)); })) : _a4707; }))) {
+        pv_blk = pn_bool(0);
+        pv_i = ({ PVal _l4714 = pv_i; PVal _r4714 = pn_int(2LL); pn_add(_l4714, _r4714); });
+        continue;
+      }
+      pv_i = ({ PVal _l4715 = pv_i; PVal _r4715 = pn_int(1LL); pn_add(_l4715, _r4715); });
+      continue;
+    }
+    if (pn_truthy(pv_in_str)) {
+      if (pn_truthy(({ PVal _a4716 = ({ PVal _l4717 = pv_ch; PVal _r4717 = pn_str("\\"); pn_bool(pn_eq(_l4717, _r4717)); }); pn_truthy(_a4716) ? (({ PVal _l4718 = ({ PVal _l4719 = pv_i; PVal _r4719 = pn_int(1LL); pn_add(_l4719, _r4719); }); PVal _r4718 = pv_n; pn_bool(pn_cmp(_l4718, _r4718) < 0); })) : _a4716; }))) {
+        pv_i = ({ PVal _l4720 = pv_i; PVal _r4720 = pn_int(2LL); pn_add(_l4720, _r4720); });
+        continue;
+      }
+      if (pn_truthy(({ PVal _l4721 = pv_ch; PVal _r4721 = pn_str("\""); pn_bool(pn_eq(_l4721, _r4721)); }))) {
+        pv_in_str = pn_bool(0);
+      }
+      pv_i = ({ PVal _l4722 = pv_i; PVal _r4722 = pn_int(1LL); pn_add(_l4722, _r4722); });
+      continue;
+    }
+    if (pn_truthy(({ PVal _a4723 = ({ PVal _a4724 = ({ PVal _l4725 = pv_ch; PVal _r4725 = pn_str("/"); pn_bool(pn_eq(_l4725, _r4725)); }); pn_truthy(_a4724) ? (({ PVal _l4726 = ({ PVal _l4727 = pv_i; PVal _r4727 = pn_int(1LL); pn_add(_l4727, _r4727); }); PVal _r4726 = pv_n; pn_bool(pn_cmp(_l4726, _r4726) < 0); })) : _a4724; }); pn_truthy(_a4723) ? (({ PVal _l4728 = pn_get(pv_line, ({ PVal _l4729 = pv_i; PVal _r4729 = pn_int(1LL); pn_add(_l4729, _r4729); })); PVal _r4728 = pn_str("/"); pn_bool(pn_eq(_l4728, _r4728)); })) : _a4723; }))) {
+      break;
+    }
+    if (pn_truthy(({ PVal _a4730 = ({ PVal _a4731 = ({ PVal _l4732 = pv_ch; PVal _r4732 = pn_str("/"); pn_bool(pn_eq(_l4732, _r4732)); }); pn_truthy(_a4731) ? (({ PVal _l4733 = ({ PVal _l4734 = pv_i; PVal _r4734 = pn_int(1LL); pn_add(_l4734, _r4734); }); PVal _r4733 = pv_n; pn_bool(pn_cmp(_l4733, _r4733) < 0); })) : _a4731; }); pn_truthy(_a4730) ? (({ PVal _l4735 = pn_get(pv_line, ({ PVal _l4736 = pv_i; PVal _r4736 = pn_int(1LL); pn_add(_l4736, _r4736); })); PVal _r4735 = pn_str("*"); pn_bool(pn_eq(_l4735, _r4735)); })) : _a4730; }))) {
+      pv_blk = pn_bool(1);
+      pv_i = ({ PVal _l4737 = pv_i; PVal _r4737 = pn_int(2LL); pn_add(_l4737, _r4737); });
+      continue;
+    }
+    if (pn_truthy(({ PVal _l4738 = pv_ch; PVal _r4738 = pn_str("#"); pn_bool(pn_eq(_l4738, _r4738)); }))) {
+      break;
+    }
+    if (pn_truthy(({ PVal _l4739 = pv_ch; PVal _r4739 = pn_str("\""); pn_bool(pn_eq(_l4739, _r4739)); }))) {
+      pv_in_str = pn_bool(1);
+      pv_saw_other = pn_bool(1);
+      pv_i = ({ PVal _l4740 = pv_i; PVal _r4740 = pn_int(1LL); pn_add(_l4740, _r4740); });
+      continue;
+    }
+    if (pn_truthy(({ PVal _o4741 = ({ PVal _l4742 = pv_ch; PVal _r4742 = pn_str("{"); pn_bool(pn_eq(_l4742, _r4742)); }); pn_truthy(_o4741) ? _o4741 : (({ PVal _l4743 = pv_ch; PVal _r4743 = pn_str("["); pn_bool(pn_eq(_l4743, _r4743)); })); }))) {
+      pv_saw_other = pn_bool(1);
+      pv_opens = ({ PVal _l4744 = pv_opens; PVal _r4744 = pn_int(1LL); pn_add(_l4744, _r4744); });
+    } else {
+      if (pn_truthy(({ PVal _o4745 = ({ PVal _l4746 = pv_ch; PVal _r4746 = pn_str("}"); pn_bool(pn_eq(_l4746, _r4746)); }); pn_truthy(_o4745) ? _o4745 : (({ PVal _l4747 = pv_ch; PVal _r4747 = pn_str("]"); pn_bool(pn_eq(_l4747, _r4747)); })); }))) {
+        if (pn_truthy(pn_bool(!pn_truthy(pv_saw_other)))) {
+          pv_lead_closes = ({ PVal _l4748 = pv_lead_closes; PVal _r4748 = pn_int(1LL); pn_add(_l4748, _r4748); });
+        } else {
+          if (pn_truthy(({ PVal _l4749 = pv_opens; PVal _r4749 = pn_int(0LL); pn_bool(pn_cmp(_l4749, _r4749) > 0); }))) {
+            pv_opens = ({ PVal _l4750 = pv_opens; PVal _r4750 = pn_int(1LL); pn_sub(_l4750, _r4750); });
+          } else {
+            pv_closes = ({ PVal _l4751 = pv_closes; PVal _r4751 = pn_int(1LL); pn_add(_l4751, _r4751); });
+          }
+        }
+      } else {
+        if (pn_truthy(({ PVal _a4752 = ({ PVal _l4753 = pv_ch; PVal _r4753 = pn_str(" "); pn_bool(!pn_eq(_l4753, _r4753)); }); pn_truthy(_a4752) ? (({ PVal _l4754 = pv_ch; PVal _r4754 = pn_str("\t"); pn_bool(!pn_eq(_l4754, _r4754)); })) : _a4752; }))) {
+          pv_saw_other = pn_bool(1);
+        }
+      }
+    }
+    pv_i = ({ PVal _l4755 = pv_i; PVal _r4755 = pn_int(1LL); pn_add(_l4755, _r4755); });
+  }
+  { PVal _rv = ({ PVal _d4756 = pn_dict_new(); pn_dict_set(_d4756, pn_str("opens"), pv_opens); pn_dict_set(_d4756, pn_str("closes"), pv_closes); pn_dict_set(_d4756, pn_str("lead_closes"), pv_lead_closes); pn_dict_set(_d4756, pn_str("in_block"), pv_blk); _d4756; }); return _rv; }
+  return pn_null();
+}
+
 static PVal pf_format_source(PVal pv_source) {
   PVal pv_lines = pn_split(pv_source, pn_str("\n"));
   PVal pv_out = pn_list_new();
   PVal pv_blank_run = pn_int(0LL);
+  PVal pv_depth = pn_int(0LL);
+  PVal pv_in_block = pn_bool(0);
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l4690 = pv_i; PVal _r4690 = pn_len(pv_lines); pn_bool(pn_cmp(_l4690, _r4690) < 0); }))) {
-    PVal pv_line = pn_get(pv_lines, pv_i);
-    PVal pv_end = pn_len(pv_line);
-    while (pn_truthy(({ PVal _a4691 = ({ PVal _l4692 = pv_end; PVal _r4692 = pn_int(0LL); pn_bool(pn_cmp(_l4692, _r4692) > 0); }); pn_truthy(_a4691) ? (({ PVal _o4693 = ({ PVal _o4694 = ({ PVal _l4695 = pn_get(pv_line, ({ PVal _l4696 = pv_end; PVal _r4696 = pn_int(1LL); pn_sub(_l4696, _r4696); })); PVal _r4695 = pn_str(" "); pn_bool(pn_eq(_l4695, _r4695)); }); pn_truthy(_o4694) ? _o4694 : (({ PVal _l4697 = pn_get(pv_line, ({ PVal _l4698 = pv_end; PVal _r4698 = pn_int(1LL); pn_sub(_l4698, _r4698); })); PVal _r4697 = pn_str("\t"); pn_bool(pn_eq(_l4697, _r4697)); })); }); pn_truthy(_o4693) ? _o4693 : (({ PVal _l4699 = pn_get(pv_line, ({ PVal _l4700 = pv_end; PVal _r4700 = pn_int(1LL); pn_sub(_l4700, _r4700); })); PVal _r4699 = pn_str("\r"); pn_bool(pn_eq(_l4699, _r4699)); })); })) : _a4691; }))) {
-      pv_end = ({ PVal _l4701 = pv_end; PVal _r4701 = pn_int(1LL); pn_sub(_l4701, _r4701); });
-    }
-    pv_line = pn_substring(pv_line, pn_int(0LL), pv_end);
-    if (pn_truthy(({ PVal _l4702 = pn_len(pv_line); PVal _r4702 = pn_int(0LL); pn_bool(pn_eq(_l4702, _r4702)); }))) {
-      pv_blank_run = ({ PVal _l4703 = pv_blank_run; PVal _r4703 = pn_int(1LL); pn_add(_l4703, _r4703); });
-      if (pn_truthy(({ PVal _a4704 = ({ PVal _l4705 = pv_blank_run; PVal _r4705 = pn_int(1LL); pn_bool(pn_cmp(_l4705, _r4705) <= 0); }); pn_truthy(_a4704) ? (({ PVal _l4706 = pn_len(pv_out); PVal _r4706 = pn_int(0LL); pn_bool(pn_cmp(_l4706, _r4706) > 0); })) : _a4704; }))) {
+  while (pn_truthy(({ PVal _l4757 = pv_i; PVal _r4757 = pn_len(pv_lines); pn_bool(pn_cmp(_l4757, _r4757) < 0); }))) {
+    PVal pv_raw = pf_fmt_rtrim(pn_get(pv_lines, pv_i));
+    PVal pv_trimmed = pf_fmt_ltrim(pv_raw);
+    if (pn_truthy(({ PVal _l4758 = pn_len(pv_trimmed); PVal _r4758 = pn_int(0LL); pn_bool(pn_eq(_l4758, _r4758)); }))) {
+      pv_blank_run = ({ PVal _l4759 = pv_blank_run; PVal _r4759 = pn_int(1LL); pn_add(_l4759, _r4759); });
+      if (pn_truthy(({ PVal _a4760 = ({ PVal _l4761 = pv_blank_run; PVal _r4761 = pn_int(1LL); pn_bool(pn_cmp(_l4761, _r4761) <= 0); }); pn_truthy(_a4760) ? (({ PVal _l4762 = pn_len(pv_out); PVal _r4762 = pn_int(0LL); pn_bool(pn_cmp(_l4762, _r4762) > 0); })) : _a4760; }))) {
         (void)(pn_list_push(pv_out, pn_str("")));
       }
-    } else {
-      pv_blank_run = pn_int(0LL);
-      (void)(pn_list_push(pv_out, pv_line));
+      pv_i = ({ PVal _l4763 = pv_i; PVal _r4763 = pn_int(1LL); pn_add(_l4763, _r4763); });
+      continue;
     }
-    pv_i = ({ PVal _l4707 = pv_i; PVal _r4707 = pn_int(1LL); pn_add(_l4707, _r4707); });
+    pv_blank_run = pn_int(0LL);
+    if (pn_truthy(pv_in_block)) {
+      PVal pv_st = pf_fmt_scan_line(pv_raw, pn_bool(1));
+      pv_in_block = pn_get(pv_st, pn_str("in_block"));
+      (void)(pn_list_push(pv_out, pv_raw));
+      pv_i = ({ PVal _l4764 = pv_i; PVal _r4764 = pn_int(1LL); pn_add(_l4764, _r4764); });
+      continue;
+    }
+    PVal pv_st = pf_fmt_scan_line(pv_trimmed, pn_bool(0));
+    PVal pv_line_depth = ({ PVal _l4765 = pv_depth; PVal _r4765 = pn_get(pv_st, pn_str("lead_closes")); pn_sub(_l4765, _r4765); });
+    if (pn_truthy(({ PVal _l4766 = pv_line_depth; PVal _r4766 = pn_int(0LL); pn_bool(pn_cmp(_l4766, _r4766) < 0); }))) {
+      pv_line_depth = pn_int(0LL);
+    }
+    (void)(pn_list_push(pv_out, ({ PVal _l4767 = pf_fmt_repeat_spaces(({ PVal _l4768 = pv_line_depth; PVal _r4768 = pn_int(4LL); pn_mul(_l4768, _r4768); })); PVal _r4767 = pv_trimmed; pn_add(_l4767, _r4767); })));
+    pv_depth = ({ PVal _l4769 = ({ PVal _l4770 = pv_line_depth; PVal _r4770 = pn_get(pv_st, pn_str("opens")); pn_add(_l4770, _r4770); }); PVal _r4769 = pn_get(pv_st, pn_str("closes")); pn_sub(_l4769, _r4769); });
+    if (pn_truthy(({ PVal _l4771 = pv_depth; PVal _r4771 = pn_int(0LL); pn_bool(pn_cmp(_l4771, _r4771) < 0); }))) {
+      pv_depth = pn_int(0LL);
+    }
+    pv_in_block = pn_get(pv_st, pn_str("in_block"));
+    pv_i = ({ PVal _l4772 = pv_i; PVal _r4772 = pn_int(1LL); pn_add(_l4772, _r4772); });
   }
-  while (pn_truthy(({ PVal _a4708 = ({ PVal _l4709 = pn_len(pv_out); PVal _r4709 = pn_int(0LL); pn_bool(pn_cmp(_l4709, _r4709) > 0); }); pn_truthy(_a4708) ? (({ PVal _l4710 = pn_get(pv_out, ({ PVal _l4711 = pn_len(pv_out); PVal _r4711 = pn_int(1LL); pn_sub(_l4711, _r4711); })); PVal _r4710 = pn_str(""); pn_bool(pn_eq(_l4710, _r4710)); })) : _a4708; }))) {
+  while (pn_truthy(({ PVal _a4773 = ({ PVal _l4774 = pn_len(pv_out); PVal _r4774 = pn_int(0LL); pn_bool(pn_cmp(_l4774, _r4774) > 0); }); pn_truthy(_a4773) ? (({ PVal _l4775 = pn_get(pv_out, ({ PVal _l4776 = pn_len(pv_out); PVal _r4776 = pn_int(1LL); pn_sub(_l4776, _r4776); })); PVal _r4775 = pn_str(""); pn_bool(pn_eq(_l4775, _r4775)); })) : _a4773; }))) {
     (void)(pn_list_pop(pv_out));
   }
-  { PVal _rv = ({ PVal _l4712 = pn_join(pv_out, pn_str("\n")); PVal _r4712 = pn_str("\n"); pn_add(_l4712, _r4712); }); return _rv; }
+  { PVal _rv = ({ PVal _l4777 = pn_join(pv_out, pn_str("\n")); PVal _r4777 = pn_str("\n"); pn_add(_l4777, _r4777); }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mj_hex_val(PVal pv_ch) {
   PVal pv_c = pn_ord(pv_ch);
-  if (pn_truthy(({ PVal _a4713 = ({ PVal _l4714 = pv_c; PVal _r4714 = pn_int(48LL); pn_bool(pn_cmp(_l4714, _r4714) >= 0); }); pn_truthy(_a4713) ? (({ PVal _l4715 = pv_c; PVal _r4715 = pn_int(57LL); pn_bool(pn_cmp(_l4715, _r4715) <= 0); })) : _a4713; }))) {
-    { PVal _rv = ({ PVal _l4716 = pv_c; PVal _r4716 = pn_int(48LL); pn_sub(_l4716, _r4716); }); return _rv; }
+  if (pn_truthy(({ PVal _a4778 = ({ PVal _l4779 = pv_c; PVal _r4779 = pn_int(48LL); pn_bool(pn_cmp(_l4779, _r4779) >= 0); }); pn_truthy(_a4778) ? (({ PVal _l4780 = pv_c; PVal _r4780 = pn_int(57LL); pn_bool(pn_cmp(_l4780, _r4780) <= 0); })) : _a4778; }))) {
+    { PVal _rv = ({ PVal _l4781 = pv_c; PVal _r4781 = pn_int(48LL); pn_sub(_l4781, _r4781); }); return _rv; }
   }
-  if (pn_truthy(({ PVal _a4717 = ({ PVal _l4718 = pv_c; PVal _r4718 = pn_int(65LL); pn_bool(pn_cmp(_l4718, _r4718) >= 0); }); pn_truthy(_a4717) ? (({ PVal _l4719 = pv_c; PVal _r4719 = pn_int(70LL); pn_bool(pn_cmp(_l4719, _r4719) <= 0); })) : _a4717; }))) {
-    { PVal _rv = ({ PVal _l4720 = pv_c; PVal _r4720 = pn_int(55LL); pn_sub(_l4720, _r4720); }); return _rv; }
+  if (pn_truthy(({ PVal _a4782 = ({ PVal _l4783 = pv_c; PVal _r4783 = pn_int(65LL); pn_bool(pn_cmp(_l4783, _r4783) >= 0); }); pn_truthy(_a4782) ? (({ PVal _l4784 = pv_c; PVal _r4784 = pn_int(70LL); pn_bool(pn_cmp(_l4784, _r4784) <= 0); })) : _a4782; }))) {
+    { PVal _rv = ({ PVal _l4785 = pv_c; PVal _r4785 = pn_int(55LL); pn_sub(_l4785, _r4785); }); return _rv; }
   }
-  if (pn_truthy(({ PVal _a4721 = ({ PVal _l4722 = pv_c; PVal _r4722 = pn_int(97LL); pn_bool(pn_cmp(_l4722, _r4722) >= 0); }); pn_truthy(_a4721) ? (({ PVal _l4723 = pv_c; PVal _r4723 = pn_int(102LL); pn_bool(pn_cmp(_l4723, _r4723) <= 0); })) : _a4721; }))) {
-    { PVal _rv = ({ PVal _l4724 = pv_c; PVal _r4724 = pn_int(87LL); pn_sub(_l4724, _r4724); }); return _rv; }
+  if (pn_truthy(({ PVal _a4786 = ({ PVal _l4787 = pv_c; PVal _r4787 = pn_int(97LL); pn_bool(pn_cmp(_l4787, _r4787) >= 0); }); pn_truthy(_a4786) ? (({ PVal _l4788 = pv_c; PVal _r4788 = pn_int(102LL); pn_bool(pn_cmp(_l4788, _r4788) <= 0); })) : _a4786; }))) {
+    { PVal _rv = ({ PVal _l4789 = pv_c; PVal _r4789 = pn_int(87LL); pn_sub(_l4789, _r4789); }); return _rv; }
   }
   { PVal _rv = pn_neg(pn_int(1LL)); return _rv; }
   return pn_null();
@@ -6917,41 +7051,41 @@ static PVal pf_mj_hex_val(PVal pv_ch) {
 
 static PVal pf_mj_hex2(PVal pv_n) {
   PVal pv_h = pn_str("0123456789abcdef");
-  { PVal _rv = ({ PVal _l4725 = pn_get(pv_h, ({ PVal _l4726 = ({ PVal _l4727 = pv_n; PVal _r4727 = pn_int(16LL); pn_fdiv(_l4727, _r4727); }); PVal _r4726 = pn_int(16LL); pn_mod(_l4726, _r4726); })); PVal _r4725 = pn_get(pv_h, ({ PVal _l4728 = pv_n; PVal _r4728 = pn_int(16LL); pn_mod(_l4728, _r4728); })); pn_add(_l4725, _r4725); }); return _rv; }
+  { PVal _rv = ({ PVal _l4790 = pn_get(pv_h, ({ PVal _l4791 = ({ PVal _l4792 = pv_n; PVal _r4792 = pn_int(16LL); pn_fdiv(_l4792, _r4792); }); PVal _r4791 = pn_int(16LL); pn_mod(_l4791, _r4791); })); PVal _r4790 = pn_get(pv_h, ({ PVal _l4793 = pv_n; PVal _r4793 = pn_int(16LL); pn_mod(_l4793, _r4793); })); pn_add(_l4790, _r4790); }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mj_esc(PVal pv_text) {
   PVal pv_out = pn_str("");
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l4729 = pv_i; PVal _r4729 = pn_len(pv_text); pn_bool(pn_cmp(_l4729, _r4729) < 0); }))) {
+  while (pn_truthy(({ PVal _l4794 = pv_i; PVal _r4794 = pn_len(pv_text); pn_bool(pn_cmp(_l4794, _r4794) < 0); }))) {
     PVal pv_ch = pn_get(pv_text, pv_i);
     PVal pv_code = pn_ord(pv_ch);
-    if (pn_truthy(({ PVal _l4730 = pv_ch; PVal _r4730 = pn_str("\\"); pn_bool(pn_eq(_l4730, _r4730)); }))) {
-      pv_out = ({ PVal _l4731 = pv_out; PVal _r4731 = pn_str("\\\\"); pn_add(_l4731, _r4731); });
+    if (pn_truthy(({ PVal _l4795 = pv_ch; PVal _r4795 = pn_str("\\"); pn_bool(pn_eq(_l4795, _r4795)); }))) {
+      pv_out = ({ PVal _l4796 = pv_out; PVal _r4796 = pn_str("\\\\"); pn_add(_l4796, _r4796); });
     } else {
-      if (pn_truthy(({ PVal _l4732 = pv_ch; PVal _r4732 = pn_str("\""); pn_bool(pn_eq(_l4732, _r4732)); }))) {
-        pv_out = ({ PVal _l4733 = pv_out; PVal _r4733 = pn_str("\\\""); pn_add(_l4733, _r4733); });
+      if (pn_truthy(({ PVal _l4797 = pv_ch; PVal _r4797 = pn_str("\""); pn_bool(pn_eq(_l4797, _r4797)); }))) {
+        pv_out = ({ PVal _l4798 = pv_out; PVal _r4798 = pn_str("\\\""); pn_add(_l4798, _r4798); });
       } else {
-        if (pn_truthy(({ PVal _l4734 = pv_ch; PVal _r4734 = pn_str("\n"); pn_bool(pn_eq(_l4734, _r4734)); }))) {
-          pv_out = ({ PVal _l4735 = pv_out; PVal _r4735 = pn_str("\\n"); pn_add(_l4735, _r4735); });
+        if (pn_truthy(({ PVal _l4799 = pv_ch; PVal _r4799 = pn_str("\n"); pn_bool(pn_eq(_l4799, _r4799)); }))) {
+          pv_out = ({ PVal _l4800 = pv_out; PVal _r4800 = pn_str("\\n"); pn_add(_l4800, _r4800); });
         } else {
-          if (pn_truthy(({ PVal _l4736 = pv_ch; PVal _r4736 = pn_str("\r"); pn_bool(pn_eq(_l4736, _r4736)); }))) {
-            pv_out = ({ PVal _l4737 = pv_out; PVal _r4737 = pn_str("\\r"); pn_add(_l4737, _r4737); });
+          if (pn_truthy(({ PVal _l4801 = pv_ch; PVal _r4801 = pn_str("\r"); pn_bool(pn_eq(_l4801, _r4801)); }))) {
+            pv_out = ({ PVal _l4802 = pv_out; PVal _r4802 = pn_str("\\r"); pn_add(_l4802, _r4802); });
           } else {
-            if (pn_truthy(({ PVal _l4738 = pv_ch; PVal _r4738 = pn_str("\t"); pn_bool(pn_eq(_l4738, _r4738)); }))) {
-              pv_out = ({ PVal _l4739 = pv_out; PVal _r4739 = pn_str("\\t"); pn_add(_l4739, _r4739); });
+            if (pn_truthy(({ PVal _l4803 = pv_ch; PVal _r4803 = pn_str("\t"); pn_bool(pn_eq(_l4803, _r4803)); }))) {
+              pv_out = ({ PVal _l4804 = pv_out; PVal _r4804 = pn_str("\\t"); pn_add(_l4804, _r4804); });
             } else {
-              if (pn_truthy(({ PVal _l4740 = pv_code; PVal _r4740 = pn_int(8LL); pn_bool(pn_eq(_l4740, _r4740)); }))) {
-                pv_out = ({ PVal _l4741 = pv_out; PVal _r4741 = pn_str("\\b"); pn_add(_l4741, _r4741); });
+              if (pn_truthy(({ PVal _l4805 = pv_code; PVal _r4805 = pn_int(8LL); pn_bool(pn_eq(_l4805, _r4805)); }))) {
+                pv_out = ({ PVal _l4806 = pv_out; PVal _r4806 = pn_str("\\b"); pn_add(_l4806, _r4806); });
               } else {
-                if (pn_truthy(({ PVal _l4742 = pv_code; PVal _r4742 = pn_int(12LL); pn_bool(pn_eq(_l4742, _r4742)); }))) {
-                  pv_out = ({ PVal _l4743 = pv_out; PVal _r4743 = pn_str("\\f"); pn_add(_l4743, _r4743); });
+                if (pn_truthy(({ PVal _l4807 = pv_code; PVal _r4807 = pn_int(12LL); pn_bool(pn_eq(_l4807, _r4807)); }))) {
+                  pv_out = ({ PVal _l4808 = pv_out; PVal _r4808 = pn_str("\\f"); pn_add(_l4808, _r4808); });
                 } else {
-                  if (pn_truthy(({ PVal _a4744 = ({ PVal _l4745 = pv_code; PVal _r4745 = pn_int(0LL); pn_bool(pn_cmp(_l4745, _r4745) >= 0); }); pn_truthy(_a4744) ? (({ PVal _l4746 = pv_code; PVal _r4746 = pn_int(32LL); pn_bool(pn_cmp(_l4746, _r4746) < 0); })) : _a4744; }))) {
-                    pv_out = ({ PVal _l4747 = ({ PVal _l4748 = pv_out; PVal _r4748 = pn_str("\\u00"); pn_add(_l4748, _r4748); }); PVal _r4747 = pf_mj_hex2(pv_code); pn_add(_l4747, _r4747); });
+                  if (pn_truthy(({ PVal _a4809 = ({ PVal _l4810 = pv_code; PVal _r4810 = pn_int(0LL); pn_bool(pn_cmp(_l4810, _r4810) >= 0); }); pn_truthy(_a4809) ? (({ PVal _l4811 = pv_code; PVal _r4811 = pn_int(32LL); pn_bool(pn_cmp(_l4811, _r4811) < 0); })) : _a4809; }))) {
+                    pv_out = ({ PVal _l4812 = ({ PVal _l4813 = pv_out; PVal _r4813 = pn_str("\\u00"); pn_add(_l4813, _r4813); }); PVal _r4812 = pf_mj_hex2(pv_code); pn_add(_l4812, _r4812); });
                   } else {
-                    pv_out = ({ PVal _l4749 = pv_out; PVal _r4749 = pv_ch; pn_add(_l4749, _r4749); });
+                    pv_out = ({ PVal _l4814 = pv_out; PVal _r4814 = pv_ch; pn_add(_l4814, _r4814); });
                   }
                 }
               }
@@ -6968,36 +7102,36 @@ static PVal pf_mj_esc(PVal pv_text) {
 
 static PVal pf_mj_dump(PVal pv_v) {
   PVal pv_t = pn_type_of(pv_v);
-  if (pn_truthy(({ PVal _l4750 = pv_t; PVal _r4750 = pn_str("null"); pn_bool(pn_eq(_l4750, _r4750)); }))) {
+  if (pn_truthy(({ PVal _l4815 = pv_t; PVal _r4815 = pn_str("null"); pn_bool(pn_eq(_l4815, _r4815)); }))) {
     { PVal _rv = pn_str("null"); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4751 = pv_t; PVal _r4751 = pn_str("bool"); pn_bool(pn_eq(_l4751, _r4751)); }))) {
+  if (pn_truthy(({ PVal _l4816 = pv_t; PVal _r4816 = pn_str("bool"); pn_bool(pn_eq(_l4816, _r4816)); }))) {
     if (pn_truthy(pv_v)) {
       { PVal _rv = pn_str("true"); return _rv; }
     }
     { PVal _rv = pn_str("false"); return _rv; }
   }
-  if (pn_truthy(({ PVal _o4752 = ({ PVal _l4753 = pv_t; PVal _r4753 = pn_str("int"); pn_bool(pn_eq(_l4753, _r4753)); }); pn_truthy(_o4752) ? _o4752 : (({ PVal _l4754 = pv_t; PVal _r4754 = pn_str("float"); pn_bool(pn_eq(_l4754, _r4754)); })); }))) {
+  if (pn_truthy(({ PVal _o4817 = ({ PVal _l4818 = pv_t; PVal _r4818 = pn_str("int"); pn_bool(pn_eq(_l4818, _r4818)); }); pn_truthy(_o4817) ? _o4817 : (({ PVal _l4819 = pv_t; PVal _r4819 = pn_str("float"); pn_bool(pn_eq(_l4819, _r4819)); })); }))) {
     { PVal _rv = pn_to_str(pv_v); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4755 = pv_t; PVal _r4755 = pn_str("string"); pn_bool(pn_eq(_l4755, _r4755)); }))) {
-    { PVal _rv = ({ PVal _l4756 = ({ PVal _l4757 = pn_str("\""); PVal _r4757 = pf_mj_esc(pv_v); pn_add(_l4757, _r4757); }); PVal _r4756 = pn_str("\""); pn_add(_l4756, _r4756); }); return _rv; }
+  if (pn_truthy(({ PVal _l4820 = pv_t; PVal _r4820 = pn_str("string"); pn_bool(pn_eq(_l4820, _r4820)); }))) {
+    { PVal _rv = ({ PVal _l4821 = ({ PVal _l4822 = pn_str("\""); PVal _r4822 = pf_mj_esc(pv_v); pn_add(_l4822, _r4822); }); PVal _r4821 = pn_str("\""); pn_add(_l4821, _r4821); }); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4758 = pv_t; PVal _r4758 = pn_str("array"); pn_bool(pn_eq(_l4758, _r4758)); }))) {
+  if (pn_truthy(({ PVal _l4823 = pv_t; PVal _r4823 = pn_str("array"); pn_bool(pn_eq(_l4823, _r4823)); }))) {
     PVal pv_ps = pn_list_new();
     PVal pv_i = pn_int(0LL);
-    while (pn_truthy(({ PVal _l4759 = pv_i; PVal _r4759 = pn_len(pv_v); pn_bool(pn_cmp(_l4759, _r4759) < 0); }))) {
+    while (pn_truthy(({ PVal _l4824 = pv_i; PVal _r4824 = pn_len(pv_v); pn_bool(pn_cmp(_l4824, _r4824) < 0); }))) {
       (void)(pn_list_push(pv_ps, pf_mj_dump(pn_get(pv_v, pv_i))));
       pv_i = pn_add(pv_i, pn_int(1LL));
     }
-    { PVal _rv = ({ PVal _l4760 = ({ PVal _l4761 = pn_str("["); PVal _r4761 = pn_join(pv_ps, pn_str(",")); pn_add(_l4761, _r4761); }); PVal _r4760 = pn_str("]"); pn_add(_l4760, _r4760); }); return _rv; }
+    { PVal _rv = ({ PVal _l4825 = ({ PVal _l4826 = pn_str("["); PVal _r4826 = pn_join(pv_ps, pn_str(",")); pn_add(_l4826, _r4826); }); PVal _r4825 = pn_str("]"); pn_add(_l4825, _r4825); }); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4762 = pv_t; PVal _r4762 = pn_str("dict"); pn_bool(pn_eq(_l4762, _r4762)); }))) {
+  if (pn_truthy(({ PVal _l4827 = pv_t; PVal _r4827 = pn_str("dict"); pn_bool(pn_eq(_l4827, _r4827)); }))) {
     PVal pv_ps = pn_list_new();
-    { PVal _it4763 = pn_iter_keys(pv_v); for (int64_t _i4763 = 0; _i4763 < _it4763.u.l->len; _i4763++) { PVal pv_k = _it4763.u.l->items[_i4763];
-      (void)(pn_list_push(pv_ps, ({ PVal _l4764 = ({ PVal _l4765 = ({ PVal _l4766 = pn_str("\""); PVal _r4766 = pf_mj_esc(pn_to_str(pv_k)); pn_add(_l4766, _r4766); }); PVal _r4765 = pn_str("\":"); pn_add(_l4765, _r4765); }); PVal _r4764 = pf_mj_dump(pn_get(pv_v, pv_k)); pn_add(_l4764, _r4764); })));
+    { PVal _it4828 = pn_iter_keys(pv_v); for (int64_t _i4828 = 0; _i4828 < _it4828.u.l->len; _i4828++) { PVal pv_k = _it4828.u.l->items[_i4828];
+      (void)(pn_list_push(pv_ps, ({ PVal _l4829 = ({ PVal _l4830 = ({ PVal _l4831 = pn_str("\""); PVal _r4831 = pf_mj_esc(pn_to_str(pv_k)); pn_add(_l4831, _r4831); }); PVal _r4830 = pn_str("\":"); pn_add(_l4830, _r4830); }); PVal _r4829 = pf_mj_dump(pn_get(pv_v, pv_k)); pn_add(_l4829, _r4829); })));
     } }
-    { PVal _rv = ({ PVal _l4767 = ({ PVal _l4768 = pn_str("{"); PVal _r4768 = pn_join(pv_ps, pn_str(",")); pn_add(_l4768, _r4768); }); PVal _r4767 = pn_str("}"); pn_add(_l4767, _r4767); }); return _rv; }
+    { PVal _rv = ({ PVal _l4832 = ({ PVal _l4833 = pn_str("{"); PVal _r4833 = pn_join(pv_ps, pn_str(",")); pn_add(_l4833, _r4833); }); PVal _r4832 = pn_str("}"); pn_add(_l4832, _r4832); }); return _rv; }
   }
   { PVal _rv = pn_str("null"); return _rv; }
   return pn_null();
@@ -7006,10 +7140,10 @@ static PVal pf_mj_dump(PVal pv_v) {
 static PVal pf_mj_skip(PVal pv_p) {
   PVal pv_s = pn_get(pv_p, pn_str("s"));
   PVal pv_n = pn_get(pv_p, pn_str("n"));
-  while (pn_truthy(({ PVal _l4769 = pn_get(pv_p, pn_str("i")); PVal _r4769 = pv_n; pn_bool(pn_cmp(_l4769, _r4769) < 0); }))) {
+  while (pn_truthy(({ PVal _l4834 = pn_get(pv_p, pn_str("i")); PVal _r4834 = pv_n; pn_bool(pn_cmp(_l4834, _r4834) < 0); }))) {
     PVal pv_ch = pn_get(pv_s, pn_get(pv_p, pn_str("i")));
-    if (pn_truthy(({ PVal _o4770 = ({ PVal _o4771 = ({ PVal _o4772 = ({ PVal _l4773 = pv_ch; PVal _r4773 = pn_str(" "); pn_bool(pn_eq(_l4773, _r4773)); }); pn_truthy(_o4772) ? _o4772 : (({ PVal _l4774 = pv_ch; PVal _r4774 = pn_str("\t"); pn_bool(pn_eq(_l4774, _r4774)); })); }); pn_truthy(_o4771) ? _o4771 : (({ PVal _l4775 = pv_ch; PVal _r4775 = pn_str("\r"); pn_bool(pn_eq(_l4775, _r4775)); })); }); pn_truthy(_o4770) ? _o4770 : (({ PVal _l4776 = pv_ch; PVal _r4776 = pn_str("\n"); pn_bool(pn_eq(_l4776, _r4776)); })); }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4777 = pn_get(pv_p, pn_str("i")); PVal _r4777 = pn_int(1LL); pn_add(_l4777, _r4777); }));
+    if (pn_truthy(({ PVal _o4835 = ({ PVal _o4836 = ({ PVal _o4837 = ({ PVal _l4838 = pv_ch; PVal _r4838 = pn_str(" "); pn_bool(pn_eq(_l4838, _r4838)); }); pn_truthy(_o4837) ? _o4837 : (({ PVal _l4839 = pv_ch; PVal _r4839 = pn_str("\t"); pn_bool(pn_eq(_l4839, _r4839)); })); }); pn_truthy(_o4836) ? _o4836 : (({ PVal _l4840 = pv_ch; PVal _r4840 = pn_str("\r"); pn_bool(pn_eq(_l4840, _r4840)); })); }); pn_truthy(_o4835) ? _o4835 : (({ PVal _l4841 = pv_ch; PVal _r4841 = pn_str("\n"); pn_bool(pn_eq(_l4841, _r4841)); })); }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4842 = pn_get(pv_p, pn_str("i")); PVal _r4842 = pn_int(1LL); pn_add(_l4842, _r4842); }));
     } else {
       break;
     }
@@ -7020,72 +7154,72 @@ static PVal pf_mj_skip(PVal pv_p) {
 static PVal pf_mj_str(PVal pv_p) {
   PVal pv_s = pn_get(pv_p, pn_str("s"));
   PVal pv_n = pn_get(pv_p, pn_str("n"));
-  pn_set(pv_p, pn_str("i"), ({ PVal _l4778 = pn_get(pv_p, pn_str("i")); PVal _r4778 = pn_int(1LL); pn_add(_l4778, _r4778); }));
+  pn_set(pv_p, pn_str("i"), ({ PVal _l4843 = pn_get(pv_p, pn_str("i")); PVal _r4843 = pn_int(1LL); pn_add(_l4843, _r4843); }));
   PVal pv_out = pn_str("");
-  while (pn_truthy(({ PVal _l4779 = pn_get(pv_p, pn_str("i")); PVal _r4779 = pv_n; pn_bool(pn_cmp(_l4779, _r4779) < 0); }))) {
+  while (pn_truthy(({ PVal _l4844 = pn_get(pv_p, pn_str("i")); PVal _r4844 = pv_n; pn_bool(pn_cmp(_l4844, _r4844) < 0); }))) {
     PVal pv_ch = pn_get(pv_s, pn_get(pv_p, pn_str("i")));
-    if (pn_truthy(({ PVal _a4780 = ({ PVal _l4781 = pv_ch; PVal _r4781 = pn_str("\\"); pn_bool(pn_eq(_l4781, _r4781)); }); pn_truthy(_a4780) ? (({ PVal _l4782 = ({ PVal _l4783 = pn_get(pv_p, pn_str("i")); PVal _r4783 = pn_int(1LL); pn_add(_l4783, _r4783); }); PVal _r4782 = pv_n; pn_bool(pn_cmp(_l4782, _r4782) < 0); })) : _a4780; }))) {
-      PVal pv_nx = pn_get(pv_s, ({ PVal _l4784 = pn_get(pv_p, pn_str("i")); PVal _r4784 = pn_int(1LL); pn_add(_l4784, _r4784); }));
-      if (pn_truthy(({ PVal _l4785 = pv_nx; PVal _r4785 = pn_str("n"); pn_bool(pn_eq(_l4785, _r4785)); }))) {
-        pv_out = ({ PVal _l4786 = pv_out; PVal _r4786 = pn_str("\n"); pn_add(_l4786, _r4786); });
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4787 = pn_get(pv_p, pn_str("i")); PVal _r4787 = pn_int(2LL); pn_add(_l4787, _r4787); }));
+    if (pn_truthy(({ PVal _a4845 = ({ PVal _l4846 = pv_ch; PVal _r4846 = pn_str("\\"); pn_bool(pn_eq(_l4846, _r4846)); }); pn_truthy(_a4845) ? (({ PVal _l4847 = ({ PVal _l4848 = pn_get(pv_p, pn_str("i")); PVal _r4848 = pn_int(1LL); pn_add(_l4848, _r4848); }); PVal _r4847 = pv_n; pn_bool(pn_cmp(_l4847, _r4847) < 0); })) : _a4845; }))) {
+      PVal pv_nx = pn_get(pv_s, ({ PVal _l4849 = pn_get(pv_p, pn_str("i")); PVal _r4849 = pn_int(1LL); pn_add(_l4849, _r4849); }));
+      if (pn_truthy(({ PVal _l4850 = pv_nx; PVal _r4850 = pn_str("n"); pn_bool(pn_eq(_l4850, _r4850)); }))) {
+        pv_out = ({ PVal _l4851 = pv_out; PVal _r4851 = pn_str("\n"); pn_add(_l4851, _r4851); });
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4852 = pn_get(pv_p, pn_str("i")); PVal _r4852 = pn_int(2LL); pn_add(_l4852, _r4852); }));
         continue;
       }
-      if (pn_truthy(({ PVal _l4788 = pv_nx; PVal _r4788 = pn_str("t"); pn_bool(pn_eq(_l4788, _r4788)); }))) {
-        pv_out = ({ PVal _l4789 = pv_out; PVal _r4789 = pn_str("\t"); pn_add(_l4789, _r4789); });
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4790 = pn_get(pv_p, pn_str("i")); PVal _r4790 = pn_int(2LL); pn_add(_l4790, _r4790); }));
+      if (pn_truthy(({ PVal _l4853 = pv_nx; PVal _r4853 = pn_str("t"); pn_bool(pn_eq(_l4853, _r4853)); }))) {
+        pv_out = ({ PVal _l4854 = pv_out; PVal _r4854 = pn_str("\t"); pn_add(_l4854, _r4854); });
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4855 = pn_get(pv_p, pn_str("i")); PVal _r4855 = pn_int(2LL); pn_add(_l4855, _r4855); }));
         continue;
       }
-      if (pn_truthy(({ PVal _l4791 = pv_nx; PVal _r4791 = pn_str("r"); pn_bool(pn_eq(_l4791, _r4791)); }))) {
-        pv_out = ({ PVal _l4792 = pv_out; PVal _r4792 = pn_str("\r"); pn_add(_l4792, _r4792); });
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4793 = pn_get(pv_p, pn_str("i")); PVal _r4793 = pn_int(2LL); pn_add(_l4793, _r4793); }));
+      if (pn_truthy(({ PVal _l4856 = pv_nx; PVal _r4856 = pn_str("r"); pn_bool(pn_eq(_l4856, _r4856)); }))) {
+        pv_out = ({ PVal _l4857 = pv_out; PVal _r4857 = pn_str("\r"); pn_add(_l4857, _r4857); });
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4858 = pn_get(pv_p, pn_str("i")); PVal _r4858 = pn_int(2LL); pn_add(_l4858, _r4858); }));
         continue;
       }
-      if (pn_truthy(({ PVal _l4794 = pv_nx; PVal _r4794 = pn_str("b"); pn_bool(pn_eq(_l4794, _r4794)); }))) {
-        pv_out = ({ PVal _l4795 = pv_out; PVal _r4795 = pn_chr(pn_int(8LL)); pn_add(_l4795, _r4795); });
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4796 = pn_get(pv_p, pn_str("i")); PVal _r4796 = pn_int(2LL); pn_add(_l4796, _r4796); }));
+      if (pn_truthy(({ PVal _l4859 = pv_nx; PVal _r4859 = pn_str("b"); pn_bool(pn_eq(_l4859, _r4859)); }))) {
+        pv_out = ({ PVal _l4860 = pv_out; PVal _r4860 = pn_chr(pn_int(8LL)); pn_add(_l4860, _r4860); });
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4861 = pn_get(pv_p, pn_str("i")); PVal _r4861 = pn_int(2LL); pn_add(_l4861, _r4861); }));
         continue;
       }
-      if (pn_truthy(({ PVal _l4797 = pv_nx; PVal _r4797 = pn_str("f"); pn_bool(pn_eq(_l4797, _r4797)); }))) {
-        pv_out = ({ PVal _l4798 = pv_out; PVal _r4798 = pn_chr(pn_int(12LL)); pn_add(_l4798, _r4798); });
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4799 = pn_get(pv_p, pn_str("i")); PVal _r4799 = pn_int(2LL); pn_add(_l4799, _r4799); }));
+      if (pn_truthy(({ PVal _l4862 = pv_nx; PVal _r4862 = pn_str("f"); pn_bool(pn_eq(_l4862, _r4862)); }))) {
+        pv_out = ({ PVal _l4863 = pv_out; PVal _r4863 = pn_chr(pn_int(12LL)); pn_add(_l4863, _r4863); });
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4864 = pn_get(pv_p, pn_str("i")); PVal _r4864 = pn_int(2LL); pn_add(_l4864, _r4864); }));
         continue;
       }
-      if (pn_truthy(({ PVal _a4800 = ({ PVal _l4801 = pv_nx; PVal _r4801 = pn_str("u"); pn_bool(pn_eq(_l4801, _r4801)); }); pn_truthy(_a4800) ? (({ PVal _l4802 = ({ PVal _l4803 = pn_get(pv_p, pn_str("i")); PVal _r4803 = pn_int(5LL); pn_add(_l4803, _r4803); }); PVal _r4802 = pv_n; pn_bool(pn_cmp(_l4802, _r4802) < 0); })) : _a4800; }))) {
-        PVal pv_d0 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4804 = pn_get(pv_p, pn_str("i")); PVal _r4804 = pn_int(2LL); pn_add(_l4804, _r4804); })));
-        PVal pv_d1 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4805 = pn_get(pv_p, pn_str("i")); PVal _r4805 = pn_int(3LL); pn_add(_l4805, _r4805); })));
-        PVal pv_d2 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4806 = pn_get(pv_p, pn_str("i")); PVal _r4806 = pn_int(4LL); pn_add(_l4806, _r4806); })));
-        PVal pv_d3 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4807 = pn_get(pv_p, pn_str("i")); PVal _r4807 = pn_int(5LL); pn_add(_l4807, _r4807); })));
-        if (pn_truthy(({ PVal _a4808 = ({ PVal _a4809 = ({ PVal _a4810 = ({ PVal _l4811 = pv_d0; PVal _r4811 = pn_int(0LL); pn_bool(pn_cmp(_l4811, _r4811) >= 0); }); pn_truthy(_a4810) ? (({ PVal _l4812 = pv_d1; PVal _r4812 = pn_int(0LL); pn_bool(pn_cmp(_l4812, _r4812) >= 0); })) : _a4810; }); pn_truthy(_a4809) ? (({ PVal _l4813 = pv_d2; PVal _r4813 = pn_int(0LL); pn_bool(pn_cmp(_l4813, _r4813) >= 0); })) : _a4809; }); pn_truthy(_a4808) ? (({ PVal _l4814 = pv_d3; PVal _r4814 = pn_int(0LL); pn_bool(pn_cmp(_l4814, _r4814) >= 0); })) : _a4808; }))) {
-          PVal pv_cp = ({ PVal _l4815 = ({ PVal _l4816 = ({ PVal _l4817 = ({ PVal _l4818 = pv_d0; PVal _r4818 = pn_int(4096LL); pn_mul(_l4818, _r4818); }); PVal _r4817 = ({ PVal _l4819 = pv_d1; PVal _r4819 = pn_int(256LL); pn_mul(_l4819, _r4819); }); pn_add(_l4817, _r4817); }); PVal _r4816 = ({ PVal _l4820 = pv_d2; PVal _r4820 = pn_int(16LL); pn_mul(_l4820, _r4820); }); pn_add(_l4816, _r4816); }); PVal _r4815 = pv_d3; pn_add(_l4815, _r4815); });
-          pn_set(pv_p, pn_str("i"), ({ PVal _l4821 = pn_get(pv_p, pn_str("i")); PVal _r4821 = pn_int(6LL); pn_add(_l4821, _r4821); }));
-          if (pn_truthy(({ PVal _a4822 = ({ PVal _a4823 = ({ PVal _a4824 = ({ PVal _a4825 = ({ PVal _l4826 = pv_cp; PVal _r4826 = pn_int(55296LL); pn_bool(pn_cmp(_l4826, _r4826) >= 0); }); pn_truthy(_a4825) ? (({ PVal _l4827 = pv_cp; PVal _r4827 = pn_int(56319LL); pn_bool(pn_cmp(_l4827, _r4827) <= 0); })) : _a4825; }); pn_truthy(_a4824) ? (({ PVal _l4828 = ({ PVal _l4829 = pn_get(pv_p, pn_str("i")); PVal _r4829 = pn_int(5LL); pn_add(_l4829, _r4829); }); PVal _r4828 = pv_n; pn_bool(pn_cmp(_l4828, _r4828) < 0); })) : _a4824; }); pn_truthy(_a4823) ? (({ PVal _l4830 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4830 = pn_str("\\"); pn_bool(pn_eq(_l4830, _r4830)); })) : _a4823; }); pn_truthy(_a4822) ? (({ PVal _l4831 = pn_get(pv_s, ({ PVal _l4832 = pn_get(pv_p, pn_str("i")); PVal _r4832 = pn_int(1LL); pn_add(_l4832, _r4832); })); PVal _r4831 = pn_str("u"); pn_bool(pn_eq(_l4831, _r4831)); })) : _a4822; }))) {
-            PVal pv_e0 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4833 = pn_get(pv_p, pn_str("i")); PVal _r4833 = pn_int(2LL); pn_add(_l4833, _r4833); })));
-            PVal pv_e1 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4834 = pn_get(pv_p, pn_str("i")); PVal _r4834 = pn_int(3LL); pn_add(_l4834, _r4834); })));
-            PVal pv_e2 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4835 = pn_get(pv_p, pn_str("i")); PVal _r4835 = pn_int(4LL); pn_add(_l4835, _r4835); })));
-            PVal pv_e3 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4836 = pn_get(pv_p, pn_str("i")); PVal _r4836 = pn_int(5LL); pn_add(_l4836, _r4836); })));
-            if (pn_truthy(({ PVal _a4837 = ({ PVal _a4838 = ({ PVal _a4839 = ({ PVal _l4840 = pv_e0; PVal _r4840 = pn_int(0LL); pn_bool(pn_cmp(_l4840, _r4840) >= 0); }); pn_truthy(_a4839) ? (({ PVal _l4841 = pv_e1; PVal _r4841 = pn_int(0LL); pn_bool(pn_cmp(_l4841, _r4841) >= 0); })) : _a4839; }); pn_truthy(_a4838) ? (({ PVal _l4842 = pv_e2; PVal _r4842 = pn_int(0LL); pn_bool(pn_cmp(_l4842, _r4842) >= 0); })) : _a4838; }); pn_truthy(_a4837) ? (({ PVal _l4843 = pv_e3; PVal _r4843 = pn_int(0LL); pn_bool(pn_cmp(_l4843, _r4843) >= 0); })) : _a4837; }))) {
-              PVal pv_low = ({ PVal _l4844 = ({ PVal _l4845 = ({ PVal _l4846 = ({ PVal _l4847 = pv_e0; PVal _r4847 = pn_int(4096LL); pn_mul(_l4847, _r4847); }); PVal _r4846 = ({ PVal _l4848 = pv_e1; PVal _r4848 = pn_int(256LL); pn_mul(_l4848, _r4848); }); pn_add(_l4846, _r4846); }); PVal _r4845 = ({ PVal _l4849 = pv_e2; PVal _r4849 = pn_int(16LL); pn_mul(_l4849, _r4849); }); pn_add(_l4845, _r4845); }); PVal _r4844 = pv_e3; pn_add(_l4844, _r4844); });
-              if (pn_truthy(({ PVal _a4850 = ({ PVal _l4851 = pv_low; PVal _r4851 = pn_int(56320LL); pn_bool(pn_cmp(_l4851, _r4851) >= 0); }); pn_truthy(_a4850) ? (({ PVal _l4852 = pv_low; PVal _r4852 = pn_int(57343LL); pn_bool(pn_cmp(_l4852, _r4852) <= 0); })) : _a4850; }))) {
-                pv_cp = ({ PVal _l4853 = ({ PVal _l4854 = pn_int(65536LL); PVal _r4854 = ({ PVal _l4855 = ({ PVal _l4856 = pv_cp; PVal _r4856 = pn_int(55296LL); pn_sub(_l4856, _r4856); }); PVal _r4855 = pn_int(1024LL); pn_mul(_l4855, _r4855); }); pn_add(_l4854, _r4854); }); PVal _r4853 = ({ PVal _l4857 = pv_low; PVal _r4857 = pn_int(56320LL); pn_sub(_l4857, _r4857); }); pn_add(_l4853, _r4853); });
-                pn_set(pv_p, pn_str("i"), ({ PVal _l4858 = pn_get(pv_p, pn_str("i")); PVal _r4858 = pn_int(6LL); pn_add(_l4858, _r4858); }));
+      if (pn_truthy(({ PVal _a4865 = ({ PVal _l4866 = pv_nx; PVal _r4866 = pn_str("u"); pn_bool(pn_eq(_l4866, _r4866)); }); pn_truthy(_a4865) ? (({ PVal _l4867 = ({ PVal _l4868 = pn_get(pv_p, pn_str("i")); PVal _r4868 = pn_int(5LL); pn_add(_l4868, _r4868); }); PVal _r4867 = pv_n; pn_bool(pn_cmp(_l4867, _r4867) < 0); })) : _a4865; }))) {
+        PVal pv_d0 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4869 = pn_get(pv_p, pn_str("i")); PVal _r4869 = pn_int(2LL); pn_add(_l4869, _r4869); })));
+        PVal pv_d1 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4870 = pn_get(pv_p, pn_str("i")); PVal _r4870 = pn_int(3LL); pn_add(_l4870, _r4870); })));
+        PVal pv_d2 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4871 = pn_get(pv_p, pn_str("i")); PVal _r4871 = pn_int(4LL); pn_add(_l4871, _r4871); })));
+        PVal pv_d3 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4872 = pn_get(pv_p, pn_str("i")); PVal _r4872 = pn_int(5LL); pn_add(_l4872, _r4872); })));
+        if (pn_truthy(({ PVal _a4873 = ({ PVal _a4874 = ({ PVal _a4875 = ({ PVal _l4876 = pv_d0; PVal _r4876 = pn_int(0LL); pn_bool(pn_cmp(_l4876, _r4876) >= 0); }); pn_truthy(_a4875) ? (({ PVal _l4877 = pv_d1; PVal _r4877 = pn_int(0LL); pn_bool(pn_cmp(_l4877, _r4877) >= 0); })) : _a4875; }); pn_truthy(_a4874) ? (({ PVal _l4878 = pv_d2; PVal _r4878 = pn_int(0LL); pn_bool(pn_cmp(_l4878, _r4878) >= 0); })) : _a4874; }); pn_truthy(_a4873) ? (({ PVal _l4879 = pv_d3; PVal _r4879 = pn_int(0LL); pn_bool(pn_cmp(_l4879, _r4879) >= 0); })) : _a4873; }))) {
+          PVal pv_cp = ({ PVal _l4880 = ({ PVal _l4881 = ({ PVal _l4882 = ({ PVal _l4883 = pv_d0; PVal _r4883 = pn_int(4096LL); pn_mul(_l4883, _r4883); }); PVal _r4882 = ({ PVal _l4884 = pv_d1; PVal _r4884 = pn_int(256LL); pn_mul(_l4884, _r4884); }); pn_add(_l4882, _r4882); }); PVal _r4881 = ({ PVal _l4885 = pv_d2; PVal _r4885 = pn_int(16LL); pn_mul(_l4885, _r4885); }); pn_add(_l4881, _r4881); }); PVal _r4880 = pv_d3; pn_add(_l4880, _r4880); });
+          pn_set(pv_p, pn_str("i"), ({ PVal _l4886 = pn_get(pv_p, pn_str("i")); PVal _r4886 = pn_int(6LL); pn_add(_l4886, _r4886); }));
+          if (pn_truthy(({ PVal _a4887 = ({ PVal _a4888 = ({ PVal _a4889 = ({ PVal _a4890 = ({ PVal _l4891 = pv_cp; PVal _r4891 = pn_int(55296LL); pn_bool(pn_cmp(_l4891, _r4891) >= 0); }); pn_truthy(_a4890) ? (({ PVal _l4892 = pv_cp; PVal _r4892 = pn_int(56319LL); pn_bool(pn_cmp(_l4892, _r4892) <= 0); })) : _a4890; }); pn_truthy(_a4889) ? (({ PVal _l4893 = ({ PVal _l4894 = pn_get(pv_p, pn_str("i")); PVal _r4894 = pn_int(5LL); pn_add(_l4894, _r4894); }); PVal _r4893 = pv_n; pn_bool(pn_cmp(_l4893, _r4893) < 0); })) : _a4889; }); pn_truthy(_a4888) ? (({ PVal _l4895 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4895 = pn_str("\\"); pn_bool(pn_eq(_l4895, _r4895)); })) : _a4888; }); pn_truthy(_a4887) ? (({ PVal _l4896 = pn_get(pv_s, ({ PVal _l4897 = pn_get(pv_p, pn_str("i")); PVal _r4897 = pn_int(1LL); pn_add(_l4897, _r4897); })); PVal _r4896 = pn_str("u"); pn_bool(pn_eq(_l4896, _r4896)); })) : _a4887; }))) {
+            PVal pv_e0 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4898 = pn_get(pv_p, pn_str("i")); PVal _r4898 = pn_int(2LL); pn_add(_l4898, _r4898); })));
+            PVal pv_e1 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4899 = pn_get(pv_p, pn_str("i")); PVal _r4899 = pn_int(3LL); pn_add(_l4899, _r4899); })));
+            PVal pv_e2 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4900 = pn_get(pv_p, pn_str("i")); PVal _r4900 = pn_int(4LL); pn_add(_l4900, _r4900); })));
+            PVal pv_e3 = pf_mj_hex_val(pn_get(pv_s, ({ PVal _l4901 = pn_get(pv_p, pn_str("i")); PVal _r4901 = pn_int(5LL); pn_add(_l4901, _r4901); })));
+            if (pn_truthy(({ PVal _a4902 = ({ PVal _a4903 = ({ PVal _a4904 = ({ PVal _l4905 = pv_e0; PVal _r4905 = pn_int(0LL); pn_bool(pn_cmp(_l4905, _r4905) >= 0); }); pn_truthy(_a4904) ? (({ PVal _l4906 = pv_e1; PVal _r4906 = pn_int(0LL); pn_bool(pn_cmp(_l4906, _r4906) >= 0); })) : _a4904; }); pn_truthy(_a4903) ? (({ PVal _l4907 = pv_e2; PVal _r4907 = pn_int(0LL); pn_bool(pn_cmp(_l4907, _r4907) >= 0); })) : _a4903; }); pn_truthy(_a4902) ? (({ PVal _l4908 = pv_e3; PVal _r4908 = pn_int(0LL); pn_bool(pn_cmp(_l4908, _r4908) >= 0); })) : _a4902; }))) {
+              PVal pv_low = ({ PVal _l4909 = ({ PVal _l4910 = ({ PVal _l4911 = ({ PVal _l4912 = pv_e0; PVal _r4912 = pn_int(4096LL); pn_mul(_l4912, _r4912); }); PVal _r4911 = ({ PVal _l4913 = pv_e1; PVal _r4913 = pn_int(256LL); pn_mul(_l4913, _r4913); }); pn_add(_l4911, _r4911); }); PVal _r4910 = ({ PVal _l4914 = pv_e2; PVal _r4914 = pn_int(16LL); pn_mul(_l4914, _r4914); }); pn_add(_l4910, _r4910); }); PVal _r4909 = pv_e3; pn_add(_l4909, _r4909); });
+              if (pn_truthy(({ PVal _a4915 = ({ PVal _l4916 = pv_low; PVal _r4916 = pn_int(56320LL); pn_bool(pn_cmp(_l4916, _r4916) >= 0); }); pn_truthy(_a4915) ? (({ PVal _l4917 = pv_low; PVal _r4917 = pn_int(57343LL); pn_bool(pn_cmp(_l4917, _r4917) <= 0); })) : _a4915; }))) {
+                pv_cp = ({ PVal _l4918 = ({ PVal _l4919 = pn_int(65536LL); PVal _r4919 = ({ PVal _l4920 = ({ PVal _l4921 = pv_cp; PVal _r4921 = pn_int(55296LL); pn_sub(_l4921, _r4921); }); PVal _r4920 = pn_int(1024LL); pn_mul(_l4920, _r4920); }); pn_add(_l4919, _r4919); }); PVal _r4918 = ({ PVal _l4922 = pv_low; PVal _r4922 = pn_int(56320LL); pn_sub(_l4922, _r4922); }); pn_add(_l4918, _r4918); });
+                pn_set(pv_p, pn_str("i"), ({ PVal _l4923 = pn_get(pv_p, pn_str("i")); PVal _r4923 = pn_int(6LL); pn_add(_l4923, _r4923); }));
               }
             }
           }
-          pv_out = ({ PVal _l4859 = pv_out; PVal _r4859 = pn_chr(pv_cp); pn_add(_l4859, _r4859); });
+          pv_out = ({ PVal _l4924 = pv_out; PVal _r4924 = pn_chr(pv_cp); pn_add(_l4924, _r4924); });
           continue;
         }
       }
-      pv_out = ({ PVal _l4860 = pv_out; PVal _r4860 = pv_nx; pn_add(_l4860, _r4860); });
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4861 = pn_get(pv_p, pn_str("i")); PVal _r4861 = pn_int(2LL); pn_add(_l4861, _r4861); }));
+      pv_out = ({ PVal _l4925 = pv_out; PVal _r4925 = pv_nx; pn_add(_l4925, _r4925); });
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4926 = pn_get(pv_p, pn_str("i")); PVal _r4926 = pn_int(2LL); pn_add(_l4926, _r4926); }));
       continue;
     }
-    if (pn_truthy(({ PVal _l4862 = pv_ch; PVal _r4862 = pn_str("\""); pn_bool(pn_eq(_l4862, _r4862)); }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4863 = pn_get(pv_p, pn_str("i")); PVal _r4863 = pn_int(1LL); pn_add(_l4863, _r4863); }));
+    if (pn_truthy(({ PVal _l4927 = pv_ch; PVal _r4927 = pn_str("\""); pn_bool(pn_eq(_l4927, _r4927)); }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4928 = pn_get(pv_p, pn_str("i")); PVal _r4928 = pn_int(1LL); pn_add(_l4928, _r4928); }));
       { PVal _rv = pv_out; return _rv; }
     }
-    pv_out = ({ PVal _l4864 = pv_out; PVal _r4864 = pv_ch; pn_add(_l4864, _r4864); });
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4865 = pn_get(pv_p, pn_str("i")); PVal _r4865 = pn_int(1LL); pn_add(_l4865, _r4865); }));
+    pv_out = ({ PVal _l4929 = pv_out; PVal _r4929 = pv_ch; pn_add(_l4929, _r4929); });
+    pn_set(pv_p, pn_str("i"), ({ PVal _l4930 = pn_get(pv_p, pn_str("i")); PVal _r4930 = pn_int(1LL); pn_add(_l4930, _r4930); }));
   }
   { PVal _rv = pv_out; return _rv; }
   return pn_null();
@@ -7095,128 +7229,128 @@ static PVal pf_mj_val(PVal pv_p) {
   (void)(pf_mj_skip(pv_p));
   PVal pv_s = pn_get(pv_p, pn_str("s"));
   PVal pv_n = pn_get(pv_p, pn_str("n"));
-  if (pn_truthy(({ PVal _l4866 = pn_get(pv_p, pn_str("i")); PVal _r4866 = pv_n; pn_bool(pn_cmp(_l4866, _r4866) >= 0); }))) {
+  if (pn_truthy(({ PVal _l4931 = pn_get(pv_p, pn_str("i")); PVal _r4931 = pv_n; pn_bool(pn_cmp(_l4931, _r4931) >= 0); }))) {
     { PVal _rv = pn_null(); return _rv; }
   }
   PVal pv_ch = pn_get(pv_s, pn_get(pv_p, pn_str("i")));
-  if (pn_truthy(({ PVal _l4867 = pv_ch; PVal _r4867 = pn_str("\""); pn_bool(pn_eq(_l4867, _r4867)); }))) {
+  if (pn_truthy(({ PVal _l4932 = pv_ch; PVal _r4932 = pn_str("\""); pn_bool(pn_eq(_l4932, _r4932)); }))) {
     { PVal _rv = pf_mj_str(pv_p); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4868 = pv_ch; PVal _r4868 = pn_str("["); pn_bool(pn_eq(_l4868, _r4868)); }))) {
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4869 = pn_get(pv_p, pn_str("i")); PVal _r4869 = pn_int(1LL); pn_add(_l4869, _r4869); }));
+  if (pn_truthy(({ PVal _l4933 = pv_ch; PVal _r4933 = pn_str("["); pn_bool(pn_eq(_l4933, _r4933)); }))) {
+    pn_set(pv_p, pn_str("i"), ({ PVal _l4934 = pn_get(pv_p, pn_str("i")); PVal _r4934 = pn_int(1LL); pn_add(_l4934, _r4934); }));
     PVal pv_arr = pn_list_new();
     (void)(pf_mj_skip(pv_p));
-    if (pn_truthy(({ PVal _a4870 = ({ PVal _l4871 = pn_get(pv_p, pn_str("i")); PVal _r4871 = pv_n; pn_bool(pn_cmp(_l4871, _r4871) < 0); }); pn_truthy(_a4870) ? (({ PVal _l4872 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4872 = pn_str("]"); pn_bool(pn_eq(_l4872, _r4872)); })) : _a4870; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4873 = pn_get(pv_p, pn_str("i")); PVal _r4873 = pn_int(1LL); pn_add(_l4873, _r4873); }));
+    if (pn_truthy(({ PVal _a4935 = ({ PVal _l4936 = pn_get(pv_p, pn_str("i")); PVal _r4936 = pv_n; pn_bool(pn_cmp(_l4936, _r4936) < 0); }); pn_truthy(_a4935) ? (({ PVal _l4937 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4937 = pn_str("]"); pn_bool(pn_eq(_l4937, _r4937)); })) : _a4935; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4938 = pn_get(pv_p, pn_str("i")); PVal _r4938 = pn_int(1LL); pn_add(_l4938, _r4938); }));
       { PVal _rv = pv_arr; return _rv; }
     }
-    while (pn_truthy(({ PVal _l4874 = pn_get(pv_p, pn_str("i")); PVal _r4874 = pv_n; pn_bool(pn_cmp(_l4874, _r4874) < 0); }))) {
+    while (pn_truthy(({ PVal _l4939 = pn_get(pv_p, pn_str("i")); PVal _r4939 = pv_n; pn_bool(pn_cmp(_l4939, _r4939) < 0); }))) {
       (void)(pn_list_push(pv_arr, pf_mj_val(pv_p)));
       (void)(pf_mj_skip(pv_p));
-      if (pn_truthy(({ PVal _a4875 = ({ PVal _l4876 = pn_get(pv_p, pn_str("i")); PVal _r4876 = pv_n; pn_bool(pn_cmp(_l4876, _r4876) < 0); }); pn_truthy(_a4875) ? (({ PVal _l4877 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4877 = pn_str(","); pn_bool(pn_eq(_l4877, _r4877)); })) : _a4875; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4878 = pn_get(pv_p, pn_str("i")); PVal _r4878 = pn_int(1LL); pn_add(_l4878, _r4878); }));
+      if (pn_truthy(({ PVal _a4940 = ({ PVal _l4941 = pn_get(pv_p, pn_str("i")); PVal _r4941 = pv_n; pn_bool(pn_cmp(_l4941, _r4941) < 0); }); pn_truthy(_a4940) ? (({ PVal _l4942 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4942 = pn_str(","); pn_bool(pn_eq(_l4942, _r4942)); })) : _a4940; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4943 = pn_get(pv_p, pn_str("i")); PVal _r4943 = pn_int(1LL); pn_add(_l4943, _r4943); }));
         continue;
       }
-      if (pn_truthy(({ PVal _a4879 = ({ PVal _l4880 = pn_get(pv_p, pn_str("i")); PVal _r4880 = pv_n; pn_bool(pn_cmp(_l4880, _r4880) < 0); }); pn_truthy(_a4879) ? (({ PVal _l4881 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4881 = pn_str("]"); pn_bool(pn_eq(_l4881, _r4881)); })) : _a4879; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4882 = pn_get(pv_p, pn_str("i")); PVal _r4882 = pn_int(1LL); pn_add(_l4882, _r4882); }));
+      if (pn_truthy(({ PVal _a4944 = ({ PVal _l4945 = pn_get(pv_p, pn_str("i")); PVal _r4945 = pv_n; pn_bool(pn_cmp(_l4945, _r4945) < 0); }); pn_truthy(_a4944) ? (({ PVal _l4946 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4946 = pn_str("]"); pn_bool(pn_eq(_l4946, _r4946)); })) : _a4944; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4947 = pn_get(pv_p, pn_str("i")); PVal _r4947 = pn_int(1LL); pn_add(_l4947, _r4947); }));
         break;
       }
       break;
     }
     { PVal _rv = pv_arr; return _rv; }
   }
-  if (pn_truthy(({ PVal _l4883 = pv_ch; PVal _r4883 = pn_str("{"); pn_bool(pn_eq(_l4883, _r4883)); }))) {
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4884 = pn_get(pv_p, pn_str("i")); PVal _r4884 = pn_int(1LL); pn_add(_l4884, _r4884); }));
+  if (pn_truthy(({ PVal _l4948 = pv_ch; PVal _r4948 = pn_str("{"); pn_bool(pn_eq(_l4948, _r4948)); }))) {
+    pn_set(pv_p, pn_str("i"), ({ PVal _l4949 = pn_get(pv_p, pn_str("i")); PVal _r4949 = pn_int(1LL); pn_add(_l4949, _r4949); }));
     PVal pv_obj = pn_dict_new();
     (void)(pf_mj_skip(pv_p));
-    if (pn_truthy(({ PVal _a4885 = ({ PVal _l4886 = pn_get(pv_p, pn_str("i")); PVal _r4886 = pv_n; pn_bool(pn_cmp(_l4886, _r4886) < 0); }); pn_truthy(_a4885) ? (({ PVal _l4887 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4887 = pn_str("}"); pn_bool(pn_eq(_l4887, _r4887)); })) : _a4885; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4888 = pn_get(pv_p, pn_str("i")); PVal _r4888 = pn_int(1LL); pn_add(_l4888, _r4888); }));
+    if (pn_truthy(({ PVal _a4950 = ({ PVal _l4951 = pn_get(pv_p, pn_str("i")); PVal _r4951 = pv_n; pn_bool(pn_cmp(_l4951, _r4951) < 0); }); pn_truthy(_a4950) ? (({ PVal _l4952 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4952 = pn_str("}"); pn_bool(pn_eq(_l4952, _r4952)); })) : _a4950; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4953 = pn_get(pv_p, pn_str("i")); PVal _r4953 = pn_int(1LL); pn_add(_l4953, _r4953); }));
       { PVal _rv = pv_obj; return _rv; }
     }
-    while (pn_truthy(({ PVal _l4889 = pn_get(pv_p, pn_str("i")); PVal _r4889 = pv_n; pn_bool(pn_cmp(_l4889, _r4889) < 0); }))) {
+    while (pn_truthy(({ PVal _l4954 = pn_get(pv_p, pn_str("i")); PVal _r4954 = pv_n; pn_bool(pn_cmp(_l4954, _r4954) < 0); }))) {
       (void)(pf_mj_skip(pv_p));
       PVal pv_k = pf_mj_str(pv_p);
       (void)(pf_mj_skip(pv_p));
-      if (pn_truthy(({ PVal _a4890 = ({ PVal _l4891 = pn_get(pv_p, pn_str("i")); PVal _r4891 = pv_n; pn_bool(pn_cmp(_l4891, _r4891) < 0); }); pn_truthy(_a4890) ? (({ PVal _l4892 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4892 = pn_str(":"); pn_bool(pn_eq(_l4892, _r4892)); })) : _a4890; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4893 = pn_get(pv_p, pn_str("i")); PVal _r4893 = pn_int(1LL); pn_add(_l4893, _r4893); }));
+      if (pn_truthy(({ PVal _a4955 = ({ PVal _l4956 = pn_get(pv_p, pn_str("i")); PVal _r4956 = pv_n; pn_bool(pn_cmp(_l4956, _r4956) < 0); }); pn_truthy(_a4955) ? (({ PVal _l4957 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4957 = pn_str(":"); pn_bool(pn_eq(_l4957, _r4957)); })) : _a4955; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4958 = pn_get(pv_p, pn_str("i")); PVal _r4958 = pn_int(1LL); pn_add(_l4958, _r4958); }));
       }
       pn_set(pv_obj, pv_k, pf_mj_val(pv_p));
       (void)(pf_mj_skip(pv_p));
-      if (pn_truthy(({ PVal _a4894 = ({ PVal _l4895 = pn_get(pv_p, pn_str("i")); PVal _r4895 = pv_n; pn_bool(pn_cmp(_l4895, _r4895) < 0); }); pn_truthy(_a4894) ? (({ PVal _l4896 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4896 = pn_str(","); pn_bool(pn_eq(_l4896, _r4896)); })) : _a4894; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4897 = pn_get(pv_p, pn_str("i")); PVal _r4897 = pn_int(1LL); pn_add(_l4897, _r4897); }));
+      if (pn_truthy(({ PVal _a4959 = ({ PVal _l4960 = pn_get(pv_p, pn_str("i")); PVal _r4960 = pv_n; pn_bool(pn_cmp(_l4960, _r4960) < 0); }); pn_truthy(_a4959) ? (({ PVal _l4961 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4961 = pn_str(","); pn_bool(pn_eq(_l4961, _r4961)); })) : _a4959; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4962 = pn_get(pv_p, pn_str("i")); PVal _r4962 = pn_int(1LL); pn_add(_l4962, _r4962); }));
         continue;
       }
-      if (pn_truthy(({ PVal _a4898 = ({ PVal _l4899 = pn_get(pv_p, pn_str("i")); PVal _r4899 = pv_n; pn_bool(pn_cmp(_l4899, _r4899) < 0); }); pn_truthy(_a4898) ? (({ PVal _l4900 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4900 = pn_str("}"); pn_bool(pn_eq(_l4900, _r4900)); })) : _a4898; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4901 = pn_get(pv_p, pn_str("i")); PVal _r4901 = pn_int(1LL); pn_add(_l4901, _r4901); }));
+      if (pn_truthy(({ PVal _a4963 = ({ PVal _l4964 = pn_get(pv_p, pn_str("i")); PVal _r4964 = pv_n; pn_bool(pn_cmp(_l4964, _r4964) < 0); }); pn_truthy(_a4963) ? (({ PVal _l4965 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4965 = pn_str("}"); pn_bool(pn_eq(_l4965, _r4965)); })) : _a4963; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l4966 = pn_get(pv_p, pn_str("i")); PVal _r4966 = pn_int(1LL); pn_add(_l4966, _r4966); }));
         break;
       }
       break;
     }
     { PVal _rv = pv_obj; return _rv; }
   }
-  if (pn_truthy(({ PVal _l4902 = pv_ch; PVal _r4902 = pn_str("t"); pn_bool(pn_eq(_l4902, _r4902)); }))) {
-    if (pn_truthy(({ PVal _a4903 = ({ PVal _l4904 = ({ PVal _l4905 = pn_get(pv_p, pn_str("i")); PVal _r4905 = pn_int(4LL); pn_add(_l4905, _r4905); }); PVal _r4904 = pv_n; pn_bool(pn_cmp(_l4904, _r4904) <= 0); }); pn_truthy(_a4903) ? (({ PVal _l4906 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4907 = pn_get(pv_p, pn_str("i")); PVal _r4907 = pn_int(4LL); pn_add(_l4907, _r4907); })); PVal _r4906 = pn_str("true"); pn_bool(pn_eq(_l4906, _r4906)); })) : _a4903; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4908 = pn_get(pv_p, pn_str("i")); PVal _r4908 = pn_int(4LL); pn_add(_l4908, _r4908); }));
+  if (pn_truthy(({ PVal _l4967 = pv_ch; PVal _r4967 = pn_str("t"); pn_bool(pn_eq(_l4967, _r4967)); }))) {
+    if (pn_truthy(({ PVal _a4968 = ({ PVal _l4969 = ({ PVal _l4970 = pn_get(pv_p, pn_str("i")); PVal _r4970 = pn_int(4LL); pn_add(_l4970, _r4970); }); PVal _r4969 = pv_n; pn_bool(pn_cmp(_l4969, _r4969) <= 0); }); pn_truthy(_a4968) ? (({ PVal _l4971 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4972 = pn_get(pv_p, pn_str("i")); PVal _r4972 = pn_int(4LL); pn_add(_l4972, _r4972); })); PVal _r4971 = pn_str("true"); pn_bool(pn_eq(_l4971, _r4971)); })) : _a4968; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4973 = pn_get(pv_p, pn_str("i")); PVal _r4973 = pn_int(4LL); pn_add(_l4973, _r4973); }));
       { PVal _rv = pn_bool(1); return _rv; }
     }
     pn_throw_val(pn_str("invalid JSON literal"));
   }
-  if (pn_truthy(({ PVal _l4909 = pv_ch; PVal _r4909 = pn_str("f"); pn_bool(pn_eq(_l4909, _r4909)); }))) {
-    if (pn_truthy(({ PVal _a4910 = ({ PVal _l4911 = ({ PVal _l4912 = pn_get(pv_p, pn_str("i")); PVal _r4912 = pn_int(5LL); pn_add(_l4912, _r4912); }); PVal _r4911 = pv_n; pn_bool(pn_cmp(_l4911, _r4911) <= 0); }); pn_truthy(_a4910) ? (({ PVal _l4913 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4914 = pn_get(pv_p, pn_str("i")); PVal _r4914 = pn_int(5LL); pn_add(_l4914, _r4914); })); PVal _r4913 = pn_str("false"); pn_bool(pn_eq(_l4913, _r4913)); })) : _a4910; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4915 = pn_get(pv_p, pn_str("i")); PVal _r4915 = pn_int(5LL); pn_add(_l4915, _r4915); }));
+  if (pn_truthy(({ PVal _l4974 = pv_ch; PVal _r4974 = pn_str("f"); pn_bool(pn_eq(_l4974, _r4974)); }))) {
+    if (pn_truthy(({ PVal _a4975 = ({ PVal _l4976 = ({ PVal _l4977 = pn_get(pv_p, pn_str("i")); PVal _r4977 = pn_int(5LL); pn_add(_l4977, _r4977); }); PVal _r4976 = pv_n; pn_bool(pn_cmp(_l4976, _r4976) <= 0); }); pn_truthy(_a4975) ? (({ PVal _l4978 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4979 = pn_get(pv_p, pn_str("i")); PVal _r4979 = pn_int(5LL); pn_add(_l4979, _r4979); })); PVal _r4978 = pn_str("false"); pn_bool(pn_eq(_l4978, _r4978)); })) : _a4975; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4980 = pn_get(pv_p, pn_str("i")); PVal _r4980 = pn_int(5LL); pn_add(_l4980, _r4980); }));
       { PVal _rv = pn_bool(0); return _rv; }
     }
     pn_throw_val(pn_str("invalid JSON literal"));
   }
-  if (pn_truthy(({ PVal _l4916 = pv_ch; PVal _r4916 = pn_str("n"); pn_bool(pn_eq(_l4916, _r4916)); }))) {
-    if (pn_truthy(({ PVal _a4917 = ({ PVal _l4918 = ({ PVal _l4919 = pn_get(pv_p, pn_str("i")); PVal _r4919 = pn_int(4LL); pn_add(_l4919, _r4919); }); PVal _r4918 = pv_n; pn_bool(pn_cmp(_l4918, _r4918) <= 0); }); pn_truthy(_a4917) ? (({ PVal _l4920 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4921 = pn_get(pv_p, pn_str("i")); PVal _r4921 = pn_int(4LL); pn_add(_l4921, _r4921); })); PVal _r4920 = pn_str("null"); pn_bool(pn_eq(_l4920, _r4920)); })) : _a4917; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4922 = pn_get(pv_p, pn_str("i")); PVal _r4922 = pn_int(4LL); pn_add(_l4922, _r4922); }));
+  if (pn_truthy(({ PVal _l4981 = pv_ch; PVal _r4981 = pn_str("n"); pn_bool(pn_eq(_l4981, _r4981)); }))) {
+    if (pn_truthy(({ PVal _a4982 = ({ PVal _l4983 = ({ PVal _l4984 = pn_get(pv_p, pn_str("i")); PVal _r4984 = pn_int(4LL); pn_add(_l4984, _r4984); }); PVal _r4983 = pv_n; pn_bool(pn_cmp(_l4983, _r4983) <= 0); }); pn_truthy(_a4982) ? (({ PVal _l4985 = pn_substring(pv_s, pn_get(pv_p, pn_str("i")), ({ PVal _l4986 = pn_get(pv_p, pn_str("i")); PVal _r4986 = pn_int(4LL); pn_add(_l4986, _r4986); })); PVal _r4985 = pn_str("null"); pn_bool(pn_eq(_l4985, _r4985)); })) : _a4982; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4987 = pn_get(pv_p, pn_str("i")); PVal _r4987 = pn_int(4LL); pn_add(_l4987, _r4987); }));
       { PVal _rv = pn_null(); return _rv; }
     }
     pn_throw_val(pn_str("invalid JSON literal"));
   }
   PVal pv_start = pn_get(pv_p, pn_str("i"));
-  if (pn_truthy(({ PVal _l4923 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4923 = pn_str("-"); pn_bool(pn_eq(_l4923, _r4923)); }))) {
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4924 = pn_get(pv_p, pn_str("i")); PVal _r4924 = pn_int(1LL); pn_add(_l4924, _r4924); }));
+  if (pn_truthy(({ PVal _l4988 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4988 = pn_str("-"); pn_bool(pn_eq(_l4988, _r4988)); }))) {
+    pn_set(pv_p, pn_str("i"), ({ PVal _l4989 = pn_get(pv_p, pn_str("i")); PVal _r4989 = pn_int(1LL); pn_add(_l4989, _r4989); }));
   }
   PVal pv_is_float = pn_bool(0);
-  while (pn_truthy(({ PVal _l4925 = pn_get(pv_p, pn_str("i")); PVal _r4925 = pv_n; pn_bool(pn_cmp(_l4925, _r4925) < 0); }))) {
+  while (pn_truthy(({ PVal _l4990 = pn_get(pv_p, pn_str("i")); PVal _r4990 = pv_n; pn_bool(pn_cmp(_l4990, _r4990) < 0); }))) {
     PVal pv_c = pn_ord(pn_get(pv_s, pn_get(pv_p, pn_str("i"))));
-    if (pn_truthy(({ PVal _a4926 = ({ PVal _l4927 = pv_c; PVal _r4927 = pn_int(48LL); pn_bool(pn_cmp(_l4927, _r4927) >= 0); }); pn_truthy(_a4926) ? (({ PVal _l4928 = pv_c; PVal _r4928 = pn_int(57LL); pn_bool(pn_cmp(_l4928, _r4928) <= 0); })) : _a4926; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4929 = pn_get(pv_p, pn_str("i")); PVal _r4929 = pn_int(1LL); pn_add(_l4929, _r4929); }));
+    if (pn_truthy(({ PVal _a4991 = ({ PVal _l4992 = pv_c; PVal _r4992 = pn_int(48LL); pn_bool(pn_cmp(_l4992, _r4992) >= 0); }); pn_truthy(_a4991) ? (({ PVal _l4993 = pv_c; PVal _r4993 = pn_int(57LL); pn_bool(pn_cmp(_l4993, _r4993) <= 0); })) : _a4991; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l4994 = pn_get(pv_p, pn_str("i")); PVal _r4994 = pn_int(1LL); pn_add(_l4994, _r4994); }));
     } else {
       break;
     }
   }
-  if (pn_truthy(({ PVal _a4930 = ({ PVal _l4931 = pn_get(pv_p, pn_str("i")); PVal _r4931 = pv_n; pn_bool(pn_cmp(_l4931, _r4931) < 0); }); pn_truthy(_a4930) ? (({ PVal _l4932 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4932 = pn_str("."); pn_bool(pn_eq(_l4932, _r4932)); })) : _a4930; }))) {
+  if (pn_truthy(({ PVal _a4995 = ({ PVal _l4996 = pn_get(pv_p, pn_str("i")); PVal _r4996 = pv_n; pn_bool(pn_cmp(_l4996, _r4996) < 0); }); pn_truthy(_a4995) ? (({ PVal _l4997 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4997 = pn_str("."); pn_bool(pn_eq(_l4997, _r4997)); })) : _a4995; }))) {
     pv_is_float = pn_bool(1);
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4933 = pn_get(pv_p, pn_str("i")); PVal _r4933 = pn_int(1LL); pn_add(_l4933, _r4933); }));
-    while (pn_truthy(({ PVal _l4934 = pn_get(pv_p, pn_str("i")); PVal _r4934 = pv_n; pn_bool(pn_cmp(_l4934, _r4934) < 0); }))) {
+    pn_set(pv_p, pn_str("i"), ({ PVal _l4998 = pn_get(pv_p, pn_str("i")); PVal _r4998 = pn_int(1LL); pn_add(_l4998, _r4998); }));
+    while (pn_truthy(({ PVal _l4999 = pn_get(pv_p, pn_str("i")); PVal _r4999 = pv_n; pn_bool(pn_cmp(_l4999, _r4999) < 0); }))) {
       PVal pv_c = pn_ord(pn_get(pv_s, pn_get(pv_p, pn_str("i"))));
-      if (pn_truthy(({ PVal _a4935 = ({ PVal _l4936 = pv_c; PVal _r4936 = pn_int(48LL); pn_bool(pn_cmp(_l4936, _r4936) >= 0); }); pn_truthy(_a4935) ? (({ PVal _l4937 = pv_c; PVal _r4937 = pn_int(57LL); pn_bool(pn_cmp(_l4937, _r4937) <= 0); })) : _a4935; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4938 = pn_get(pv_p, pn_str("i")); PVal _r4938 = pn_int(1LL); pn_add(_l4938, _r4938); }));
+      if (pn_truthy(({ PVal _a5000 = ({ PVal _l5001 = pv_c; PVal _r5001 = pn_int(48LL); pn_bool(pn_cmp(_l5001, _r5001) >= 0); }); pn_truthy(_a5000) ? (({ PVal _l5002 = pv_c; PVal _r5002 = pn_int(57LL); pn_bool(pn_cmp(_l5002, _r5002) <= 0); })) : _a5000; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l5003 = pn_get(pv_p, pn_str("i")); PVal _r5003 = pn_int(1LL); pn_add(_l5003, _r5003); }));
       } else {
         break;
       }
     }
   }
-  if (pn_truthy(({ PVal _a4939 = ({ PVal _l4940 = pn_get(pv_p, pn_str("i")); PVal _r4940 = pv_n; pn_bool(pn_cmp(_l4940, _r4940) < 0); }); pn_truthy(_a4939) ? (({ PVal _o4941 = ({ PVal _l4942 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4942 = pn_str("e"); pn_bool(pn_eq(_l4942, _r4942)); }); pn_truthy(_o4941) ? _o4941 : (({ PVal _l4943 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4943 = pn_str("E"); pn_bool(pn_eq(_l4943, _r4943)); })); })) : _a4939; }))) {
+  if (pn_truthy(({ PVal _a5004 = ({ PVal _l5005 = pn_get(pv_p, pn_str("i")); PVal _r5005 = pv_n; pn_bool(pn_cmp(_l5005, _r5005) < 0); }); pn_truthy(_a5004) ? (({ PVal _o5006 = ({ PVal _l5007 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r5007 = pn_str("e"); pn_bool(pn_eq(_l5007, _r5007)); }); pn_truthy(_o5006) ? _o5006 : (({ PVal _l5008 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r5008 = pn_str("E"); pn_bool(pn_eq(_l5008, _r5008)); })); })) : _a5004; }))) {
     pv_is_float = pn_bool(1);
-    pn_set(pv_p, pn_str("i"), ({ PVal _l4944 = pn_get(pv_p, pn_str("i")); PVal _r4944 = pn_int(1LL); pn_add(_l4944, _r4944); }));
-    if (pn_truthy(({ PVal _a4945 = ({ PVal _l4946 = pn_get(pv_p, pn_str("i")); PVal _r4946 = pv_n; pn_bool(pn_cmp(_l4946, _r4946) < 0); }); pn_truthy(_a4945) ? (({ PVal _o4947 = ({ PVal _l4948 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4948 = pn_str("+"); pn_bool(pn_eq(_l4948, _r4948)); }); pn_truthy(_o4947) ? _o4947 : (({ PVal _l4949 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r4949 = pn_str("-"); pn_bool(pn_eq(_l4949, _r4949)); })); })) : _a4945; }))) {
-      pn_set(pv_p, pn_str("i"), ({ PVal _l4950 = pn_get(pv_p, pn_str("i")); PVal _r4950 = pn_int(1LL); pn_add(_l4950, _r4950); }));
+    pn_set(pv_p, pn_str("i"), ({ PVal _l5009 = pn_get(pv_p, pn_str("i")); PVal _r5009 = pn_int(1LL); pn_add(_l5009, _r5009); }));
+    if (pn_truthy(({ PVal _a5010 = ({ PVal _l5011 = pn_get(pv_p, pn_str("i")); PVal _r5011 = pv_n; pn_bool(pn_cmp(_l5011, _r5011) < 0); }); pn_truthy(_a5010) ? (({ PVal _o5012 = ({ PVal _l5013 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r5013 = pn_str("+"); pn_bool(pn_eq(_l5013, _r5013)); }); pn_truthy(_o5012) ? _o5012 : (({ PVal _l5014 = pn_get(pv_s, pn_get(pv_p, pn_str("i"))); PVal _r5014 = pn_str("-"); pn_bool(pn_eq(_l5014, _r5014)); })); })) : _a5010; }))) {
+      pn_set(pv_p, pn_str("i"), ({ PVal _l5015 = pn_get(pv_p, pn_str("i")); PVal _r5015 = pn_int(1LL); pn_add(_l5015, _r5015); }));
     }
-    while (pn_truthy(({ PVal _l4951 = pn_get(pv_p, pn_str("i")); PVal _r4951 = pv_n; pn_bool(pn_cmp(_l4951, _r4951) < 0); }))) {
+    while (pn_truthy(({ PVal _l5016 = pn_get(pv_p, pn_str("i")); PVal _r5016 = pv_n; pn_bool(pn_cmp(_l5016, _r5016) < 0); }))) {
       PVal pv_c = pn_ord(pn_get(pv_s, pn_get(pv_p, pn_str("i"))));
-      if (pn_truthy(({ PVal _a4952 = ({ PVal _l4953 = pv_c; PVal _r4953 = pn_int(48LL); pn_bool(pn_cmp(_l4953, _r4953) >= 0); }); pn_truthy(_a4952) ? (({ PVal _l4954 = pv_c; PVal _r4954 = pn_int(57LL); pn_bool(pn_cmp(_l4954, _r4954) <= 0); })) : _a4952; }))) {
-        pn_set(pv_p, pn_str("i"), ({ PVal _l4955 = pn_get(pv_p, pn_str("i")); PVal _r4955 = pn_int(1LL); pn_add(_l4955, _r4955); }));
+      if (pn_truthy(({ PVal _a5017 = ({ PVal _l5018 = pv_c; PVal _r5018 = pn_int(48LL); pn_bool(pn_cmp(_l5018, _r5018) >= 0); }); pn_truthy(_a5017) ? (({ PVal _l5019 = pv_c; PVal _r5019 = pn_int(57LL); pn_bool(pn_cmp(_l5019, _r5019) <= 0); })) : _a5017; }))) {
+        pn_set(pv_p, pn_str("i"), ({ PVal _l5020 = pn_get(pv_p, pn_str("i")); PVal _r5020 = pn_int(1LL); pn_add(_l5020, _r5020); }));
       } else {
         break;
       }
     }
   }
   PVal pv_raw_num = pn_substring(pv_s, pv_start, pn_get(pv_p, pn_str("i")));
-  if (pn_truthy(({ PVal _o4956 = ({ PVal _l4957 = pn_len(pv_raw_num); PVal _r4957 = pn_int(0LL); pn_bool(pn_eq(_l4957, _r4957)); }); pn_truthy(_o4956) ? _o4956 : (({ PVal _l4958 = pv_raw_num; PVal _r4958 = pn_str("-"); pn_bool(pn_eq(_l4958, _r4958)); })); }))) {
+  if (pn_truthy(({ PVal _o5021 = ({ PVal _l5022 = pn_len(pv_raw_num); PVal _r5022 = pn_int(0LL); pn_bool(pn_eq(_l5022, _r5022)); }); pn_truthy(_o5021) ? _o5021 : (({ PVal _l5023 = pv_raw_num; PVal _r5023 = pn_str("-"); pn_bool(pn_eq(_l5023, _r5023)); })); }))) {
     pn_throw_val(pn_str("invalid JSON number"));
   }
   if (pn_truthy(pv_is_float)) {
@@ -7227,56 +7361,56 @@ static PVal pf_mj_val(PVal pv_p) {
 }
 
 static PVal pf_mj_parse(PVal pv_text) {
-  { PVal _rv = pf_mj_val(({ PVal _d4959 = pn_dict_new(); pn_dict_set(_d4959, pn_str("s"), pv_text); pn_dict_set(_d4959, pn_str("n"), pn_len(pv_text)); pn_dict_set(_d4959, pn_str("i"), pn_int(0LL)); _d4959; })); return _rv; }
+  { PVal _rv = pf_mj_val(({ PVal _d5024 = pn_dict_new(); pn_dict_set(_d5024, pn_str("s"), pv_text); pn_dict_set(_d5024, pn_str("n"), pn_len(pv_text)); pn_dict_set(_d5024, pn_str("i"), pn_int(0LL)); _d5024; })); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mcp_ok(PVal pv_id, PVal pv_result) {
-  { PVal _rv = pf_mj_dump(({ PVal _d4960 = pn_dict_new(); pn_dict_set(_d4960, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d4960, pn_str("id"), pv_id); pn_dict_set(_d4960, pn_str("result"), pv_result); _d4960; })); return _rv; }
+  { PVal _rv = pf_mj_dump(({ PVal _d5025 = pn_dict_new(); pn_dict_set(_d5025, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5025, pn_str("id"), pv_id); pn_dict_set(_d5025, pn_str("result"), pv_result); _d5025; })); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mcp_err(PVal pv_id, PVal pv_code, PVal pv_message) {
-  { PVal _rv = pf_mj_dump(({ PVal _d4961 = pn_dict_new(); pn_dict_set(_d4961, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d4961, pn_str("id"), pv_id); pn_dict_set(_d4961, pn_str("error"), ({ PVal _d4962 = pn_dict_new(); pn_dict_set(_d4962, pn_str("code"), pv_code); pn_dict_set(_d4962, pn_str("message"), pv_message); _d4962; })); _d4961; })); return _rv; }
+  { PVal _rv = pf_mj_dump(({ PVal _d5026 = pn_dict_new(); pn_dict_set(_d5026, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5026, pn_str("id"), pv_id); pn_dict_set(_d5026, pn_str("error"), ({ PVal _d5027 = pn_dict_new(); pn_dict_set(_d5027, pn_str("code"), pv_code); pn_dict_set(_d5027, pn_str("message"), pv_message); _d5027; })); _d5026; })); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mcp_text_result(PVal pv_id, PVal pv_text, PVal pv_is_err) {
-  { PVal _rv = pf_mcp_ok(pv_id, ({ PVal _d4963 = pn_dict_new(); pn_dict_set(_d4963, pn_str("content"), ({ PVal _l4964 = pn_list_new(); pn_list_push(_l4964, ({ PVal _d4965 = pn_dict_new(); pn_dict_set(_d4965, pn_str("type"), pn_str("text")); pn_dict_set(_d4965, pn_str("text"), pv_text); _d4965; })); _l4964; })); pn_dict_set(_d4963, pn_str("isError"), pv_is_err); _d4963; })); return _rv; }
+  { PVal _rv = pf_mcp_ok(pv_id, ({ PVal _d5028 = pn_dict_new(); pn_dict_set(_d5028, pn_str("content"), ({ PVal _l5029 = pn_list_new(); pn_list_push(_l5029, ({ PVal _d5030 = pn_dict_new(); pn_dict_set(_d5030, pn_str("type"), pn_str("text")); pn_dict_set(_d5030, pn_str("text"), pv_text); _d5030; })); _l5029; })); pn_dict_set(_d5028, pn_str("isError"), pv_is_err); _d5028; })); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mcp_tools_list(void) {
-  { PVal _rv = ({ PVal _l4966 = pn_list_new(); pn_list_push(_l4966, ({ PVal _d4967 = pn_dict_new(); pn_dict_set(_d4967, pn_str("name"), pn_str("pano_check")); pn_dict_set(_d4967, pn_str("description"), pn_str("Fast pre-compile static check of Pano source code")); pn_dict_set(_d4967, pn_str("inputSchema"), ({ PVal _d4968 = pn_dict_new(); pn_dict_set(_d4968, pn_str("type"), pn_str("object")); pn_dict_set(_d4968, pn_str("properties"), ({ PVal _d4969 = pn_dict_new(); pn_dict_set(_d4969, pn_str("source"), ({ PVal _d4970 = pn_dict_new(); pn_dict_set(_d4970, pn_str("type"), pn_str("string")); _d4970; })); _d4969; })); pn_dict_set(_d4968, pn_str("required"), ({ PVal _l4971 = pn_list_new(); pn_list_push(_l4971, pn_str("source")); _l4971; })); _d4968; })); _d4967; })); pn_list_push(_l4966, ({ PVal _d4972 = pn_dict_new(); pn_dict_set(_d4972, pn_str("name"), pn_str("pano_ast")); pn_dict_set(_d4972, pn_str("description"), pn_str("Summarize the AST of Pano source code")); pn_dict_set(_d4972, pn_str("inputSchema"), ({ PVal _d4973 = pn_dict_new(); pn_dict_set(_d4973, pn_str("type"), pn_str("object")); pn_dict_set(_d4973, pn_str("properties"), ({ PVal _d4974 = pn_dict_new(); pn_dict_set(_d4974, pn_str("source"), ({ PVal _d4975 = pn_dict_new(); pn_dict_set(_d4975, pn_str("type"), pn_str("string")); _d4975; })); _d4974; })); pn_dict_set(_d4973, pn_str("required"), ({ PVal _l4976 = pn_list_new(); pn_list_push(_l4976, pn_str("source")); _l4976; })); _d4973; })); _d4972; })); pn_list_push(_l4966, ({ PVal _d4977 = pn_dict_new(); pn_dict_set(_d4977, pn_str("name"), pn_str("pano_fmt")); pn_dict_set(_d4977, pn_str("description"), pn_str("Format Pano source code idempotently")); pn_dict_set(_d4977, pn_str("inputSchema"), ({ PVal _d4978 = pn_dict_new(); pn_dict_set(_d4978, pn_str("type"), pn_str("object")); pn_dict_set(_d4978, pn_str("properties"), ({ PVal _d4979 = pn_dict_new(); pn_dict_set(_d4979, pn_str("source"), ({ PVal _d4980 = pn_dict_new(); pn_dict_set(_d4980, pn_str("type"), pn_str("string")); _d4980; })); _d4979; })); pn_dict_set(_d4978, pn_str("required"), ({ PVal _l4981 = pn_list_new(); pn_list_push(_l4981, pn_str("source")); _l4981; })); _d4978; })); _d4977; })); pn_list_push(_l4966, ({ PVal _d4982 = pn_dict_new(); pn_dict_set(_d4982, pn_str("name"), pn_str("pano_doc")); pn_dict_set(_d4982, pn_str("description"), pn_str("List exported functions and constants from Pano source code")); pn_dict_set(_d4982, pn_str("inputSchema"), ({ PVal _d4983 = pn_dict_new(); pn_dict_set(_d4983, pn_str("type"), pn_str("object")); pn_dict_set(_d4983, pn_str("properties"), ({ PVal _d4984 = pn_dict_new(); pn_dict_set(_d4984, pn_str("source"), ({ PVal _d4985 = pn_dict_new(); pn_dict_set(_d4985, pn_str("type"), pn_str("string")); _d4985; })); _d4984; })); pn_dict_set(_d4983, pn_str("required"), ({ PVal _l4986 = pn_list_new(); pn_list_push(_l4986, pn_str("source")); _l4986; })); _d4983; })); _d4982; })); pn_list_push(_l4966, ({ PVal _d4987 = pn_dict_new(); pn_dict_set(_d4987, pn_str("name"), pn_str("pano_version")); pn_dict_set(_d4987, pn_str("description"), pn_str("Return Pano compiler version")); pn_dict_set(_d4987, pn_str("inputSchema"), ({ PVal _d4988 = pn_dict_new(); pn_dict_set(_d4988, pn_str("type"), pn_str("object")); pn_dict_set(_d4988, pn_str("properties"), pn_dict_new()); _d4988; })); _d4987; })); _l4966; }); return _rv; }
+  { PVal _rv = ({ PVal _l5031 = pn_list_new(); pn_list_push(_l5031, ({ PVal _d5032 = pn_dict_new(); pn_dict_set(_d5032, pn_str("name"), pn_str("pano_check")); pn_dict_set(_d5032, pn_str("description"), pn_str("Fast pre-compile static check of Pano source code")); pn_dict_set(_d5032, pn_str("inputSchema"), ({ PVal _d5033 = pn_dict_new(); pn_dict_set(_d5033, pn_str("type"), pn_str("object")); pn_dict_set(_d5033, pn_str("properties"), ({ PVal _d5034 = pn_dict_new(); pn_dict_set(_d5034, pn_str("source"), ({ PVal _d5035 = pn_dict_new(); pn_dict_set(_d5035, pn_str("type"), pn_str("string")); _d5035; })); _d5034; })); pn_dict_set(_d5033, pn_str("required"), ({ PVal _l5036 = pn_list_new(); pn_list_push(_l5036, pn_str("source")); _l5036; })); _d5033; })); _d5032; })); pn_list_push(_l5031, ({ PVal _d5037 = pn_dict_new(); pn_dict_set(_d5037, pn_str("name"), pn_str("pano_ast")); pn_dict_set(_d5037, pn_str("description"), pn_str("Summarize the AST of Pano source code")); pn_dict_set(_d5037, pn_str("inputSchema"), ({ PVal _d5038 = pn_dict_new(); pn_dict_set(_d5038, pn_str("type"), pn_str("object")); pn_dict_set(_d5038, pn_str("properties"), ({ PVal _d5039 = pn_dict_new(); pn_dict_set(_d5039, pn_str("source"), ({ PVal _d5040 = pn_dict_new(); pn_dict_set(_d5040, pn_str("type"), pn_str("string")); _d5040; })); _d5039; })); pn_dict_set(_d5038, pn_str("required"), ({ PVal _l5041 = pn_list_new(); pn_list_push(_l5041, pn_str("source")); _l5041; })); _d5038; })); _d5037; })); pn_list_push(_l5031, ({ PVal _d5042 = pn_dict_new(); pn_dict_set(_d5042, pn_str("name"), pn_str("pano_fmt")); pn_dict_set(_d5042, pn_str("description"), pn_str("Format Pano source code idempotently")); pn_dict_set(_d5042, pn_str("inputSchema"), ({ PVal _d5043 = pn_dict_new(); pn_dict_set(_d5043, pn_str("type"), pn_str("object")); pn_dict_set(_d5043, pn_str("properties"), ({ PVal _d5044 = pn_dict_new(); pn_dict_set(_d5044, pn_str("source"), ({ PVal _d5045 = pn_dict_new(); pn_dict_set(_d5045, pn_str("type"), pn_str("string")); _d5045; })); _d5044; })); pn_dict_set(_d5043, pn_str("required"), ({ PVal _l5046 = pn_list_new(); pn_list_push(_l5046, pn_str("source")); _l5046; })); _d5043; })); _d5042; })); pn_list_push(_l5031, ({ PVal _d5047 = pn_dict_new(); pn_dict_set(_d5047, pn_str("name"), pn_str("pano_doc")); pn_dict_set(_d5047, pn_str("description"), pn_str("List exported functions and constants from Pano source code")); pn_dict_set(_d5047, pn_str("inputSchema"), ({ PVal _d5048 = pn_dict_new(); pn_dict_set(_d5048, pn_str("type"), pn_str("object")); pn_dict_set(_d5048, pn_str("properties"), ({ PVal _d5049 = pn_dict_new(); pn_dict_set(_d5049, pn_str("source"), ({ PVal _d5050 = pn_dict_new(); pn_dict_set(_d5050, pn_str("type"), pn_str("string")); _d5050; })); _d5049; })); pn_dict_set(_d5048, pn_str("required"), ({ PVal _l5051 = pn_list_new(); pn_list_push(_l5051, pn_str("source")); _l5051; })); _d5048; })); _d5047; })); pn_list_push(_l5031, ({ PVal _d5052 = pn_dict_new(); pn_dict_set(_d5052, pn_str("name"), pn_str("pano_version")); pn_dict_set(_d5052, pn_str("description"), pn_str("Return Pano compiler version")); pn_dict_set(_d5052, pn_str("inputSchema"), ({ PVal _d5053 = pn_dict_new(); pn_dict_set(_d5053, pn_str("type"), pn_str("object")); pn_dict_set(_d5053, pn_str("properties"), pn_dict_new()); _d5053; })); _d5052; })); _l5031; }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_mcp_handle_tool(PVal pv_id, PVal pv_name, PVal pv_tool_args, PVal pv_version) {
-  if (pn_truthy(({ PVal _l4989 = pv_name; PVal _r4989 = pn_str("pano_version"); pn_bool(pn_eq(_l4989, _r4989)); }))) {
-    { PVal _rv = pf_mcp_text_result(pv_id, ({ PVal _l4990 = ({ PVal _l4991 = pn_str("pano "); PVal _r4991 = pv_version; pn_add(_l4991, _r4991); }); PVal _r4990 = pn_str(" (Stage-2 self-hosted)"); pn_add(_l4990, _r4990); }), pn_bool(0)); return _rv; }
+  if (pn_truthy(({ PVal _l5054 = pv_name; PVal _r5054 = pn_str("pano_version"); pn_bool(pn_eq(_l5054, _r5054)); }))) {
+    { PVal _rv = pf_mcp_text_result(pv_id, ({ PVal _l5055 = ({ PVal _l5056 = pn_str("pano "); PVal _r5056 = pv_version; pn_add(_l5056, _r5056); }); PVal _r5055 = pn_str(" (Stage-2 self-hosted)"); pn_add(_l5055, _r5055); }), pn_bool(0)); return _rv; }
   }
-  if (pn_truthy(({ PVal _o4992 = ({ PVal _l4993 = pn_type_of(pv_tool_args); PVal _r4993 = pn_str("dict"); pn_bool(!pn_eq(_l4993, _r4993)); }); pn_truthy(_o4992) ? _o4992 : (pn_bool(!pn_truthy(pn_dict_has(pv_tool_args, pn_str("source"))))); }))) {
+  if (pn_truthy(({ PVal _o5057 = ({ PVal _l5058 = pn_type_of(pv_tool_args); PVal _r5058 = pn_str("dict"); pn_bool(!pn_eq(_l5058, _r5058)); }); pn_truthy(_o5057) ? _o5057 : (pn_bool(!pn_truthy(pn_dict_has(pv_tool_args, pn_str("source"))))); }))) {
     { PVal _rv = pf_mcp_err(pv_id, pn_neg(pn_int(32602LL)), pn_str("missing required 'source' argument")); return _rv; }
   }
   PVal pv_src = pn_to_str(pn_get(pv_tool_args, pn_str("source")));
-  if (pn_truthy(({ PVal _l4994 = pv_name; PVal _r4994 = pn_str("pano_fmt"); pn_bool(pn_eq(_l4994, _r4994)); }))) {
+  if (pn_truthy(({ PVal _l5059 = pv_name; PVal _r5059 = pn_str("pano_fmt"); pn_bool(pn_eq(_l5059, _r5059)); }))) {
     { PVal _rv = pf_mcp_text_result(pv_id, pf_format_source(pv_src), pn_bool(0)); return _rv; }
   }
-  if (pn_truthy(({ PVal _l4995 = pv_name; PVal _r4995 = pn_str("pano_doc"); pn_bool(pn_eq(_l4995, _r4995)); }))) {
+  if (pn_truthy(({ PVal _l5060 = pv_name; PVal _r5060 = pn_str("pano_doc"); pn_bool(pn_eq(_l5060, _r5060)); }))) {
     PVal pv_lines = pn_split(pv_src, pn_str("\n"));
     PVal pv_out = pn_list_new();
     PVal pv_li = pn_int(0LL);
-    while (pn_truthy(({ PVal _l4996 = pv_li; PVal _r4996 = pn_len(pv_lines); pn_bool(pn_cmp(_l4996, _r4996) < 0); }))) {
+    while (pn_truthy(({ PVal _l5061 = pv_li; PVal _r5061 = pn_len(pv_lines); pn_bool(pn_cmp(_l5061, _r5061) < 0); }))) {
       PVal pv_tr = pn_trim(pn_get(pv_lines, pv_li));
-      if (pn_truthy(({ PVal _o4997 = pn_starts_with(pv_tr, pn_str("export fn ")); pn_truthy(_o4997) ? _o4997 : (pn_starts_with(pv_tr, pn_str("export let "))); }))) {
+      if (pn_truthy(({ PVal _o5062 = pn_starts_with(pv_tr, pn_str("export fn ")); pn_truthy(_o5062) ? _o5062 : (pn_starts_with(pv_tr, pn_str("export let "))); }))) {
         PVal pv_sig = pv_tr;
         PVal pv_brace = pn_index_of(pv_sig, pn_str("{"));
-        if (pn_truthy(({ PVal _l4998 = pv_brace; PVal _r4998 = pn_int(0LL); pn_bool(pn_cmp(_l4998, _r4998) > 0); }))) {
+        if (pn_truthy(({ PVal _l5063 = pv_brace; PVal _r5063 = pn_int(0LL); pn_bool(pn_cmp(_l5063, _r5063) > 0); }))) {
           pv_sig = pn_trim(pn_substring(pv_sig, pn_int(0LL), pv_brace));
         }
         (void)(pn_list_push(pv_out, pv_sig));
       }
-      pv_li = ({ PVal _l4999 = pv_li; PVal _r4999 = pn_int(1LL); pn_add(_l4999, _r4999); });
+      pv_li = ({ PVal _l5064 = pv_li; PVal _r5064 = pn_int(1LL); pn_add(_l5064, _r5064); });
     }
     { PVal _rv = pf_mcp_text_result(pv_id, pn_join(pv_out, pn_str("\n")), pn_bool(0)); return _rv; }
   }
@@ -7284,30 +7418,30 @@ static PVal pf_mcp_handle_tool(PVal pv_id, PVal pv_name, PVal pv_tool_args, PVal
   PVal pv_ctx = pf_make_context(pn_str("<mcp>"), pv_src);
   PVal pv_toks = pf_tokenize(pv_ctx);
   PVal pv_prog = pf_parse(pv_ctx, pv_toks);
-  if (pn_truthy(({ PVal _l5000 = pv_name; PVal _r5000 = pn_str("pano_ast"); pn_bool(pn_eq(_l5000, _r5000)); }))) {
-    { PVal _rv = pf_mcp_text_result(pv_id, pf_summarize_program(pv_prog), ({ PVal _l5001 = pn_get(pv_ctx, pn_str("errors")); PVal _r5001 = pn_int(0LL); pn_bool(pn_cmp(_l5001, _r5001) > 0); })); return _rv; }
+  if (pn_truthy(({ PVal _l5065 = pv_name; PVal _r5065 = pn_str("pano_ast"); pn_bool(pn_eq(_l5065, _r5065)); }))) {
+    { PVal _rv = pf_mcp_text_result(pv_id, pf_summarize_program(pv_prog), ({ PVal _l5066 = pn_get(pv_ctx, pn_str("errors")); PVal _r5066 = pn_int(0LL); pn_bool(pn_cmp(_l5066, _r5066) > 0); })); return _rv; }
   }
-  if (pn_truthy(({ PVal _l5002 = pv_name; PVal _r5002 = pn_str("pano_check"); pn_bool(pn_eq(_l5002, _r5002)); }))) {
+  if (pn_truthy(({ PVal _l5067 = pv_name; PVal _r5067 = pn_str("pano_check"); pn_bool(pn_eq(_l5067, _r5067)); }))) {
     (void)(pf_check(pv_ctx, pv_prog));
-    PVal pv_ms = ({ PVal _l5003 = ({ PVal _l5004 = pn_now(); PVal _r5004 = pv_t0; pn_sub(_l5004, _r5004); }); PVal _r5003 = pn_float(1000.0); pn_mul(_l5003, _r5003); });
-    { PVal _rv = pf_mcp_text_result(pv_id, pf_format_json(pv_ctx, pv_ms), ({ PVal _l5005 = pn_get(pv_ctx, pn_str("errors")); PVal _r5005 = pn_int(0LL); pn_bool(pn_cmp(_l5005, _r5005) > 0); })); return _rv; }
+    PVal pv_ms = ({ PVal _l5068 = ({ PVal _l5069 = pn_now(); PVal _r5069 = pv_t0; pn_sub(_l5069, _r5069); }); PVal _r5068 = pn_float(1000.0); pn_mul(_l5068, _r5068); });
+    { PVal _rv = pf_mcp_text_result(pv_id, pf_format_json(pv_ctx, pv_ms), ({ PVal _l5070 = pn_get(pv_ctx, pn_str("errors")); PVal _r5070 = pn_int(0LL); pn_bool(pn_cmp(_l5070, _r5070) > 0); })); return _rv; }
   }
-  { PVal _rv = pf_mcp_err(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5006 = pn_str("unknown tool: "); PVal _r5006 = pv_name; pn_add(_l5006, _r5006); })); return _rv; }
+  { PVal _rv = pf_mcp_err(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5071 = pn_str("unknown tool: "); PVal _r5071 = pv_name; pn_add(_l5071, _r5071); })); return _rv; }
   return pn_null();
 }
 
 static PVal pf_run_mcp_server(PVal pv_version) {
   while (pn_truthy(pn_bool(1))) {
     PVal pv_line = pn_stdin_line();
-    if (pn_truthy(({ PVal _l5007 = pv_line; PVal _r5007 = pn_null(); pn_bool(pn_eq(_l5007, _r5007)); }))) {
+    if (pn_truthy(({ PVal _l5072 = pv_line; PVal _r5072 = pn_null(); pn_bool(pn_eq(_l5072, _r5072)); }))) {
       break;
     }
     PVal pv_trimmed = pn_trim(pv_line);
-    if (pn_truthy(({ PVal _l5008 = pn_len(pv_trimmed); PVal _r5008 = pn_int(0LL); pn_bool(pn_eq(_l5008, _r5008)); }))) {
+    if (pn_truthy(({ PVal _l5073 = pn_len(pv_trimmed); PVal _r5073 = pn_int(0LL); pn_bool(pn_eq(_l5073, _r5073)); }))) {
       continue;
     }
     PVal pv_req = pn_null();
-    { jmp_buf _jb5009; pn_try_stack[pn_try_top++] = &_jb5009; if (setjmp(_jb5009) == 0) {
+    { jmp_buf _jb5074; pn_try_stack[pn_try_top++] = &_jb5074; if (setjmp(_jb5074) == 0) {
       pv_req = pf_mj_parse(pv_trimmed);
       pn_try_top--;
     } else {
@@ -7315,7 +7449,7 @@ static PVal pf_run_mcp_server(PVal pv_version) {
       (void)(pn_print((PVal[]){pf_mcp_err(pn_null(), pn_neg(pn_int(32700LL)), pn_str("parse error"))}, 1));
       continue;
     } }
-    if (pn_truthy(({ PVal _o5010 = ({ PVal _l5011 = pn_type_of(pv_req); PVal _r5011 = pn_str("dict"); pn_bool(!pn_eq(_l5011, _r5011)); }); pn_truthy(_o5010) ? _o5010 : (pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("method"))))); }))) {
+    if (pn_truthy(({ PVal _o5075 = ({ PVal _l5076 = pn_type_of(pv_req); PVal _r5076 = pn_str("dict"); pn_bool(!pn_eq(_l5076, _r5076)); }); pn_truthy(_o5075) ? _o5075 : (pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("method"))))); }))) {
       (void)(pn_print((PVal[]){pf_mcp_err(pn_null(), pn_neg(pn_int(32600LL)), pn_str("invalid request"))}, 1));
       continue;
     }
@@ -7324,18 +7458,18 @@ static PVal pf_run_mcp_server(PVal pv_version) {
     if (pn_truthy(pn_dict_has(pv_req, pn_str("id")))) {
       pv_id = pn_get(pv_req, pn_str("id"));
     }
-    if (pn_truthy(({ PVal _l5012 = pv_method; PVal _r5012 = pn_str("notifications/initialized"); pn_bool(pn_eq(_l5012, _r5012)); }))) {
+    if (pn_truthy(({ PVal _l5077 = pv_method; PVal _r5077 = pn_str("notifications/initialized"); pn_bool(pn_eq(_l5077, _r5077)); }))) {
       continue;
     }
-    if (pn_truthy(({ PVal _l5013 = pv_method; PVal _r5013 = pn_str("initialize"); pn_bool(pn_eq(_l5013, _r5013)); }))) {
-      (void)(pn_print((PVal[]){pf_mcp_ok(pv_id, ({ PVal _d5014 = pn_dict_new(); pn_dict_set(_d5014, pn_str("protocolVersion"), pn_str("2024-11-05")); pn_dict_set(_d5014, pn_str("capabilities"), ({ PVal _d5015 = pn_dict_new(); pn_dict_set(_d5015, pn_str("tools"), pn_dict_new()); _d5015; })); pn_dict_set(_d5014, pn_str("serverInfo"), ({ PVal _d5016 = pn_dict_new(); pn_dict_set(_d5016, pn_str("name"), pn_str("pano-mcp")); pn_dict_set(_d5016, pn_str("version"), pv_version); _d5016; })); _d5014; }))}, 1));
+    if (pn_truthy(({ PVal _l5078 = pv_method; PVal _r5078 = pn_str("initialize"); pn_bool(pn_eq(_l5078, _r5078)); }))) {
+      (void)(pn_print((PVal[]){pf_mcp_ok(pv_id, ({ PVal _d5079 = pn_dict_new(); pn_dict_set(_d5079, pn_str("protocolVersion"), pn_str("2024-11-05")); pn_dict_set(_d5079, pn_str("capabilities"), ({ PVal _d5080 = pn_dict_new(); pn_dict_set(_d5080, pn_str("tools"), pn_dict_new()); _d5080; })); pn_dict_set(_d5079, pn_str("serverInfo"), ({ PVal _d5081 = pn_dict_new(); pn_dict_set(_d5081, pn_str("name"), pn_str("pano-mcp")); pn_dict_set(_d5081, pn_str("version"), pv_version); _d5081; })); _d5079; }))}, 1));
       continue;
     }
-    if (pn_truthy(({ PVal _l5017 = pv_method; PVal _r5017 = pn_str("tools/list"); pn_bool(pn_eq(_l5017, _r5017)); }))) {
-      (void)(pn_print((PVal[]){pf_mcp_ok(pv_id, ({ PVal _d5018 = pn_dict_new(); pn_dict_set(_d5018, pn_str("tools"), pf_mcp_tools_list()); _d5018; }))}, 1));
+    if (pn_truthy(({ PVal _l5082 = pv_method; PVal _r5082 = pn_str("tools/list"); pn_bool(pn_eq(_l5082, _r5082)); }))) {
+      (void)(pn_print((PVal[]){pf_mcp_ok(pv_id, ({ PVal _d5083 = pn_dict_new(); pn_dict_set(_d5083, pn_str("tools"), pf_mcp_tools_list()); _d5083; }))}, 1));
       continue;
     }
-    if (pn_truthy(({ PVal _l5019 = pv_method; PVal _r5019 = pn_str("tools/call"); pn_bool(pn_eq(_l5019, _r5019)); }))) {
+    if (pn_truthy(({ PVal _l5084 = pv_method; PVal _r5084 = pn_str("tools/call"); pn_bool(pn_eq(_l5084, _r5084)); }))) {
       PVal pv_params = pn_get(pv_req, pn_str("params"));
       PVal pv_tname = pn_get(pv_params, pn_str("name"));
       PVal pv_targs = pn_dict_new();
@@ -7345,7 +7479,7 @@ static PVal pf_run_mcp_server(PVal pv_version) {
       (void)(pn_print((PVal[]){pf_mcp_handle_tool(pv_id, pv_tname, pv_targs, pv_version)}, 1));
       continue;
     }
-    (void)(pn_print((PVal[]){pf_mcp_err(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5020 = pn_str("method not found: "); PVal _r5020 = pn_to_str(pv_method); pn_add(_l5020, _r5020); }))}, 1));
+    (void)(pn_print((PVal[]){pf_mcp_err(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5085 = pn_str("method not found: "); PVal _r5085 = pn_to_str(pv_method); pn_add(_l5085, _r5085); }))}, 1));
   }
   return pn_null();
 }
@@ -7353,7 +7487,7 @@ static PVal pf_run_mcp_server(PVal pv_version) {
 static PVal pf_lsp_send(PVal pv_msg, PVal pv_framed) {
   PVal pv_body = pf_mj_dump(pv_msg);
   if (pn_truthy(pv_framed)) {
-    (void)(pn_stdout_raw(({ PVal _l5021 = ({ PVal _l5022 = ({ PVal _l5023 = pn_str("Content-Length: "); PVal _r5023 = pn_to_str(pn_len(pn_utf8_bytes(pv_body))); pn_add(_l5023, _r5023); }); PVal _r5022 = pn_str("\r\n\r\n"); pn_add(_l5022, _r5022); }); PVal _r5021 = pv_body; pn_add(_l5021, _r5021); })));
+    (void)(pn_stdout_raw(({ PVal _l5086 = ({ PVal _l5087 = ({ PVal _l5088 = pn_str("Content-Length: "); PVal _r5088 = pn_to_str(pn_len(pn_utf8_bytes(pv_body))); pn_add(_l5088, _r5088); }); PVal _r5087 = pn_str("\r\n\r\n"); pn_add(_l5087, _r5087); }); PVal _r5086 = pv_body; pn_add(_l5086, _r5086); })));
   } else {
     (void)(pn_print((PVal[]){pv_body}, 1));
   }
@@ -7361,12 +7495,12 @@ static PVal pf_lsp_send(PVal pv_msg, PVal pv_framed) {
 }
 
 static PVal pf_lsp_reply(PVal pv_id, PVal pv_result, PVal pv_framed) {
-  (void)(pf_lsp_send(({ PVal _d5024 = pn_dict_new(); pn_dict_set(_d5024, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5024, pn_str("id"), pv_id); pn_dict_set(_d5024, pn_str("result"), pv_result); _d5024; }), pv_framed));
+  (void)(pf_lsp_send(({ PVal _d5089 = pn_dict_new(); pn_dict_set(_d5089, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5089, pn_str("id"), pv_id); pn_dict_set(_d5089, pn_str("result"), pv_result); _d5089; }), pv_framed));
   return pn_null();
 }
 
 static PVal pf_lsp_error(PVal pv_id, PVal pv_code, PVal pv_message, PVal pv_framed) {
-  (void)(pf_lsp_send(({ PVal _d5025 = pn_dict_new(); pn_dict_set(_d5025, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5025, pn_str("id"), pv_id); pn_dict_set(_d5025, pn_str("error"), ({ PVal _d5026 = pn_dict_new(); pn_dict_set(_d5026, pn_str("code"), pv_code); pn_dict_set(_d5026, pn_str("message"), pv_message); _d5026; })); _d5025; }), pv_framed));
+  (void)(pf_lsp_send(({ PVal _d5090 = pn_dict_new(); pn_dict_set(_d5090, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5090, pn_str("id"), pv_id); pn_dict_set(_d5090, pn_str("error"), ({ PVal _d5091 = pn_dict_new(); pn_dict_set(_d5091, pn_str("code"), pv_code); pn_dict_set(_d5091, pn_str("message"), pv_message); _d5091; })); _d5090; }), pv_framed));
   return pn_null();
 }
 
@@ -7386,67 +7520,67 @@ static PVal pf_lsp_publish_diagnostics(PVal pv_uri, PVal pv_source, PVal pv_fram
   PVal pv_diags = pn_list_new();
   PVal pv_items = pn_get(pv_ctx, pn_str("items"));
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5027 = pv_i; PVal _r5027 = pn_len(pv_items); pn_bool(pn_cmp(_l5027, _r5027) < 0); }))) {
+  while (pn_truthy(({ PVal _l5092 = pv_i; PVal _r5092 = pn_len(pv_items); pn_bool(pn_cmp(_l5092, _r5092) < 0); }))) {
     PVal pv_d = pn_get(pv_items, pv_i);
-    PVal pv_line0 = ({ PVal _l5028 = pn_get(pv_d, pn_str("line")); PVal _r5028 = pn_int(1LL); pn_sub(_l5028, _r5028); });
-    PVal pv_col0 = ({ PVal _l5029 = pn_get(pv_d, pn_str("col")); PVal _r5029 = pn_int(1LL); pn_sub(_l5029, _r5029); });
-    if (pn_truthy(({ PVal _l5030 = pv_line0; PVal _r5030 = pn_int(0LL); pn_bool(pn_cmp(_l5030, _r5030) < 0); }))) {
+    PVal pv_line0 = ({ PVal _l5093 = pn_get(pv_d, pn_str("line")); PVal _r5093 = pn_int(1LL); pn_sub(_l5093, _r5093); });
+    PVal pv_col0 = ({ PVal _l5094 = pn_get(pv_d, pn_str("col")); PVal _r5094 = pn_int(1LL); pn_sub(_l5094, _r5094); });
+    if (pn_truthy(({ PVal _l5095 = pv_line0; PVal _r5095 = pn_int(0LL); pn_bool(pn_cmp(_l5095, _r5095) < 0); }))) {
       pv_line0 = pn_int(0LL);
     }
-    if (pn_truthy(({ PVal _l5031 = pv_col0; PVal _r5031 = pn_int(0LL); pn_bool(pn_cmp(_l5031, _r5031) < 0); }))) {
+    if (pn_truthy(({ PVal _l5096 = pv_col0; PVal _r5096 = pn_int(0LL); pn_bool(pn_cmp(_l5096, _r5096) < 0); }))) {
       pv_col0 = pn_int(0LL);
     }
     PVal pv_sev = pn_int(1LL);
-    if (pn_truthy(({ PVal _l5032 = pn_get(pv_d, pn_str("severity")); PVal _r5032 = pn_str("warning"); pn_bool(pn_eq(_l5032, _r5032)); }))) {
+    if (pn_truthy(({ PVal _l5097 = pn_get(pv_d, pn_str("severity")); PVal _r5097 = pn_str("warning"); pn_bool(pn_eq(_l5097, _r5097)); }))) {
       pv_sev = pn_int(2LL);
     }
     PVal pv_message = pn_get(pv_d, pn_str("message"));
-    if (pn_truthy(({ PVal _l5033 = pn_len(pn_get(pv_d, pn_str("help"))); PVal _r5033 = pn_int(0LL); pn_bool(pn_cmp(_l5033, _r5033) > 0); }))) {
-      pv_message = ({ PVal _l5034 = ({ PVal _l5035 = ({ PVal _l5036 = pv_message; PVal _r5036 = pn_str(" (help: "); pn_add(_l5036, _r5036); }); PVal _r5035 = pn_get(pv_d, pn_str("help")); pn_add(_l5035, _r5035); }); PVal _r5034 = pn_str(")"); pn_add(_l5034, _r5034); });
+    if (pn_truthy(({ PVal _l5098 = pn_len(pn_get(pv_d, pn_str("help"))); PVal _r5098 = pn_int(0LL); pn_bool(pn_cmp(_l5098, _r5098) > 0); }))) {
+      pv_message = ({ PVal _l5099 = ({ PVal _l5100 = ({ PVal _l5101 = pv_message; PVal _r5101 = pn_str(" (help: "); pn_add(_l5101, _r5101); }); PVal _r5100 = pn_get(pv_d, pn_str("help")); pn_add(_l5100, _r5100); }); PVal _r5099 = pn_str(")"); pn_add(_l5099, _r5099); });
     }
-    (void)(pn_list_push(pv_diags, ({ PVal _d5037 = pn_dict_new(); pn_dict_set(_d5037, pn_str("range"), ({ PVal _d5038 = pn_dict_new(); pn_dict_set(_d5038, pn_str("start"), ({ PVal _d5039 = pn_dict_new(); pn_dict_set(_d5039, pn_str("line"), pv_line0); pn_dict_set(_d5039, pn_str("character"), pv_col0); _d5039; })); pn_dict_set(_d5038, pn_str("end"), ({ PVal _d5040 = pn_dict_new(); pn_dict_set(_d5040, pn_str("line"), pv_line0); pn_dict_set(_d5040, pn_str("character"), ({ PVal _l5041 = pv_col0; PVal _r5041 = pn_int(1LL); pn_add(_l5041, _r5041); })); _d5040; })); _d5038; })); pn_dict_set(_d5037, pn_str("severity"), pv_sev); pn_dict_set(_d5037, pn_str("code"), pn_get(pv_d, pn_str("code"))); pn_dict_set(_d5037, pn_str("source"), pn_str("pano")); pn_dict_set(_d5037, pn_str("message"), pv_message); _d5037; })));
+    (void)(pn_list_push(pv_diags, ({ PVal _d5102 = pn_dict_new(); pn_dict_set(_d5102, pn_str("range"), ({ PVal _d5103 = pn_dict_new(); pn_dict_set(_d5103, pn_str("start"), ({ PVal _d5104 = pn_dict_new(); pn_dict_set(_d5104, pn_str("line"), pv_line0); pn_dict_set(_d5104, pn_str("character"), pv_col0); _d5104; })); pn_dict_set(_d5103, pn_str("end"), ({ PVal _d5105 = pn_dict_new(); pn_dict_set(_d5105, pn_str("line"), pv_line0); pn_dict_set(_d5105, pn_str("character"), ({ PVal _l5106 = pv_col0; PVal _r5106 = pn_int(1LL); pn_add(_l5106, _r5106); })); _d5105; })); _d5103; })); pn_dict_set(_d5102, pn_str("severity"), pv_sev); pn_dict_set(_d5102, pn_str("code"), pn_get(pv_d, pn_str("code"))); pn_dict_set(_d5102, pn_str("source"), pn_str("pano")); pn_dict_set(_d5102, pn_str("message"), pv_message); _d5102; })));
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
-  (void)(pf_lsp_send(({ PVal _d5042 = pn_dict_new(); pn_dict_set(_d5042, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5042, pn_str("method"), pn_str("textDocument/publishDiagnostics")); pn_dict_set(_d5042, pn_str("params"), ({ PVal _d5043 = pn_dict_new(); pn_dict_set(_d5043, pn_str("uri"), pv_uri); pn_dict_set(_d5043, pn_str("diagnostics"), pv_diags); _d5043; })); _d5042; }), pv_framed));
+  (void)(pf_lsp_send(({ PVal _d5107 = pn_dict_new(); pn_dict_set(_d5107, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5107, pn_str("method"), pn_str("textDocument/publishDiagnostics")); pn_dict_set(_d5107, pn_str("params"), ({ PVal _d5108 = pn_dict_new(); pn_dict_set(_d5108, pn_str("uri"), pv_uri); pn_dict_set(_d5108, pn_str("diagnostics"), pv_diags); _d5108; })); _d5107; }), pv_framed));
   return pn_null();
 }
 
 static PVal pf_lsp_word_at(PVal pv_source, PVal pv_line0, PVal pv_col0) {
   PVal pv_lines = pn_split(pv_source, pn_str("\n"));
-  if (pn_truthy(({ PVal _o5044 = ({ PVal _l5045 = pv_line0; PVal _r5045 = pn_int(0LL); pn_bool(pn_cmp(_l5045, _r5045) < 0); }); pn_truthy(_o5044) ? _o5044 : (({ PVal _l5046 = pv_line0; PVal _r5046 = pn_len(pv_lines); pn_bool(pn_cmp(_l5046, _r5046) >= 0); })); }))) {
+  if (pn_truthy(({ PVal _o5109 = ({ PVal _l5110 = pv_line0; PVal _r5110 = pn_int(0LL); pn_bool(pn_cmp(_l5110, _r5110) < 0); }); pn_truthy(_o5109) ? _o5109 : (({ PVal _l5111 = pv_line0; PVal _r5111 = pn_len(pv_lines); pn_bool(pn_cmp(_l5111, _r5111) >= 0); })); }))) {
     { PVal _rv = pn_str(""); return _rv; }
   }
   PVal pv_line = pn_get(pv_lines, pv_line0);
   PVal pv_n = pn_len(pv_line);
-  if (pn_truthy(({ PVal _l5047 = pv_n; PVal _r5047 = pn_int(0LL); pn_bool(pn_eq(_l5047, _r5047)); }))) {
+  if (pn_truthy(({ PVal _l5112 = pv_n; PVal _r5112 = pn_int(0LL); pn_bool(pn_eq(_l5112, _r5112)); }))) {
     { PVal _rv = pn_str(""); return _rv; }
   }
   PVal pv_pos = pv_col0;
-  if (pn_truthy(({ PVal _l5048 = pv_pos; PVal _r5048 = pv_n; pn_bool(pn_cmp(_l5048, _r5048) >= 0); }))) {
-    pv_pos = ({ PVal _l5049 = pv_n; PVal _r5049 = pn_int(1LL); pn_sub(_l5049, _r5049); });
+  if (pn_truthy(({ PVal _l5113 = pv_pos; PVal _r5113 = pv_n; pn_bool(pn_cmp(_l5113, _r5113) >= 0); }))) {
+    pv_pos = ({ PVal _l5114 = pv_n; PVal _r5114 = pn_int(1LL); pn_sub(_l5114, _r5114); });
   }
-  if (pn_truthy(({ PVal _l5050 = pv_pos; PVal _r5050 = pn_int(0LL); pn_bool(pn_cmp(_l5050, _r5050) < 0); }))) {
+  if (pn_truthy(({ PVal _l5115 = pv_pos; PVal _r5115 = pn_int(0LL); pn_bool(pn_cmp(_l5115, _r5115) < 0); }))) {
     { PVal _rv = pn_str(""); return _rv; }
   }
   PVal pv_s = pv_pos;
-  while (pn_truthy(({ PVal _l5051 = pv_s; PVal _r5051 = pn_int(0LL); pn_bool(pn_cmp(_l5051, _r5051) > 0); }))) {
-    PVal pv_c = pn_ord(pn_get(pv_line, ({ PVal _l5052 = pv_s; PVal _r5052 = pn_int(1LL); pn_sub(_l5052, _r5052); })));
-    if (pn_truthy(({ PVal _o5053 = ({ PVal _o5054 = ({ PVal _o5055 = ({ PVal _a5056 = ({ PVal _l5057 = pv_c; PVal _r5057 = pn_int(65LL); pn_bool(pn_cmp(_l5057, _r5057) >= 0); }); pn_truthy(_a5056) ? (({ PVal _l5058 = pv_c; PVal _r5058 = pn_int(90LL); pn_bool(pn_cmp(_l5058, _r5058) <= 0); })) : _a5056; }); pn_truthy(_o5055) ? _o5055 : (({ PVal _a5059 = ({ PVal _l5060 = pv_c; PVal _r5060 = pn_int(97LL); pn_bool(pn_cmp(_l5060, _r5060) >= 0); }); pn_truthy(_a5059) ? (({ PVal _l5061 = pv_c; PVal _r5061 = pn_int(122LL); pn_bool(pn_cmp(_l5061, _r5061) <= 0); })) : _a5059; })); }); pn_truthy(_o5054) ? _o5054 : (({ PVal _a5062 = ({ PVal _l5063 = pv_c; PVal _r5063 = pn_int(48LL); pn_bool(pn_cmp(_l5063, _r5063) >= 0); }); pn_truthy(_a5062) ? (({ PVal _l5064 = pv_c; PVal _r5064 = pn_int(57LL); pn_bool(pn_cmp(_l5064, _r5064) <= 0); })) : _a5062; })); }); pn_truthy(_o5053) ? _o5053 : (({ PVal _l5065 = pv_c; PVal _r5065 = pn_int(95LL); pn_bool(pn_eq(_l5065, _r5065)); })); }))) {
+  while (pn_truthy(({ PVal _l5116 = pv_s; PVal _r5116 = pn_int(0LL); pn_bool(pn_cmp(_l5116, _r5116) > 0); }))) {
+    PVal pv_c = pn_ord(pn_get(pv_line, ({ PVal _l5117 = pv_s; PVal _r5117 = pn_int(1LL); pn_sub(_l5117, _r5117); })));
+    if (pn_truthy(({ PVal _o5118 = ({ PVal _o5119 = ({ PVal _o5120 = ({ PVal _a5121 = ({ PVal _l5122 = pv_c; PVal _r5122 = pn_int(65LL); pn_bool(pn_cmp(_l5122, _r5122) >= 0); }); pn_truthy(_a5121) ? (({ PVal _l5123 = pv_c; PVal _r5123 = pn_int(90LL); pn_bool(pn_cmp(_l5123, _r5123) <= 0); })) : _a5121; }); pn_truthy(_o5120) ? _o5120 : (({ PVal _a5124 = ({ PVal _l5125 = pv_c; PVal _r5125 = pn_int(97LL); pn_bool(pn_cmp(_l5125, _r5125) >= 0); }); pn_truthy(_a5124) ? (({ PVal _l5126 = pv_c; PVal _r5126 = pn_int(122LL); pn_bool(pn_cmp(_l5126, _r5126) <= 0); })) : _a5124; })); }); pn_truthy(_o5119) ? _o5119 : (({ PVal _a5127 = ({ PVal _l5128 = pv_c; PVal _r5128 = pn_int(48LL); pn_bool(pn_cmp(_l5128, _r5128) >= 0); }); pn_truthy(_a5127) ? (({ PVal _l5129 = pv_c; PVal _r5129 = pn_int(57LL); pn_bool(pn_cmp(_l5129, _r5129) <= 0); })) : _a5127; })); }); pn_truthy(_o5118) ? _o5118 : (({ PVal _l5130 = pv_c; PVal _r5130 = pn_int(95LL); pn_bool(pn_eq(_l5130, _r5130)); })); }))) {
       pv_s = pn_sub(pv_s, pn_int(1LL));
     } else {
       break;
     }
   }
   PVal pv_e = pv_pos;
-  while (pn_truthy(({ PVal _l5066 = pv_e; PVal _r5066 = pv_n; pn_bool(pn_cmp(_l5066, _r5066) < 0); }))) {
+  while (pn_truthy(({ PVal _l5131 = pv_e; PVal _r5131 = pv_n; pn_bool(pn_cmp(_l5131, _r5131) < 0); }))) {
     PVal pv_c = pn_ord(pn_get(pv_line, pv_e));
-    if (pn_truthy(({ PVal _o5067 = ({ PVal _o5068 = ({ PVal _o5069 = ({ PVal _a5070 = ({ PVal _l5071 = pv_c; PVal _r5071 = pn_int(65LL); pn_bool(pn_cmp(_l5071, _r5071) >= 0); }); pn_truthy(_a5070) ? (({ PVal _l5072 = pv_c; PVal _r5072 = pn_int(90LL); pn_bool(pn_cmp(_l5072, _r5072) <= 0); })) : _a5070; }); pn_truthy(_o5069) ? _o5069 : (({ PVal _a5073 = ({ PVal _l5074 = pv_c; PVal _r5074 = pn_int(97LL); pn_bool(pn_cmp(_l5074, _r5074) >= 0); }); pn_truthy(_a5073) ? (({ PVal _l5075 = pv_c; PVal _r5075 = pn_int(122LL); pn_bool(pn_cmp(_l5075, _r5075) <= 0); })) : _a5073; })); }); pn_truthy(_o5068) ? _o5068 : (({ PVal _a5076 = ({ PVal _l5077 = pv_c; PVal _r5077 = pn_int(48LL); pn_bool(pn_cmp(_l5077, _r5077) >= 0); }); pn_truthy(_a5076) ? (({ PVal _l5078 = pv_c; PVal _r5078 = pn_int(57LL); pn_bool(pn_cmp(_l5078, _r5078) <= 0); })) : _a5076; })); }); pn_truthy(_o5067) ? _o5067 : (({ PVal _l5079 = pv_c; PVal _r5079 = pn_int(95LL); pn_bool(pn_eq(_l5079, _r5079)); })); }))) {
+    if (pn_truthy(({ PVal _o5132 = ({ PVal _o5133 = ({ PVal _o5134 = ({ PVal _a5135 = ({ PVal _l5136 = pv_c; PVal _r5136 = pn_int(65LL); pn_bool(pn_cmp(_l5136, _r5136) >= 0); }); pn_truthy(_a5135) ? (({ PVal _l5137 = pv_c; PVal _r5137 = pn_int(90LL); pn_bool(pn_cmp(_l5137, _r5137) <= 0); })) : _a5135; }); pn_truthy(_o5134) ? _o5134 : (({ PVal _a5138 = ({ PVal _l5139 = pv_c; PVal _r5139 = pn_int(97LL); pn_bool(pn_cmp(_l5139, _r5139) >= 0); }); pn_truthy(_a5138) ? (({ PVal _l5140 = pv_c; PVal _r5140 = pn_int(122LL); pn_bool(pn_cmp(_l5140, _r5140) <= 0); })) : _a5138; })); }); pn_truthy(_o5133) ? _o5133 : (({ PVal _a5141 = ({ PVal _l5142 = pv_c; PVal _r5142 = pn_int(48LL); pn_bool(pn_cmp(_l5142, _r5142) >= 0); }); pn_truthy(_a5141) ? (({ PVal _l5143 = pv_c; PVal _r5143 = pn_int(57LL); pn_bool(pn_cmp(_l5143, _r5143) <= 0); })) : _a5141; })); }); pn_truthy(_o5132) ? _o5132 : (({ PVal _l5144 = pv_c; PVal _r5144 = pn_int(95LL); pn_bool(pn_eq(_l5144, _r5144)); })); }))) {
       pv_e = pn_add(pv_e, pn_int(1LL));
     } else {
       break;
     }
   }
-  if (pn_truthy(({ PVal _l5080 = pv_e; PVal _r5080 = pv_s; pn_bool(pn_cmp(_l5080, _r5080) <= 0); }))) {
+  if (pn_truthy(({ PVal _l5145 = pv_e; PVal _r5145 = pv_s; pn_bool(pn_cmp(_l5145, _r5145) <= 0); }))) {
     { PVal _rv = pn_str(""); return _rv; }
   }
   { PVal _rv = pn_substring(pv_line, pv_s, pv_e); return _rv; }
@@ -7454,44 +7588,44 @@ static PVal pf_lsp_word_at(PVal pv_source, PVal pv_line0, PVal pv_col0) {
 }
 
 static PVal pf_lsp_builtin_docs(void) {
-  { PVal _rv = ({ PVal _d5081 = pn_dict_new(); pn_dict_set(_d5081, pn_str("print"), pn_str("fn print(values...) -> null \xe2\x80\x94 Write values to stdout and flush.")); pn_dict_set(_d5081, pn_str("len"), pn_str("fn len(x) -> int \xe2\x80\x94 Return length of string, array, or dict.")); pn_dict_set(_d5081, pn_str("str"), pn_str("fn str(x) -> string \xe2\x80\x94 Convert any value to its string representation.")); pn_dict_set(_d5081, pn_str("int"), pn_str("fn int(x) -> int \xe2\x80\x94 Convert string/float/bool to 64-bit integer.")); pn_dict_set(_d5081, pn_str("float"), pn_str("fn float(x) -> float \xe2\x80\x94 Convert string/int to IEEE 754 float.")); pn_dict_set(_d5081, pn_str("type_of"), pn_str("fn type_of(x) -> string \xe2\x80\x94 Return runtime type tag.")); pn_dict_set(_d5081, pn_str("substring"), pn_str("fn substring(s: string, start: int, end: int) -> string")); pn_dict_set(_d5081, pn_str("index_of"), pn_str("fn index_of(s: string, needle: string) -> int")); pn_dict_set(_d5081, pn_str("starts_with"), pn_str("fn starts_with(s: string, prefix: string) -> bool")); pn_dict_set(_d5081, pn_str("ends_with"), pn_str("fn ends_with(s: string, suffix: string) -> bool")); pn_dict_set(_d5081, pn_str("trim"), pn_str("fn trim(s: string) -> string")); pn_dict_set(_d5081, pn_str("read_file"), pn_str("fn read_file(path: string) -> string")); pn_dict_set(_d5081, pn_str("write_file"), pn_str("fn write_file(path: string, content: string) -> null")); pn_dict_set(_d5081, pn_str("append_file"), pn_str("fn append_file(path: string, content: string) -> null")); pn_dict_set(_d5081, pn_str("file_exists"), pn_str("fn file_exists(path: string) -> bool")); pn_dict_set(_d5081, pn_str("list_dir"), pn_str("fn list_dir(path: string) -> array")); pn_dict_set(_d5081, pn_str("make_dir"), pn_str("fn make_dir(path: string) -> bool")); pn_dict_set(_d5081, pn_str("fs_remove"), pn_str("fn fs_remove(path: string) -> bool")); pn_dict_set(_d5081, pn_str("fs_size"), pn_str("fn fs_size(path: string) -> int")); pn_dict_set(_d5081, pn_str("tcp_listen"), pn_str("fn tcp_listen(host: string, port: int) -> int")); pn_dict_set(_d5081, pn_str("tcp_accept"), pn_str("fn tcp_accept(listen_fd: int) -> int")); pn_dict_set(_d5081, pn_str("tcp_connect"), pn_str("fn tcp_connect(host: string, port: int) -> int")); pn_dict_set(_d5081, pn_str("tcp_write"), pn_str("fn tcp_write(fd: int, data: string) -> int")); pn_dict_set(_d5081, pn_str("tcp_read"), pn_str("fn tcp_read(fd: int, max_bytes: int) -> string")); pn_dict_set(_d5081, pn_str("tcp_ready"), pn_str("fn tcp_ready(fd: int, timeout_ms: int) -> bool \xe2\x80\x94 Poll socket readability.")); pn_dict_set(_d5081, pn_str("tcp_bound_port"), pn_str("fn tcp_bound_port(fd: int) -> int \xe2\x80\x94 Return bound port via getsockname().")); pn_dict_set(_d5081, pn_str("fs_rename"), pn_str("fn fs_rename(src: string, dst: string) -> bool \xe2\x80\x94 Atomic POSIX rename().")); pn_dict_set(_d5081, pn_str("fs_is_dir"), pn_str("fn fs_is_dir(path: string) -> bool \xe2\x80\x94 Return true if path is a directory.")); pn_dict_set(_d5081, pn_str("fs_copy"), pn_str("fn fs_copy(src: string, dst: string) -> bool \xe2\x80\x94 Buffered binary file copy.")); pn_dict_set(_d5081, pn_str("tcp_poll_many"), pn_str("fn tcp_poll_many(fds: array, timeout_ms: int) -> array \xe2\x80\x94 Multiplex poll() across sockets.")); pn_dict_set(_d5081, pn_str("env_set"), pn_str("fn env_set(key: string, val: string) -> bool \xe2\x80\x94 Set environment variable.")); pn_dict_set(_d5081, pn_str("env_unset"), pn_str("fn env_unset(key: string) -> bool \xe2\x80\x94 Unset environment variable.")); pn_dict_set(_d5081, pn_str("cwd"), pn_str("fn cwd() -> string \xe2\x80\x94 Return current working directory.")); pn_dict_set(_d5081, pn_str("chdir"), pn_str("fn chdir(path: string) -> bool \xe2\x80\x94 Change working directory.")); pn_dict_set(_d5081, pn_str("getpid"), pn_str("fn getpid() -> int \xe2\x80\x94 Return current process ID.")); pn_dict_set(_d5081, pn_str("mono_ns"), pn_str("fn mono_ns() -> int \xe2\x80\x94 Return CLOCK_MONOTONIC nanoseconds.")); pn_dict_set(_d5081, pn_str("tcp_set_timeout"), pn_str("fn tcp_set_timeout(fd: int, timeout_ms: int) -> null")); pn_dict_set(_d5081, pn_str("tcp_close"), pn_str("fn tcp_close(fd: int) -> null")); pn_dict_set(_d5081, pn_str("random_bytes"), pn_str("fn random_bytes(count: int) -> array \xe2\x80\x94 CSPRNG bytes from /dev/urandom.")); pn_dict_set(_d5081, pn_str("random_int"), pn_str("fn random_int(lo: int, hi: int) -> int \xe2\x80\x94 CSPRNG integer in [lo, hi].")); pn_dict_set(_d5081, pn_str("sleep_ms"), pn_str("fn sleep_ms(ms: int) -> null")); pn_dict_set(_d5081, pn_str("process_run"), pn_str("fn process_run(cmd: string) -> dict \xe2\x80\x94 Execute command via popen.")); pn_dict_set(_d5081, pn_str("stdin_line"), pn_str("fn stdin_line() -> string|null")); pn_dict_set(_d5081, pn_str("stdin_bytes"), pn_str("fn stdin_bytes(count: int) -> string")); pn_dict_set(_d5081, pn_str("stdout_raw"), pn_str("fn stdout_raw(data: string) -> null")); pn_dict_set(_d5081, pn_str("now"), pn_str("fn now() -> float \xe2\x80\x94 Monotonic/epoch seconds.")); pn_dict_set(_d5081, pn_str("args"), pn_str("fn args() -> array \xe2\x80\x94 CLI arguments.")); pn_dict_set(_d5081, pn_str("exit"), pn_str("fn exit(code?: int) -> null")); pn_dict_set(_d5081, pn_str("sqrt"), pn_str("fn sqrt(x: float) -> float")); pn_dict_set(_d5081, pn_str("sin"), pn_str("fn sin(x: float) -> float")); pn_dict_set(_d5081, pn_str("cos"), pn_str("fn cos(x: float) -> float")); pn_dict_set(_d5081, pn_str("tan"), pn_str("fn tan(x: float) -> float")); pn_dict_set(_d5081, pn_str("asin"), pn_str("fn asin(x: float) -> float")); pn_dict_set(_d5081, pn_str("acos"), pn_str("fn acos(x: float) -> float")); pn_dict_set(_d5081, pn_str("atan"), pn_str("fn atan(x: float) -> float")); pn_dict_set(_d5081, pn_str("atan2"), pn_str("fn atan2(y: float, x: float) -> float")); pn_dict_set(_d5081, pn_str("pow"), pn_str("fn pow(x: float, y: float) -> float")); pn_dict_set(_d5081, pn_str("floor"), pn_str("fn floor(x: float) -> int")); pn_dict_set(_d5081, pn_str("ceil"), pn_str("fn ceil(x: float) -> int")); pn_dict_set(_d5081, pn_str("round"), pn_str("fn round(x: float) -> int")); pn_dict_set(_d5081, pn_str("exp"), pn_str("fn exp(x: float) -> float")); pn_dict_set(_d5081, pn_str("log"), pn_str("fn log(x: float) -> float")); pn_dict_set(_d5081, pn_str("webgl_init"), pn_str("fn webgl_init(title: string, width: int, height: int) -> bool \xe2\x80\x94 Initialize WebGL2 canvas & HUD.")); pn_dict_set(_d5081, pn_str("webgl_shader"), pn_str("fn webgl_shader(type: int, src: string) -> int \xe2\x80\x94 Compile GLSL ES 3.00 shader.")); pn_dict_set(_d5081, pn_str("webgl_program"), pn_str("fn webgl_program(vs: int, fs: int) -> int \xe2\x80\x94 Link WebGL2 shader program.")); pn_dict_set(_d5081, pn_str("webgl_use_program"), pn_str("fn webgl_use_program(prog: int) -> null \xe2\x80\x94 Activate program and disable stale attribs.")); pn_dict_set(_d5081, pn_str("webgl_blend_func"), pn_str("fn webgl_blend_func(src: int, dst: int) -> null \xe2\x80\x94 Configure blend factors.")); pn_dict_set(_d5081, pn_str("webgl_depth_mask"), pn_str("fn webgl_depth_mask(enabled: bool) -> null \xe2\x80\x94 Toggle depth buffer writes.")); pn_dict_set(_d5081, pn_str("webgl_buffer_dynamic"), pn_str("fn webgl_buffer_dynamic(data: array) -> int \xe2\x80\x94 Create DYNAMIC_DRAW float buffer.")); pn_dict_set(_d5081, pn_str("webgl_buffer_update"), pn_str("fn webgl_buffer_update(buf: int, data: array) -> null \xe2\x80\x94 Upload updated float data.")); pn_dict_set(_d5081, pn_str("webgl_texture_rgba"), pn_str("fn webgl_texture_rgba(w: int, h: int, pixels: array) -> int \xe2\x80\x94 Upload RGBA8 texture with mipmaps.")); pn_dict_set(_d5081, pn_str("webgl_framebuffer"), pn_str("fn webgl_framebuffer(tex_id: int) -> int \xe2\x80\x94 Create offscreen FBO with depth attachment.")); pn_dict_set(_d5081, pn_str("webgl_bind_framebuffer"), pn_str("fn webgl_bind_framebuffer(fb_id: int) -> null \xe2\x80\x94 Bind FBO (-1 for screen).")); pn_dict_set(_d5081, pn_str("webgl_read_pixel"), pn_str("fn webgl_read_pixel(x: int, y: int) -> array \xe2\x80\x94 Read RGBA pixel bytes.")); pn_dict_set(_d5081, pn_str("webgl_gl_error"), pn_str("fn webgl_gl_error() -> int \xe2\x80\x94 Return current WebGL error code (0 = OK).")); _d5081; }); return _rv; }
+  { PVal _rv = ({ PVal _d5146 = pn_dict_new(); pn_dict_set(_d5146, pn_str("print"), pn_str("fn print(values...) -> null \xe2\x80\x94 Write values to stdout and flush.")); pn_dict_set(_d5146, pn_str("len"), pn_str("fn len(x) -> int \xe2\x80\x94 Return length of string, array, or dict.")); pn_dict_set(_d5146, pn_str("str"), pn_str("fn str(x) -> string \xe2\x80\x94 Convert any value to its string representation.")); pn_dict_set(_d5146, pn_str("int"), pn_str("fn int(x) -> int \xe2\x80\x94 Convert string/float/bool to 64-bit integer.")); pn_dict_set(_d5146, pn_str("float"), pn_str("fn float(x) -> float \xe2\x80\x94 Convert string/int to IEEE 754 float.")); pn_dict_set(_d5146, pn_str("type_of"), pn_str("fn type_of(x) -> string \xe2\x80\x94 Return runtime type tag.")); pn_dict_set(_d5146, pn_str("substring"), pn_str("fn substring(s: string, start: int, end: int) -> string")); pn_dict_set(_d5146, pn_str("index_of"), pn_str("fn index_of(s: string, needle: string) -> int")); pn_dict_set(_d5146, pn_str("starts_with"), pn_str("fn starts_with(s: string, prefix: string) -> bool")); pn_dict_set(_d5146, pn_str("ends_with"), pn_str("fn ends_with(s: string, suffix: string) -> bool")); pn_dict_set(_d5146, pn_str("trim"), pn_str("fn trim(s: string) -> string")); pn_dict_set(_d5146, pn_str("read_file"), pn_str("fn read_file(path: string) -> string")); pn_dict_set(_d5146, pn_str("write_file"), pn_str("fn write_file(path: string, content: string) -> null")); pn_dict_set(_d5146, pn_str("append_file"), pn_str("fn append_file(path: string, content: string) -> null")); pn_dict_set(_d5146, pn_str("file_exists"), pn_str("fn file_exists(path: string) -> bool")); pn_dict_set(_d5146, pn_str("list_dir"), pn_str("fn list_dir(path: string) -> array")); pn_dict_set(_d5146, pn_str("make_dir"), pn_str("fn make_dir(path: string) -> bool")); pn_dict_set(_d5146, pn_str("fs_remove"), pn_str("fn fs_remove(path: string) -> bool")); pn_dict_set(_d5146, pn_str("fs_size"), pn_str("fn fs_size(path: string) -> int")); pn_dict_set(_d5146, pn_str("tcp_listen"), pn_str("fn tcp_listen(host: string, port: int) -> int")); pn_dict_set(_d5146, pn_str("tcp_accept"), pn_str("fn tcp_accept(listen_fd: int) -> int")); pn_dict_set(_d5146, pn_str("tcp_connect"), pn_str("fn tcp_connect(host: string, port: int) -> int")); pn_dict_set(_d5146, pn_str("tcp_write"), pn_str("fn tcp_write(fd: int, data: string) -> int")); pn_dict_set(_d5146, pn_str("tcp_read"), pn_str("fn tcp_read(fd: int, max_bytes: int) -> string")); pn_dict_set(_d5146, pn_str("tcp_ready"), pn_str("fn tcp_ready(fd: int, timeout_ms: int) -> bool \xe2\x80\x94 Poll socket readability.")); pn_dict_set(_d5146, pn_str("tcp_bound_port"), pn_str("fn tcp_bound_port(fd: int) -> int \xe2\x80\x94 Return bound port via getsockname().")); pn_dict_set(_d5146, pn_str("fs_rename"), pn_str("fn fs_rename(src: string, dst: string) -> bool \xe2\x80\x94 Atomic POSIX rename().")); pn_dict_set(_d5146, pn_str("fs_is_dir"), pn_str("fn fs_is_dir(path: string) -> bool \xe2\x80\x94 Return true if path is a directory.")); pn_dict_set(_d5146, pn_str("fs_copy"), pn_str("fn fs_copy(src: string, dst: string) -> bool \xe2\x80\x94 Buffered binary file copy.")); pn_dict_set(_d5146, pn_str("tcp_poll_many"), pn_str("fn tcp_poll_many(fds: array, timeout_ms: int) -> array \xe2\x80\x94 Multiplex poll() across sockets.")); pn_dict_set(_d5146, pn_str("env_set"), pn_str("fn env_set(key: string, val: string) -> bool \xe2\x80\x94 Set environment variable.")); pn_dict_set(_d5146, pn_str("env_unset"), pn_str("fn env_unset(key: string) -> bool \xe2\x80\x94 Unset environment variable.")); pn_dict_set(_d5146, pn_str("cwd"), pn_str("fn cwd() -> string \xe2\x80\x94 Return current working directory.")); pn_dict_set(_d5146, pn_str("chdir"), pn_str("fn chdir(path: string) -> bool \xe2\x80\x94 Change working directory.")); pn_dict_set(_d5146, pn_str("getpid"), pn_str("fn getpid() -> int \xe2\x80\x94 Return current process ID.")); pn_dict_set(_d5146, pn_str("mono_ns"), pn_str("fn mono_ns() -> int \xe2\x80\x94 Return CLOCK_MONOTONIC nanoseconds.")); pn_dict_set(_d5146, pn_str("tcp_set_timeout"), pn_str("fn tcp_set_timeout(fd: int, timeout_ms: int) -> null")); pn_dict_set(_d5146, pn_str("tcp_close"), pn_str("fn tcp_close(fd: int) -> null")); pn_dict_set(_d5146, pn_str("random_bytes"), pn_str("fn random_bytes(count: int) -> array \xe2\x80\x94 CSPRNG bytes from /dev/urandom.")); pn_dict_set(_d5146, pn_str("random_int"), pn_str("fn random_int(lo: int, hi: int) -> int \xe2\x80\x94 CSPRNG integer in [lo, hi].")); pn_dict_set(_d5146, pn_str("sleep_ms"), pn_str("fn sleep_ms(ms: int) -> null")); pn_dict_set(_d5146, pn_str("process_run"), pn_str("fn process_run(cmd: string) -> dict \xe2\x80\x94 Execute command via popen.")); pn_dict_set(_d5146, pn_str("stdin_line"), pn_str("fn stdin_line() -> string|null")); pn_dict_set(_d5146, pn_str("stdin_bytes"), pn_str("fn stdin_bytes(count: int) -> string")); pn_dict_set(_d5146, pn_str("stdout_raw"), pn_str("fn stdout_raw(data: string) -> null")); pn_dict_set(_d5146, pn_str("now"), pn_str("fn now() -> float \xe2\x80\x94 Monotonic/epoch seconds.")); pn_dict_set(_d5146, pn_str("args"), pn_str("fn args() -> array \xe2\x80\x94 CLI arguments.")); pn_dict_set(_d5146, pn_str("exit"), pn_str("fn exit(code?: int) -> null")); pn_dict_set(_d5146, pn_str("sqrt"), pn_str("fn sqrt(x: float) -> float")); pn_dict_set(_d5146, pn_str("sin"), pn_str("fn sin(x: float) -> float")); pn_dict_set(_d5146, pn_str("cos"), pn_str("fn cos(x: float) -> float")); pn_dict_set(_d5146, pn_str("tan"), pn_str("fn tan(x: float) -> float")); pn_dict_set(_d5146, pn_str("asin"), pn_str("fn asin(x: float) -> float")); pn_dict_set(_d5146, pn_str("acos"), pn_str("fn acos(x: float) -> float")); pn_dict_set(_d5146, pn_str("atan"), pn_str("fn atan(x: float) -> float")); pn_dict_set(_d5146, pn_str("atan2"), pn_str("fn atan2(y: float, x: float) -> float")); pn_dict_set(_d5146, pn_str("pow"), pn_str("fn pow(x: float, y: float) -> float")); pn_dict_set(_d5146, pn_str("floor"), pn_str("fn floor(x: float) -> int")); pn_dict_set(_d5146, pn_str("ceil"), pn_str("fn ceil(x: float) -> int")); pn_dict_set(_d5146, pn_str("round"), pn_str("fn round(x: float) -> int")); pn_dict_set(_d5146, pn_str("exp"), pn_str("fn exp(x: float) -> float")); pn_dict_set(_d5146, pn_str("log"), pn_str("fn log(x: float) -> float")); pn_dict_set(_d5146, pn_str("webgl_init"), pn_str("fn webgl_init(title: string, width: int, height: int) -> bool \xe2\x80\x94 Initialize WebGL2 canvas & HUD.")); pn_dict_set(_d5146, pn_str("webgl_shader"), pn_str("fn webgl_shader(type: int, src: string) -> int \xe2\x80\x94 Compile GLSL ES 3.00 shader.")); pn_dict_set(_d5146, pn_str("webgl_program"), pn_str("fn webgl_program(vs: int, fs: int) -> int \xe2\x80\x94 Link WebGL2 shader program.")); pn_dict_set(_d5146, pn_str("webgl_use_program"), pn_str("fn webgl_use_program(prog: int) -> null \xe2\x80\x94 Activate program and disable stale attribs.")); pn_dict_set(_d5146, pn_str("webgl_blend_func"), pn_str("fn webgl_blend_func(src: int, dst: int) -> null \xe2\x80\x94 Configure blend factors.")); pn_dict_set(_d5146, pn_str("webgl_depth_mask"), pn_str("fn webgl_depth_mask(enabled: bool) -> null \xe2\x80\x94 Toggle depth buffer writes.")); pn_dict_set(_d5146, pn_str("webgl_buffer_dynamic"), pn_str("fn webgl_buffer_dynamic(data: array) -> int \xe2\x80\x94 Create DYNAMIC_DRAW float buffer.")); pn_dict_set(_d5146, pn_str("webgl_buffer_update"), pn_str("fn webgl_buffer_update(buf: int, data: array) -> null \xe2\x80\x94 Upload updated float data.")); pn_dict_set(_d5146, pn_str("webgl_texture_rgba"), pn_str("fn webgl_texture_rgba(w: int, h: int, pixels: array) -> int \xe2\x80\x94 Upload RGBA8 texture with mipmaps.")); pn_dict_set(_d5146, pn_str("webgl_framebuffer"), pn_str("fn webgl_framebuffer(tex_id: int) -> int \xe2\x80\x94 Create offscreen FBO with depth attachment.")); pn_dict_set(_d5146, pn_str("webgl_bind_framebuffer"), pn_str("fn webgl_bind_framebuffer(fb_id: int) -> null \xe2\x80\x94 Bind FBO (-1 for screen).")); pn_dict_set(_d5146, pn_str("webgl_read_pixel"), pn_str("fn webgl_read_pixel(x: int, y: int) -> array \xe2\x80\x94 Read RGBA pixel bytes.")); pn_dict_set(_d5146, pn_str("webgl_gl_error"), pn_str("fn webgl_gl_error() -> int \xe2\x80\x94 Return current WebGL error code (0 = OK).")); _d5146; }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_lsp_fmt_fn_sig(PVal pv_s) {
   PVal pv_ps = pn_list_new();
   PVal pv_j = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5082 = pv_j; PVal _r5082 = pn_len(pn_get(pv_s, pn_str("params"))); pn_bool(pn_cmp(_l5082, _r5082) < 0); }))) {
+  while (pn_truthy(({ PVal _l5147 = pv_j; PVal _r5147 = pn_len(pn_get(pv_s, pn_str("params"))); pn_bool(pn_cmp(_l5147, _r5147) < 0); }))) {
     PVal pv_p = pn_get(pn_get(pv_s, pn_str("params")), pv_j);
     PVal pv_item = pn_get(pv_p, pn_str("name"));
-    if (pn_truthy(({ PVal _l5083 = pn_len(pn_get(pv_p, pn_str("ty"))); PVal _r5083 = pn_int(0LL); pn_bool(pn_cmp(_l5083, _r5083) > 0); }))) {
-      pv_item = ({ PVal _l5084 = ({ PVal _l5085 = pv_item; PVal _r5085 = pn_str(": "); pn_add(_l5085, _r5085); }); PVal _r5084 = pn_get(pv_p, pn_str("ty")); pn_add(_l5084, _r5084); });
+    if (pn_truthy(({ PVal _l5148 = pn_len(pn_get(pv_p, pn_str("ty"))); PVal _r5148 = pn_int(0LL); pn_bool(pn_cmp(_l5148, _r5148) > 0); }))) {
+      pv_item = ({ PVal _l5149 = ({ PVal _l5150 = pv_item; PVal _r5150 = pn_str(": "); pn_add(_l5150, _r5150); }); PVal _r5149 = pn_get(pv_p, pn_str("ty")); pn_add(_l5149, _r5149); });
     }
     (void)(pn_list_push(pv_ps, pv_item));
-    pv_j = ({ PVal _l5086 = pv_j; PVal _r5086 = pn_int(1LL); pn_add(_l5086, _r5086); });
+    pv_j = ({ PVal _l5151 = pv_j; PVal _r5151 = pn_int(1LL); pn_add(_l5151, _r5151); });
   }
-  { PVal _rv = ({ PVal _l5087 = ({ PVal _l5088 = ({ PVal _l5089 = ({ PVal _l5090 = ({ PVal _l5091 = pn_str("fn "); PVal _r5091 = pn_get(pv_s, pn_str("name")); pn_add(_l5091, _r5091); }); PVal _r5090 = pn_str("("); pn_add(_l5090, _r5090); }); PVal _r5089 = pn_join(pv_ps, pn_str(", ")); pn_add(_l5089, _r5089); }); PVal _r5088 = pn_str(") -> "); pn_add(_l5088, _r5088); }); PVal _r5087 = pn_get(pv_s, pn_str("ret")); pn_add(_l5087, _r5087); }); return _rv; }
+  { PVal _rv = ({ PVal _l5152 = ({ PVal _l5153 = ({ PVal _l5154 = ({ PVal _l5155 = ({ PVal _l5156 = pn_str("fn "); PVal _r5156 = pn_get(pv_s, pn_str("name")); pn_add(_l5156, _r5156); }); PVal _r5155 = pn_str("("); pn_add(_l5155, _r5155); }); PVal _r5154 = pn_join(pv_ps, pn_str(", ")); pn_add(_l5154, _r5154); }); PVal _r5153 = pn_str(") -> "); pn_add(_l5153, _r5153); }); PVal _r5152 = pn_get(pv_s, pn_str("ret")); pn_add(_l5152, _r5152); }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_lsp_definition(PVal pv_uri, PVal pv_source, PVal pv_line0, PVal pv_col0) {
   PVal pv_word = pf_lsp_word_at(pv_source, pv_line0, pv_col0);
-  if (pn_truthy(({ PVal _l5092 = pn_len(pv_word); PVal _r5092 = pn_int(0LL); pn_bool(pn_eq(_l5092, _r5092)); }))) {
+  if (pn_truthy(({ PVal _l5157 = pn_len(pv_word); PVal _r5157 = pn_int(0LL); pn_bool(pn_eq(_l5157, _r5157)); }))) {
     { PVal _rv = pn_null(); return _rv; }
   }
   PVal pv_ctx = pf_make_context(pn_str("<def>"), pv_source);
   PVal pv_prog = pf_parse(pv_ctx, pf_tokenize(pv_ctx));
   PVal pv_stmts = pn_get(pv_prog, pn_str("stmts"));
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5093 = pv_i; PVal _r5093 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5093, _r5093) < 0); }))) {
+  while (pn_truthy(({ PVal _l5158 = pv_i; PVal _r5158 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5158, _r5158) < 0); }))) {
     PVal pv_s = pn_get(pv_stmts, pv_i);
     PVal pv_k = pn_get(pv_s, pn_str("k"));
-    if (pn_truthy(({ PVal _a5094 = ({ PVal _o5095 = ({ PVal _o5096 = ({ PVal _l5097 = pv_k; PVal _r5097 = pn_str("Fn"); pn_bool(pn_eq(_l5097, _r5097)); }); pn_truthy(_o5096) ? _o5096 : (({ PVal _l5098 = pv_k; PVal _r5098 = pn_str("Struct"); pn_bool(pn_eq(_l5098, _r5098)); })); }); pn_truthy(_o5095) ? _o5095 : (({ PVal _l5099 = pv_k; PVal _r5099 = pn_str("Let"); pn_bool(pn_eq(_l5099, _r5099)); })); }); pn_truthy(_a5094) ? (({ PVal _l5100 = pn_get(pv_s, pn_str("name")); PVal _r5100 = pv_word; pn_bool(pn_eq(_l5100, _r5100)); })) : _a5094; }))) {
+    if (pn_truthy(({ PVal _a5159 = ({ PVal _o5160 = ({ PVal _o5161 = ({ PVal _l5162 = pv_k; PVal _r5162 = pn_str("Fn"); pn_bool(pn_eq(_l5162, _r5162)); }); pn_truthy(_o5161) ? _o5161 : (({ PVal _l5163 = pv_k; PVal _r5163 = pn_str("Struct"); pn_bool(pn_eq(_l5163, _r5163)); })); }); pn_truthy(_o5160) ? _o5160 : (({ PVal _l5164 = pv_k; PVal _r5164 = pn_str("Let"); pn_bool(pn_eq(_l5164, _r5164)); })); }); pn_truthy(_a5159) ? (({ PVal _l5165 = pn_get(pv_s, pn_str("name")); PVal _r5165 = pv_word; pn_bool(pn_eq(_l5165, _r5165)); })) : _a5159; }))) {
       PVal pv_dl = pn_int(0LL);
-      if (pn_truthy(({ PVal _a5101 = pn_dict_has(pv_s, pn_str("line")); pn_truthy(_a5101) ? (({ PVal _l5102 = pn_get(pv_s, pn_str("line")); PVal _r5102 = pn_int(0LL); pn_bool(pn_cmp(_l5102, _r5102) > 0); })) : _a5101; }))) {
-        pv_dl = ({ PVal _l5103 = pn_get(pv_s, pn_str("line")); PVal _r5103 = pn_int(1LL); pn_sub(_l5103, _r5103); });
+      if (pn_truthy(({ PVal _a5166 = pn_dict_has(pv_s, pn_str("line")); pn_truthy(_a5166) ? (({ PVal _l5167 = pn_get(pv_s, pn_str("line")); PVal _r5167 = pn_int(0LL); pn_bool(pn_cmp(_l5167, _r5167) > 0); })) : _a5166; }))) {
+        pv_dl = ({ PVal _l5168 = pn_get(pv_s, pn_str("line")); PVal _r5168 = pn_int(1LL); pn_sub(_l5168, _r5168); });
       }
-      { PVal _rv = ({ PVal _d5104 = pn_dict_new(); pn_dict_set(_d5104, pn_str("uri"), pv_uri); pn_dict_set(_d5104, pn_str("range"), ({ PVal _d5105 = pn_dict_new(); pn_dict_set(_d5105, pn_str("start"), ({ PVal _d5106 = pn_dict_new(); pn_dict_set(_d5106, pn_str("line"), pv_dl); pn_dict_set(_d5106, pn_str("character"), pn_int(0LL)); _d5106; })); pn_dict_set(_d5105, pn_str("end"), ({ PVal _d5107 = pn_dict_new(); pn_dict_set(_d5107, pn_str("line"), pv_dl); pn_dict_set(_d5107, pn_str("character"), pn_len(pv_word)); _d5107; })); _d5105; })); _d5104; }); return _rv; }
+      { PVal _rv = ({ PVal _d5169 = pn_dict_new(); pn_dict_set(_d5169, pn_str("uri"), pv_uri); pn_dict_set(_d5169, pn_str("range"), ({ PVal _d5170 = pn_dict_new(); pn_dict_set(_d5170, pn_str("start"), ({ PVal _d5171 = pn_dict_new(); pn_dict_set(_d5171, pn_str("line"), pv_dl); pn_dict_set(_d5171, pn_str("character"), pn_int(0LL)); _d5171; })); pn_dict_set(_d5170, pn_str("end"), ({ PVal _d5172 = pn_dict_new(); pn_dict_set(_d5172, pn_str("line"), pv_dl); pn_dict_set(_d5172, pn_str("character"), pn_len(pv_word)); _d5172; })); _d5170; })); _d5169; }); return _rv; }
     }
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
@@ -7501,27 +7635,27 @@ static PVal pf_lsp_definition(PVal pv_uri, PVal pv_source, PVal pv_line0, PVal p
 
 static PVal pf_lsp_hover(PVal pv_source, PVal pv_line0, PVal pv_col0) {
   PVal pv_word = pf_lsp_word_at(pv_source, pv_line0, pv_col0);
-  if (pn_truthy(({ PVal _l5108 = pn_len(pv_word); PVal _r5108 = pn_int(0LL); pn_bool(pn_eq(_l5108, _r5108)); }))) {
+  if (pn_truthy(({ PVal _l5173 = pn_len(pv_word); PVal _r5173 = pn_int(0LL); pn_bool(pn_eq(_l5173, _r5173)); }))) {
     { PVal _rv = pn_null(); return _rv; }
   }
   PVal pv_docs = pf_lsp_builtin_docs();
   if (pn_truthy(pn_dict_has(pv_docs, pv_word))) {
-    { PVal _rv = ({ PVal _d5109 = pn_dict_new(); pn_dict_set(_d5109, pn_str("contents"), ({ PVal _d5110 = pn_dict_new(); pn_dict_set(_d5110, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5110, pn_str("value"), ({ PVal _l5111 = ({ PVal _l5112 = pn_str("```pano\n"); PVal _r5112 = pn_get(pv_docs, pv_word); pn_add(_l5112, _r5112); }); PVal _r5111 = pn_str("\n```"); pn_add(_l5111, _r5111); })); _d5110; })); _d5109; }); return _rv; }
+    { PVal _rv = ({ PVal _d5174 = pn_dict_new(); pn_dict_set(_d5174, pn_str("contents"), ({ PVal _d5175 = pn_dict_new(); pn_dict_set(_d5175, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5175, pn_str("value"), ({ PVal _l5176 = ({ PVal _l5177 = pn_str("```pano\n"); PVal _r5177 = pn_get(pv_docs, pv_word); pn_add(_l5177, _r5177); }); PVal _r5176 = pn_str("\n```"); pn_add(_l5176, _r5176); })); _d5175; })); _d5174; }); return _rv; }
   }
   PVal pv_ctx = pf_make_context(pn_str("<hover>"), pv_source);
   PVal pv_toks = pf_tokenize(pv_ctx);
   PVal pv_prog = pf_parse(pv_ctx, pv_toks);
   PVal pv_stmts = pn_get(pv_prog, pn_str("stmts"));
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5113 = pv_i; PVal _r5113 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5113, _r5113) < 0); }))) {
+  while (pn_truthy(({ PVal _l5178 = pv_i; PVal _r5178 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5178, _r5178) < 0); }))) {
     PVal pv_s = pn_get(pv_stmts, pv_i);
-    if (pn_truthy(({ PVal _a5114 = ({ PVal _l5115 = pn_get(pv_s, pn_str("k")); PVal _r5115 = pn_str("Fn"); pn_bool(pn_eq(_l5115, _r5115)); }); pn_truthy(_a5114) ? (({ PVal _l5116 = pn_get(pv_s, pn_str("name")); PVal _r5116 = pv_word; pn_bool(pn_eq(_l5116, _r5116)); })) : _a5114; }))) {
+    if (pn_truthy(({ PVal _a5179 = ({ PVal _l5180 = pn_get(pv_s, pn_str("k")); PVal _r5180 = pn_str("Fn"); pn_bool(pn_eq(_l5180, _r5180)); }); pn_truthy(_a5179) ? (({ PVal _l5181 = pn_get(pv_s, pn_str("name")); PVal _r5181 = pv_word; pn_bool(pn_eq(_l5181, _r5181)); })) : _a5179; }))) {
       PVal pv_sig = pf_lsp_fmt_fn_sig(pv_s);
-      { PVal _rv = ({ PVal _d5117 = pn_dict_new(); pn_dict_set(_d5117, pn_str("contents"), ({ PVal _d5118 = pn_dict_new(); pn_dict_set(_d5118, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5118, pn_str("value"), ({ PVal _l5119 = ({ PVal _l5120 = pn_str("```pano\n"); PVal _r5120 = pv_sig; pn_add(_l5120, _r5120); }); PVal _r5119 = pn_str("\n```"); pn_add(_l5119, _r5119); })); _d5118; })); _d5117; }); return _rv; }
+      { PVal _rv = ({ PVal _d5182 = pn_dict_new(); pn_dict_set(_d5182, pn_str("contents"), ({ PVal _d5183 = pn_dict_new(); pn_dict_set(_d5183, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5183, pn_str("value"), ({ PVal _l5184 = ({ PVal _l5185 = pn_str("```pano\n"); PVal _r5185 = pv_sig; pn_add(_l5185, _r5185); }); PVal _r5184 = pn_str("\n```"); pn_add(_l5184, _r5184); })); _d5183; })); _d5182; }); return _rv; }
     }
-    if (pn_truthy(({ PVal _a5121 = ({ PVal _l5122 = pn_get(pv_s, pn_str("k")); PVal _r5122 = pn_str("Struct"); pn_bool(pn_eq(_l5122, _r5122)); }); pn_truthy(_a5121) ? (({ PVal _l5123 = pn_get(pv_s, pn_str("name")); PVal _r5123 = pv_word; pn_bool(pn_eq(_l5123, _r5123)); })) : _a5121; }))) {
-      PVal pv_sig = ({ PVal _l5124 = ({ PVal _l5125 = ({ PVal _l5126 = ({ PVal _l5127 = pn_str("struct "); PVal _r5127 = pn_get(pv_s, pn_str("name")); pn_add(_l5127, _r5127); }); PVal _r5126 = pn_str(" ("); pn_add(_l5126, _r5126); }); PVal _r5125 = pn_to_str(pn_len(pn_get(pv_s, pn_str("fields")))); pn_add(_l5125, _r5125); }); PVal _r5124 = pn_str(" fields)"); pn_add(_l5124, _r5124); });
-      { PVal _rv = ({ PVal _d5128 = pn_dict_new(); pn_dict_set(_d5128, pn_str("contents"), ({ PVal _d5129 = pn_dict_new(); pn_dict_set(_d5129, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5129, pn_str("value"), ({ PVal _l5130 = ({ PVal _l5131 = pn_str("```pano\n"); PVal _r5131 = pv_sig; pn_add(_l5131, _r5131); }); PVal _r5130 = pn_str("\n```"); pn_add(_l5130, _r5130); })); _d5129; })); _d5128; }); return _rv; }
+    if (pn_truthy(({ PVal _a5186 = ({ PVal _l5187 = pn_get(pv_s, pn_str("k")); PVal _r5187 = pn_str("Struct"); pn_bool(pn_eq(_l5187, _r5187)); }); pn_truthy(_a5186) ? (({ PVal _l5188 = pn_get(pv_s, pn_str("name")); PVal _r5188 = pv_word; pn_bool(pn_eq(_l5188, _r5188)); })) : _a5186; }))) {
+      PVal pv_sig = ({ PVal _l5189 = ({ PVal _l5190 = ({ PVal _l5191 = ({ PVal _l5192 = pn_str("struct "); PVal _r5192 = pn_get(pv_s, pn_str("name")); pn_add(_l5192, _r5192); }); PVal _r5191 = pn_str(" ("); pn_add(_l5191, _r5191); }); PVal _r5190 = pn_to_str(pn_len(pn_get(pv_s, pn_str("fields")))); pn_add(_l5190, _r5190); }); PVal _r5189 = pn_str(" fields)"); pn_add(_l5189, _r5189); });
+      { PVal _rv = ({ PVal _d5193 = pn_dict_new(); pn_dict_set(_d5193, pn_str("contents"), ({ PVal _d5194 = pn_dict_new(); pn_dict_set(_d5194, pn_str("kind"), pn_str("markdown")); pn_dict_set(_d5194, pn_str("value"), ({ PVal _l5195 = ({ PVal _l5196 = pn_str("```pano\n"); PVal _r5196 = pv_sig; pn_add(_l5196, _r5196); }); PVal _r5195 = pn_str("\n```"); pn_add(_l5195, _r5195); })); _d5194; })); _d5193; }); return _rv; }
     }
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
@@ -7531,31 +7665,31 @@ static PVal pf_lsp_hover(PVal pv_source, PVal pv_line0, PVal pv_col0) {
 
 static PVal pf_lsp_completions(PVal pv_source) {
   PVal pv_items = pn_list_new();
-  PVal pv_kws = ({ PVal _l5132 = pn_list_new(); pn_list_push(_l5132, pn_str("fn")); pn_list_push(_l5132, pn_str("let")); pn_list_push(_l5132, pn_str("var")); pn_list_push(_l5132, pn_str("const")); pn_list_push(_l5132, pn_str("return")); pn_list_push(_l5132, pn_str("if")); pn_list_push(_l5132, pn_str("else")); pn_list_push(_l5132, pn_str("while")); pn_list_push(_l5132, pn_str("for")); pn_list_push(_l5132, pn_str("in")); pn_list_push(_l5132, pn_str("break")); pn_list_push(_l5132, pn_str("continue")); pn_list_push(_l5132, pn_str("import")); pn_list_push(_l5132, pn_str("export")); pn_list_push(_l5132, pn_str("from")); pn_list_push(_l5132, pn_str("struct")); pn_list_push(_l5132, pn_str("try")); pn_list_push(_l5132, pn_str("catch")); pn_list_push(_l5132, pn_str("throw")); pn_list_push(_l5132, pn_str("and")); pn_list_push(_l5132, pn_str("or")); pn_list_push(_l5132, pn_str("not")); pn_list_push(_l5132, pn_str("div")); pn_list_push(_l5132, pn_str("true")); pn_list_push(_l5132, pn_str("false")); pn_list_push(_l5132, pn_str("null")); _l5132; });
+  PVal pv_kws = ({ PVal _l5197 = pn_list_new(); pn_list_push(_l5197, pn_str("fn")); pn_list_push(_l5197, pn_str("let")); pn_list_push(_l5197, pn_str("var")); pn_list_push(_l5197, pn_str("const")); pn_list_push(_l5197, pn_str("return")); pn_list_push(_l5197, pn_str("if")); pn_list_push(_l5197, pn_str("else")); pn_list_push(_l5197, pn_str("while")); pn_list_push(_l5197, pn_str("for")); pn_list_push(_l5197, pn_str("in")); pn_list_push(_l5197, pn_str("break")); pn_list_push(_l5197, pn_str("continue")); pn_list_push(_l5197, pn_str("import")); pn_list_push(_l5197, pn_str("export")); pn_list_push(_l5197, pn_str("from")); pn_list_push(_l5197, pn_str("struct")); pn_list_push(_l5197, pn_str("try")); pn_list_push(_l5197, pn_str("catch")); pn_list_push(_l5197, pn_str("throw")); pn_list_push(_l5197, pn_str("and")); pn_list_push(_l5197, pn_str("or")); pn_list_push(_l5197, pn_str("not")); pn_list_push(_l5197, pn_str("div")); pn_list_push(_l5197, pn_str("true")); pn_list_push(_l5197, pn_str("false")); pn_list_push(_l5197, pn_str("null")); _l5197; });
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5133 = pv_i; PVal _r5133 = pn_len(pv_kws); pn_bool(pn_cmp(_l5133, _r5133) < 0); }))) {
-    (void)(pn_list_push(pv_items, ({ PVal _d5134 = pn_dict_new(); pn_dict_set(_d5134, pn_str("label"), pn_get(pv_kws, pv_i)); pn_dict_set(_d5134, pn_str("kind"), pn_int(14LL)); _d5134; })));
+  while (pn_truthy(({ PVal _l5198 = pv_i; PVal _r5198 = pn_len(pv_kws); pn_bool(pn_cmp(_l5198, _r5198) < 0); }))) {
+    (void)(pn_list_push(pv_items, ({ PVal _d5199 = pn_dict_new(); pn_dict_set(_d5199, pn_str("label"), pn_get(pv_kws, pv_i)); pn_dict_set(_d5199, pn_str("kind"), pn_int(14LL)); _d5199; })));
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
   PVal pv_docs = pf_lsp_builtin_docs();
-  { PVal _it5135 = pn_iter_keys(pv_docs); for (int64_t _i5135 = 0; _i5135 < _it5135.u.l->len; _i5135++) { PVal pv_b = _it5135.u.l->items[_i5135];
-    (void)(pn_list_push(pv_items, ({ PVal _d5136 = pn_dict_new(); pn_dict_set(_d5136, pn_str("label"), pv_b); pn_dict_set(_d5136, pn_str("kind"), pn_int(3LL)); pn_dict_set(_d5136, pn_str("detail"), pn_get(pv_docs, pv_b)); _d5136; })));
+  { PVal _it5200 = pn_iter_keys(pv_docs); for (int64_t _i5200 = 0; _i5200 < _it5200.u.l->len; _i5200++) { PVal pv_b = _it5200.u.l->items[_i5200];
+    (void)(pn_list_push(pv_items, ({ PVal _d5201 = pn_dict_new(); pn_dict_set(_d5201, pn_str("label"), pv_b); pn_dict_set(_d5201, pn_str("kind"), pn_int(3LL)); pn_dict_set(_d5201, pn_str("detail"), pn_get(pv_docs, pv_b)); _d5201; })));
   } }
   PVal pv_ctx = pf_make_context(pn_str("<complete>"), pv_source);
   PVal pv_toks = pf_tokenize(pv_ctx);
   PVal pv_prog = pf_parse(pv_ctx, pv_toks);
   PVal pv_stmts = pn_get(pv_prog, pn_str("stmts"));
   PVal pv_j = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5137 = pv_j; PVal _r5137 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5137, _r5137) < 0); }))) {
+  while (pn_truthy(({ PVal _l5202 = pv_j; PVal _r5202 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5202, _r5202) < 0); }))) {
     PVal pv_s = pn_get(pv_stmts, pv_j);
-    if (pn_truthy(({ PVal _l5138 = pn_get(pv_s, pn_str("k")); PVal _r5138 = pn_str("Fn"); pn_bool(pn_eq(_l5138, _r5138)); }))) {
-      (void)(pn_list_push(pv_items, ({ PVal _d5139 = pn_dict_new(); pn_dict_set(_d5139, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5139, pn_str("kind"), pn_int(3LL)); pn_dict_set(_d5139, pn_str("detail"), ({ PVal _l5140 = pn_str("-> "); PVal _r5140 = pn_get(pv_s, pn_str("ret")); pn_add(_l5140, _r5140); })); _d5139; })));
+    if (pn_truthy(({ PVal _l5203 = pn_get(pv_s, pn_str("k")); PVal _r5203 = pn_str("Fn"); pn_bool(pn_eq(_l5203, _r5203)); }))) {
+      (void)(pn_list_push(pv_items, ({ PVal _d5204 = pn_dict_new(); pn_dict_set(_d5204, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5204, pn_str("kind"), pn_int(3LL)); pn_dict_set(_d5204, pn_str("detail"), ({ PVal _l5205 = pn_str("-> "); PVal _r5205 = pn_get(pv_s, pn_str("ret")); pn_add(_l5205, _r5205); })); _d5204; })));
     } else {
-      if (pn_truthy(({ PVal _l5141 = pn_get(pv_s, pn_str("k")); PVal _r5141 = pn_str("Struct"); pn_bool(pn_eq(_l5141, _r5141)); }))) {
-        (void)(pn_list_push(pv_items, ({ PVal _d5142 = pn_dict_new(); pn_dict_set(_d5142, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5142, pn_str("kind"), pn_int(22LL)); _d5142; })));
+      if (pn_truthy(({ PVal _l5206 = pn_get(pv_s, pn_str("k")); PVal _r5206 = pn_str("Struct"); pn_bool(pn_eq(_l5206, _r5206)); }))) {
+        (void)(pn_list_push(pv_items, ({ PVal _d5207 = pn_dict_new(); pn_dict_set(_d5207, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5207, pn_str("kind"), pn_int(22LL)); _d5207; })));
       } else {
-        if (pn_truthy(({ PVal _l5143 = pn_get(pv_s, pn_str("k")); PVal _r5143 = pn_str("Let"); pn_bool(pn_eq(_l5143, _r5143)); }))) {
-          (void)(pn_list_push(pv_items, ({ PVal _d5144 = pn_dict_new(); pn_dict_set(_d5144, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5144, pn_str("kind"), pn_int(6LL)); _d5144; })));
+        if (pn_truthy(({ PVal _l5208 = pn_get(pv_s, pn_str("k")); PVal _r5208 = pn_str("Let"); pn_bool(pn_eq(_l5208, _r5208)); }))) {
+          (void)(pn_list_push(pv_items, ({ PVal _d5209 = pn_dict_new(); pn_dict_set(_d5209, pn_str("label"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5209, pn_str("kind"), pn_int(6LL)); _d5209; })));
         }
       }
     }
@@ -7572,23 +7706,23 @@ static PVal pf_lsp_symbols(PVal pv_source) {
   PVal pv_prog = pf_parse(pv_ctx, pv_toks);
   PVal pv_stmts = pn_get(pv_prog, pn_str("stmts"));
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5145 = pv_i; PVal _r5145 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5145, _r5145) < 0); }))) {
+  while (pn_truthy(({ PVal _l5210 = pv_i; PVal _r5210 = pn_len(pv_stmts); pn_bool(pn_cmp(_l5210, _r5210) < 0); }))) {
     PVal pv_s = pn_get(pv_stmts, pv_i);
     PVal pv_k = pn_get(pv_s, pn_str("k"));
-    if (pn_truthy(({ PVal _o5146 = ({ PVal _o5147 = ({ PVal _l5148 = pv_k; PVal _r5148 = pn_str("Fn"); pn_bool(pn_eq(_l5148, _r5148)); }); pn_truthy(_o5147) ? _o5147 : (({ PVal _l5149 = pv_k; PVal _r5149 = pn_str("Struct"); pn_bool(pn_eq(_l5149, _r5149)); })); }); pn_truthy(_o5146) ? _o5146 : (({ PVal _l5150 = pv_k; PVal _r5150 = pn_str("Let"); pn_bool(pn_eq(_l5150, _r5150)); })); }))) {
+    if (pn_truthy(({ PVal _o5211 = ({ PVal _o5212 = ({ PVal _l5213 = pv_k; PVal _r5213 = pn_str("Fn"); pn_bool(pn_eq(_l5213, _r5213)); }); pn_truthy(_o5212) ? _o5212 : (({ PVal _l5214 = pv_k; PVal _r5214 = pn_str("Struct"); pn_bool(pn_eq(_l5214, _r5214)); })); }); pn_truthy(_o5211) ? _o5211 : (({ PVal _l5215 = pv_k; PVal _r5215 = pn_str("Let"); pn_bool(pn_eq(_l5215, _r5215)); })); }))) {
       PVal pv_line0 = pn_int(0LL);
-      if (pn_truthy(({ PVal _a5151 = pn_dict_has(pv_s, pn_str("line")); pn_truthy(_a5151) ? (({ PVal _l5152 = pn_get(pv_s, pn_str("line")); PVal _r5152 = pn_int(0LL); pn_bool(pn_cmp(_l5152, _r5152) > 0); })) : _a5151; }))) {
-        pv_line0 = ({ PVal _l5153 = pn_get(pv_s, pn_str("line")); PVal _r5153 = pn_int(1LL); pn_sub(_l5153, _r5153); });
+      if (pn_truthy(({ PVal _a5216 = pn_dict_has(pv_s, pn_str("line")); pn_truthy(_a5216) ? (({ PVal _l5217 = pn_get(pv_s, pn_str("line")); PVal _r5217 = pn_int(0LL); pn_bool(pn_cmp(_l5217, _r5217) > 0); })) : _a5216; }))) {
+        pv_line0 = ({ PVal _l5218 = pn_get(pv_s, pn_str("line")); PVal _r5218 = pn_int(1LL); pn_sub(_l5218, _r5218); });
       }
       PVal pv_skind = pn_int(12LL);
-      if (pn_truthy(({ PVal _l5154 = pv_k; PVal _r5154 = pn_str("Struct"); pn_bool(pn_eq(_l5154, _r5154)); }))) {
+      if (pn_truthy(({ PVal _l5219 = pv_k; PVal _r5219 = pn_str("Struct"); pn_bool(pn_eq(_l5219, _r5219)); }))) {
         pv_skind = pn_int(23LL);
       } else {
-        if (pn_truthy(({ PVal _l5155 = pv_k; PVal _r5155 = pn_str("Let"); pn_bool(pn_eq(_l5155, _r5155)); }))) {
+        if (pn_truthy(({ PVal _l5220 = pv_k; PVal _r5220 = pn_str("Let"); pn_bool(pn_eq(_l5220, _r5220)); }))) {
           pv_skind = pn_int(13LL);
         }
       }
-      (void)(pn_list_push(pv_syms, ({ PVal _d5156 = pn_dict_new(); pn_dict_set(_d5156, pn_str("name"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5156, pn_str("kind"), pv_skind); pn_dict_set(_d5156, pn_str("range"), ({ PVal _d5157 = pn_dict_new(); pn_dict_set(_d5157, pn_str("start"), ({ PVal _d5158 = pn_dict_new(); pn_dict_set(_d5158, pn_str("line"), pv_line0); pn_dict_set(_d5158, pn_str("character"), pn_int(0LL)); _d5158; })); pn_dict_set(_d5157, pn_str("end"), ({ PVal _d5159 = pn_dict_new(); pn_dict_set(_d5159, pn_str("line"), pv_line0); pn_dict_set(_d5159, pn_str("character"), pn_int(1LL)); _d5159; })); _d5157; })); pn_dict_set(_d5156, pn_str("selectionRange"), ({ PVal _d5160 = pn_dict_new(); pn_dict_set(_d5160, pn_str("start"), ({ PVal _d5161 = pn_dict_new(); pn_dict_set(_d5161, pn_str("line"), pv_line0); pn_dict_set(_d5161, pn_str("character"), pn_int(0LL)); _d5161; })); pn_dict_set(_d5160, pn_str("end"), ({ PVal _d5162 = pn_dict_new(); pn_dict_set(_d5162, pn_str("line"), pv_line0); pn_dict_set(_d5162, pn_str("character"), pn_int(1LL)); _d5162; })); _d5160; })); _d5156; })));
+      (void)(pn_list_push(pv_syms, ({ PVal _d5221 = pn_dict_new(); pn_dict_set(_d5221, pn_str("name"), pn_get(pv_s, pn_str("name"))); pn_dict_set(_d5221, pn_str("kind"), pv_skind); pn_dict_set(_d5221, pn_str("range"), ({ PVal _d5222 = pn_dict_new(); pn_dict_set(_d5222, pn_str("start"), ({ PVal _d5223 = pn_dict_new(); pn_dict_set(_d5223, pn_str("line"), pv_line0); pn_dict_set(_d5223, pn_str("character"), pn_int(0LL)); _d5223; })); pn_dict_set(_d5222, pn_str("end"), ({ PVal _d5224 = pn_dict_new(); pn_dict_set(_d5224, pn_str("line"), pv_line0); pn_dict_set(_d5224, pn_str("character"), pn_int(1LL)); _d5224; })); _d5222; })); pn_dict_set(_d5221, pn_str("selectionRange"), ({ PVal _d5225 = pn_dict_new(); pn_dict_set(_d5225, pn_str("start"), ({ PVal _d5226 = pn_dict_new(); pn_dict_set(_d5226, pn_str("line"), pv_line0); pn_dict_set(_d5226, pn_str("character"), pn_int(0LL)); _d5226; })); pn_dict_set(_d5225, pn_str("end"), ({ PVal _d5227 = pn_dict_new(); pn_dict_set(_d5227, pn_str("line"), pv_line0); pn_dict_set(_d5227, pn_str("character"), pn_int(1LL)); _d5227; })); _d5225; })); _d5221; })));
     }
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
@@ -7599,11 +7733,11 @@ static PVal pf_lsp_symbols(PVal pv_source) {
 static PVal pf_lsp_read_message(void) {
   while (pn_truthy(pn_bool(1))) {
     PVal pv_line = pn_stdin_line();
-    if (pn_truthy(({ PVal _l5163 = pv_line; PVal _r5163 = pn_null(); pn_bool(pn_eq(_l5163, _r5163)); }))) {
+    if (pn_truthy(({ PVal _l5228 = pv_line; PVal _r5228 = pn_null(); pn_bool(pn_eq(_l5228, _r5228)); }))) {
       { PVal _rv = pn_null(); return _rv; }
     }
     PVal pv_tr = pn_trim(pv_line);
-    if (pn_truthy(({ PVal _l5164 = pn_len(pv_tr); PVal _r5164 = pn_int(0LL); pn_bool(pn_eq(_l5164, _r5164)); }))) {
+    if (pn_truthy(({ PVal _l5229 = pn_len(pv_tr); PVal _r5229 = pn_int(0LL); pn_bool(pn_eq(_l5229, _r5229)); }))) {
       continue;
     }
     if (pn_truthy(pn_starts_with(pv_tr, pn_str("Content-Length:")))) {
@@ -7611,17 +7745,17 @@ static PVal pf_lsp_read_message(void) {
       PVal pv_cl = pn_to_int(pv_cl_str);
       while (pn_truthy(pn_bool(1))) {
         PVal pv_hdr = pn_stdin_line();
-        if (pn_truthy(({ PVal _l5165 = pv_hdr; PVal _r5165 = pn_null(); pn_bool(pn_eq(_l5165, _r5165)); }))) {
+        if (pn_truthy(({ PVal _l5230 = pv_hdr; PVal _r5230 = pn_null(); pn_bool(pn_eq(_l5230, _r5230)); }))) {
           { PVal _rv = pn_null(); return _rv; }
         }
-        if (pn_truthy(({ PVal _l5166 = pn_len(pn_trim(pv_hdr)); PVal _r5166 = pn_int(0LL); pn_bool(pn_eq(_l5166, _r5166)); }))) {
+        if (pn_truthy(({ PVal _l5231 = pn_len(pn_trim(pv_hdr)); PVal _r5231 = pn_int(0LL); pn_bool(pn_eq(_l5231, _r5231)); }))) {
           break;
         }
       }
       PVal pv_body = pn_stdin_bytes(pv_cl);
-      { PVal _rv = ({ PVal _d5167 = pn_dict_new(); pn_dict_set(_d5167, pn_str("body"), pv_body); pn_dict_set(_d5167, pn_str("framed"), pn_bool(1)); _d5167; }); return _rv; }
+      { PVal _rv = ({ PVal _d5232 = pn_dict_new(); pn_dict_set(_d5232, pn_str("body"), pv_body); pn_dict_set(_d5232, pn_str("framed"), pn_bool(1)); _d5232; }); return _rv; }
     }
-    { PVal _rv = ({ PVal _d5168 = pn_dict_new(); pn_dict_set(_d5168, pn_str("body"), pv_tr); pn_dict_set(_d5168, pn_str("framed"), pn_bool(0)); _d5168; }); return _rv; }
+    { PVal _rv = ({ PVal _d5233 = pn_dict_new(); pn_dict_set(_d5233, pn_str("body"), pv_tr); pn_dict_set(_d5233, pn_str("framed"), pn_bool(0)); _d5233; }); return _rv; }
   }
   { PVal _rv = pn_null(); return _rv; }
   return pn_null();
@@ -7632,12 +7766,12 @@ static PVal pf_run_lsp_server(PVal pv_version) {
   PVal pv_shutdown_seen = pn_bool(0);
   while (pn_truthy(pn_bool(1))) {
     PVal pv_msg = pf_lsp_read_message();
-    if (pn_truthy(({ PVal _l5169 = pv_msg; PVal _r5169 = pn_null(); pn_bool(pn_eq(_l5169, _r5169)); }))) {
+    if (pn_truthy(({ PVal _l5234 = pv_msg; PVal _r5234 = pn_null(); pn_bool(pn_eq(_l5234, _r5234)); }))) {
       break;
     }
     PVal pv_framed = pn_get(pv_msg, pn_str("framed"));
     PVal pv_req = pn_null();
-    { jmp_buf _jb5170; pn_try_stack[pn_try_top++] = &_jb5170; if (setjmp(_jb5170) == 0) {
+    { jmp_buf _jb5235; pn_try_stack[pn_try_top++] = &_jb5235; if (setjmp(_jb5235) == 0) {
       pv_req = pf_mj_parse(pn_get(pv_msg, pn_str("body")));
       pn_try_top--;
     } else {
@@ -7645,7 +7779,7 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       (void)(pf_lsp_error(pn_null(), pn_neg(pn_int(32700LL)), pn_str("parse error"), pv_framed));
       continue;
     } }
-    if (pn_truthy(({ PVal _o5171 = ({ PVal _l5172 = pn_type_of(pv_req); PVal _r5172 = pn_str("dict"); pn_bool(!pn_eq(_l5172, _r5172)); }); pn_truthy(_o5171) ? _o5171 : (pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("method"))))); }))) {
+    if (pn_truthy(({ PVal _o5236 = ({ PVal _l5237 = pn_type_of(pv_req); PVal _r5237 = pn_str("dict"); pn_bool(!pn_eq(_l5237, _r5237)); }); pn_truthy(_o5236) ? _o5236 : (pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("method"))))); }))) {
       (void)(pf_lsp_error(pn_null(), pn_neg(pn_int(32600LL)), pn_str("invalid request"), pv_framed));
       continue;
     }
@@ -7655,32 +7789,32 @@ static PVal pf_run_lsp_server(PVal pv_version) {
     if (pn_truthy(pv_has_id)) {
       pv_id = pn_get(pv_req, pn_str("id"));
     }
-    if (pn_truthy(({ PVal _l5173 = pv_method; PVal _r5173 = pn_str("initialize"); pn_bool(pn_eq(_l5173, _r5173)); }))) {
-      (void)(pf_lsp_reply(pv_id, ({ PVal _d5174 = pn_dict_new(); pn_dict_set(_d5174, pn_str("capabilities"), ({ PVal _d5175 = pn_dict_new(); pn_dict_set(_d5175, pn_str("textDocumentSync"), pn_int(1LL)); pn_dict_set(_d5175, pn_str("hoverProvider"), pn_bool(1)); pn_dict_set(_d5175, pn_str("definitionProvider"), pn_bool(1)); pn_dict_set(_d5175, pn_str("completionProvider"), ({ PVal _d5176 = pn_dict_new(); pn_dict_set(_d5176, pn_str("triggerCharacters"), ({ PVal _l5177 = pn_list_new(); pn_list_push(_l5177, pn_str(".")); pn_list_push(_l5177, pn_str(":")); _l5177; })); _d5176; })); pn_dict_set(_d5175, pn_str("documentFormattingProvider"), pn_bool(1)); pn_dict_set(_d5175, pn_str("documentSymbolProvider"), pn_bool(1)); _d5175; })); pn_dict_set(_d5174, pn_str("serverInfo"), ({ PVal _d5178 = pn_dict_new(); pn_dict_set(_d5178, pn_str("name"), pn_str("pano-lsp")); pn_dict_set(_d5178, pn_str("version"), pv_version); _d5178; })); _d5174; }), pv_framed));
+    if (pn_truthy(({ PVal _l5238 = pv_method; PVal _r5238 = pn_str("initialize"); pn_bool(pn_eq(_l5238, _r5238)); }))) {
+      (void)(pf_lsp_reply(pv_id, ({ PVal _d5239 = pn_dict_new(); pn_dict_set(_d5239, pn_str("capabilities"), ({ PVal _d5240 = pn_dict_new(); pn_dict_set(_d5240, pn_str("textDocumentSync"), pn_int(1LL)); pn_dict_set(_d5240, pn_str("hoverProvider"), pn_bool(1)); pn_dict_set(_d5240, pn_str("definitionProvider"), pn_bool(1)); pn_dict_set(_d5240, pn_str("completionProvider"), ({ PVal _d5241 = pn_dict_new(); pn_dict_set(_d5241, pn_str("triggerCharacters"), ({ PVal _l5242 = pn_list_new(); pn_list_push(_l5242, pn_str(".")); pn_list_push(_l5242, pn_str(":")); _l5242; })); _d5241; })); pn_dict_set(_d5240, pn_str("documentFormattingProvider"), pn_bool(1)); pn_dict_set(_d5240, pn_str("documentSymbolProvider"), pn_bool(1)); _d5240; })); pn_dict_set(_d5239, pn_str("serverInfo"), ({ PVal _d5243 = pn_dict_new(); pn_dict_set(_d5243, pn_str("name"), pn_str("pano-lsp")); pn_dict_set(_d5243, pn_str("version"), pv_version); _d5243; })); _d5239; }), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5179 = pv_method; PVal _r5179 = pn_str("initialized"); pn_bool(pn_eq(_l5179, _r5179)); }))) {
+    if (pn_truthy(({ PVal _l5244 = pv_method; PVal _r5244 = pn_str("initialized"); pn_bool(pn_eq(_l5244, _r5244)); }))) {
       continue;
     }
-    if (pn_truthy(({ PVal _l5180 = pv_method; PVal _r5180 = pn_str("shutdown"); pn_bool(pn_eq(_l5180, _r5180)); }))) {
+    if (pn_truthy(({ PVal _l5245 = pv_method; PVal _r5245 = pn_str("shutdown"); pn_bool(pn_eq(_l5245, _r5245)); }))) {
       pv_shutdown_seen = pn_bool(1);
       (void)(pf_lsp_reply(pv_id, pn_null(), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5181 = pv_method; PVal _r5181 = pn_str("exit"); pn_bool(pn_eq(_l5181, _r5181)); }))) {
+    if (pn_truthy(({ PVal _l5246 = pv_method; PVal _r5246 = pn_str("exit"); pn_bool(pn_eq(_l5246, _r5246)); }))) {
       if (pn_truthy(pv_shutdown_seen)) {
         (void)(pn_exit(pn_int(0LL)));
       }
       (void)(pn_exit(pn_int(1LL)));
     }
-    if (pn_truthy(({ PVal _o5182 = pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("params")))); pn_truthy(_o5182) ? _o5182 : (({ PVal _l5183 = pn_type_of(pn_get(pv_req, pn_str("params"))); PVal _r5183 = pn_str("dict"); pn_bool(!pn_eq(_l5183, _r5183)); })); }))) {
+    if (pn_truthy(({ PVal _o5247 = pn_bool(!pn_truthy(pn_dict_has(pv_req, pn_str("params")))); pn_truthy(_o5247) ? _o5247 : (({ PVal _l5248 = pn_type_of(pn_get(pv_req, pn_str("params"))); PVal _r5248 = pn_str("dict"); pn_bool(!pn_eq(_l5248, _r5248)); })); }))) {
       if (pn_truthy(pv_has_id)) {
         (void)(pf_lsp_error(pv_id, pn_neg(pn_int(32602LL)), pn_str("missing params"), pv_framed));
       }
       continue;
     }
     PVal pv_params = pn_get(pv_req, pn_str("params"));
-    if (pn_truthy(({ PVal _l5184 = pv_method; PVal _r5184 = pn_str("textDocument/didOpen"); pn_bool(pn_eq(_l5184, _r5184)); }))) {
+    if (pn_truthy(({ PVal _l5249 = pv_method; PVal _r5249 = pn_str("textDocument/didOpen"); pn_bool(pn_eq(_l5249, _r5249)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_text = pn_get(pv_td, pn_str("text"));
@@ -7689,11 +7823,11 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       (void)(pf_lsp_publish_diagnostics(pv_uri, pv_text, pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5185 = pv_method; PVal _r5185 = pn_str("textDocument/didChange"); pn_bool(pn_eq(_l5185, _r5185)); }))) {
+    if (pn_truthy(({ PVal _l5250 = pv_method; PVal _r5250 = pn_str("textDocument/didChange"); pn_bool(pn_eq(_l5250, _r5250)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_changes = pn_get(pv_params, pn_str("contentChanges"));
-      if (pn_truthy(({ PVal _l5186 = pn_len(pv_changes); PVal _r5186 = pn_int(0LL); pn_bool(pn_cmp(_l5186, _r5186) > 0); }))) {
+      if (pn_truthy(({ PVal _l5251 = pn_len(pv_changes); PVal _r5251 = pn_int(0LL); pn_bool(pn_cmp(_l5251, _r5251) > 0); }))) {
         PVal pv_text = pn_get(pn_get(pv_changes, pn_int(0LL)), pn_str("text"));
         pn_set(pv_docs, pv_uri, pv_text);
         (void)(pf_chk_invalidate_cache(pf_lsp_uri_to_path(pv_uri)));
@@ -7701,15 +7835,15 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       }
       continue;
     }
-    if (pn_truthy(({ PVal _l5187 = pv_method; PVal _r5187 = pn_str("textDocument/didClose"); pn_bool(pn_eq(_l5187, _r5187)); }))) {
+    if (pn_truthy(({ PVal _l5252 = pv_method; PVal _r5252 = pn_str("textDocument/didClose"); pn_bool(pn_eq(_l5252, _r5252)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       pn_set(pv_docs, pv_uri, pn_str(""));
       (void)(pf_chk_invalidate_cache(pf_lsp_uri_to_path(pv_uri)));
-      (void)(pf_lsp_send(({ PVal _d5188 = pn_dict_new(); pn_dict_set(_d5188, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5188, pn_str("method"), pn_str("textDocument/publishDiagnostics")); pn_dict_set(_d5188, pn_str("params"), ({ PVal _d5189 = pn_dict_new(); pn_dict_set(_d5189, pn_str("uri"), pv_uri); pn_dict_set(_d5189, pn_str("diagnostics"), pn_list_new()); _d5189; })); _d5188; }), pv_framed));
+      (void)(pf_lsp_send(({ PVal _d5253 = pn_dict_new(); pn_dict_set(_d5253, pn_str("jsonrpc"), pn_str("2.0")); pn_dict_set(_d5253, pn_str("method"), pn_str("textDocument/publishDiagnostics")); pn_dict_set(_d5253, pn_str("params"), ({ PVal _d5254 = pn_dict_new(); pn_dict_set(_d5254, pn_str("uri"), pv_uri); pn_dict_set(_d5254, pn_str("diagnostics"), pn_list_new()); _d5254; })); _d5253; }), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5190 = pv_method; PVal _r5190 = pn_str("textDocument/hover"); pn_bool(pn_eq(_l5190, _r5190)); }))) {
+    if (pn_truthy(({ PVal _l5255 = pv_method; PVal _r5255 = pn_str("textDocument/hover"); pn_bool(pn_eq(_l5255, _r5255)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_pos = pn_get(pv_params, pn_str("position"));
@@ -7720,7 +7854,7 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       (void)(pf_lsp_reply(pv_id, pf_lsp_hover(pv_src, pn_get(pv_pos, pn_str("line")), pn_get(pv_pos, pn_str("character"))), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5191 = pv_method; PVal _r5191 = pn_str("textDocument/definition"); pn_bool(pn_eq(_l5191, _r5191)); }))) {
+    if (pn_truthy(({ PVal _l5256 = pv_method; PVal _r5256 = pn_str("textDocument/definition"); pn_bool(pn_eq(_l5256, _r5256)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_pos = pn_get(pv_params, pn_str("position"));
@@ -7731,7 +7865,7 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       (void)(pf_lsp_reply(pv_id, pf_lsp_definition(pv_uri, pv_src, pn_get(pv_pos, pn_str("line")), pn_get(pv_pos, pn_str("character"))), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5192 = pv_method; PVal _r5192 = pn_str("textDocument/completion"); pn_bool(pn_eq(_l5192, _r5192)); }))) {
+    if (pn_truthy(({ PVal _l5257 = pv_method; PVal _r5257 = pn_str("textDocument/completion"); pn_bool(pn_eq(_l5257, _r5257)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_src = pn_str("");
@@ -7741,7 +7875,7 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       (void)(pf_lsp_reply(pv_id, pf_lsp_completions(pv_src), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5193 = pv_method; PVal _r5193 = pn_str("textDocument/formatting"); pn_bool(pn_eq(_l5193, _r5193)); }))) {
+    if (pn_truthy(({ PVal _l5258 = pv_method; PVal _r5258 = pn_str("textDocument/formatting"); pn_bool(pn_eq(_l5258, _r5258)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_src = pn_str("");
@@ -7751,13 +7885,13 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       PVal pv_formatted = pf_format_source(pv_src);
       PVal pv_lines = pn_split(pv_src, pn_str("\n"));
       PVal pv_last_line = pn_len(pv_lines);
-      if (pn_truthy(({ PVal _l5194 = pv_last_line; PVal _r5194 = pn_int(0LL); pn_bool(pn_cmp(_l5194, _r5194) > 0); }))) {
-        pv_last_line = ({ PVal _l5195 = pv_last_line; PVal _r5195 = pn_int(1LL); pn_sub(_l5195, _r5195); });
+      if (pn_truthy(({ PVal _l5259 = pv_last_line; PVal _r5259 = pn_int(0LL); pn_bool(pn_cmp(_l5259, _r5259) > 0); }))) {
+        pv_last_line = ({ PVal _l5260 = pv_last_line; PVal _r5260 = pn_int(1LL); pn_sub(_l5260, _r5260); });
       }
-      (void)(pf_lsp_reply(pv_id, ({ PVal _l5196 = pn_list_new(); pn_list_push(_l5196, ({ PVal _d5197 = pn_dict_new(); pn_dict_set(_d5197, pn_str("range"), ({ PVal _d5198 = pn_dict_new(); pn_dict_set(_d5198, pn_str("start"), ({ PVal _d5199 = pn_dict_new(); pn_dict_set(_d5199, pn_str("line"), pn_int(0LL)); pn_dict_set(_d5199, pn_str("character"), pn_int(0LL)); _d5199; })); pn_dict_set(_d5198, pn_str("end"), ({ PVal _d5200 = pn_dict_new(); pn_dict_set(_d5200, pn_str("line"), ({ PVal _l5201 = pv_last_line; PVal _r5201 = pn_int(1LL); pn_add(_l5201, _r5201); })); pn_dict_set(_d5200, pn_str("character"), pn_int(0LL)); _d5200; })); _d5198; })); pn_dict_set(_d5197, pn_str("newText"), pv_formatted); _d5197; })); _l5196; }), pv_framed));
+      (void)(pf_lsp_reply(pv_id, ({ PVal _l5261 = pn_list_new(); pn_list_push(_l5261, ({ PVal _d5262 = pn_dict_new(); pn_dict_set(_d5262, pn_str("range"), ({ PVal _d5263 = pn_dict_new(); pn_dict_set(_d5263, pn_str("start"), ({ PVal _d5264 = pn_dict_new(); pn_dict_set(_d5264, pn_str("line"), pn_int(0LL)); pn_dict_set(_d5264, pn_str("character"), pn_int(0LL)); _d5264; })); pn_dict_set(_d5263, pn_str("end"), ({ PVal _d5265 = pn_dict_new(); pn_dict_set(_d5265, pn_str("line"), ({ PVal _l5266 = pv_last_line; PVal _r5266 = pn_int(1LL); pn_add(_l5266, _r5266); })); pn_dict_set(_d5265, pn_str("character"), pn_int(0LL)); _d5265; })); _d5263; })); pn_dict_set(_d5262, pn_str("newText"), pv_formatted); _d5262; })); _l5261; }), pv_framed));
       continue;
     }
-    if (pn_truthy(({ PVal _l5202 = pv_method; PVal _r5202 = pn_str("textDocument/documentSymbol"); pn_bool(pn_eq(_l5202, _r5202)); }))) {
+    if (pn_truthy(({ PVal _l5267 = pv_method; PVal _r5267 = pn_str("textDocument/documentSymbol"); pn_bool(pn_eq(_l5267, _r5267)); }))) {
       PVal pv_td = pn_get(pv_params, pn_str("textDocument"));
       PVal pv_uri = pn_get(pv_td, pn_str("uri"));
       PVal pv_src = pn_str("");
@@ -7768,7 +7902,7 @@ static PVal pf_run_lsp_server(PVal pv_version) {
       continue;
     }
     if (pn_truthy(pv_has_id)) {
-      (void)(pf_lsp_error(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5203 = pn_str("method not found: "); PVal _r5203 = pn_to_str(pv_method); pn_add(_l5203, _r5203); }), pv_framed));
+      (void)(pf_lsp_error(pv_id, pn_neg(pn_int(32601LL)), ({ PVal _l5268 = pn_str("method not found: "); PVal _r5268 = pn_to_str(pv_method); pn_add(_l5268, _r5268); }), pv_framed));
     }
   }
   return pn_null();
@@ -7781,25 +7915,25 @@ static PVal pf_u32(PVal pv_x) {
 
 static PVal pf_rotr32(PVal pv_x, PVal pv_n) {
   PVal pv_v = pf_u32(pv_x);
-  { PVal _rv = pf_u32(pn_bit_or(pn_bit_shr(pv_v, pv_n), pn_bit_shl(pv_v, ({ PVal _l5204 = pn_int(32LL); PVal _r5204 = pv_n; pn_sub(_l5204, _r5204); })))); return _rv; }
+  { PVal _rv = pf_u32(pn_bit_or(pn_bit_shr(pv_v, pv_n), pn_bit_shl(pv_v, ({ PVal _l5269 = pn_int(32LL); PVal _r5269 = pv_n; pn_sub(_l5269, _r5269); })))); return _rv; }
   return pn_null();
 }
 
 static PVal pf_sha256_bytes(PVal pv_input_bytes) {
   PVal pv_data = pn_list_new();
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5205 = pv_i; PVal _r5205 = pn_len(pv_input_bytes); pn_bool(pn_cmp(_l5205, _r5205) < 0); }))) {
+  while (pn_truthy(({ PVal _l5270 = pv_i; PVal _r5270 = pn_len(pv_input_bytes); pn_bool(pn_cmp(_l5270, _r5270) < 0); }))) {
     (void)(pn_list_push(pv_data, pn_bit_and(pn_get(pv_input_bytes, pv_i), pn_int(255LL))));
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
-  PVal pv_bit_len = ({ PVal _l5206 = pn_len(pv_data); PVal _r5206 = pn_int(8LL); pn_mul(_l5206, _r5206); });
+  PVal pv_bit_len = ({ PVal _l5271 = pn_len(pv_data); PVal _r5271 = pn_int(8LL); pn_mul(_l5271, _r5271); });
   (void)(pn_list_push(pv_data, pn_int(128LL)));
-  while (pn_truthy(({ PVal _l5207 = ({ PVal _l5208 = pn_len(pv_data); PVal _r5208 = pn_int(64LL); pn_mod(_l5208, _r5208); }); PVal _r5207 = pn_int(56LL); pn_bool(!pn_eq(_l5207, _r5207)); }))) {
+  while (pn_truthy(({ PVal _l5272 = ({ PVal _l5273 = pn_len(pv_data); PVal _r5273 = pn_int(64LL); pn_mod(_l5273, _r5273); }); PVal _r5272 = pn_int(56LL); pn_bool(!pn_eq(_l5272, _r5272)); }))) {
     (void)(pn_list_push(pv_data, pn_int(0LL)));
   }
   PVal pv_bi = pn_int(7LL);
-  while (pn_truthy(({ PVal _l5209 = pv_bi; PVal _r5209 = pn_int(0LL); pn_bool(pn_cmp(_l5209, _r5209) >= 0); }))) {
-    (void)(pn_list_push(pv_data, pn_bit_and(pn_bit_shr(pv_bit_len, ({ PVal _l5210 = pv_bi; PVal _r5210 = pn_int(8LL); pn_mul(_l5210, _r5210); })), pn_int(255LL))));
+  while (pn_truthy(({ PVal _l5274 = pv_bi; PVal _r5274 = pn_int(0LL); pn_bool(pn_cmp(_l5274, _r5274) >= 0); }))) {
+    (void)(pn_list_push(pv_data, pn_bit_and(pn_bit_shr(pv_bit_len, ({ PVal _l5275 = pv_bi; PVal _r5275 = pn_int(8LL); pn_mul(_l5275, _r5275); })), pn_int(255LL))));
     pv_bi = pn_sub(pv_bi, pn_int(1LL));
   }
   PVal pv_h0 = pn_int(1779033703LL);
@@ -7811,19 +7945,19 @@ static PVal pf_sha256_bytes(PVal pv_input_bytes) {
   PVal pv_h6 = pn_int(528734635LL);
   PVal pv_h7 = pn_int(1541459225LL);
   PVal pv_off = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5211 = pv_off; PVal _r5211 = pn_len(pv_data); pn_bool(pn_cmp(_l5211, _r5211) < 0); }))) {
+  while (pn_truthy(({ PVal _l5276 = pv_off; PVal _r5276 = pn_len(pv_data); pn_bool(pn_cmp(_l5276, _r5276) < 0); }))) {
     PVal pv_w = pn_list_new();
     PVal pv_wi = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5212 = pv_wi; PVal _r5212 = pn_int(16LL); pn_bool(pn_cmp(_l5212, _r5212) < 0); }))) {
-      PVal pv_p = ({ PVal _l5213 = pv_off; PVal _r5213 = ({ PVal _l5214 = pv_wi; PVal _r5214 = pn_int(4LL); pn_mul(_l5214, _r5214); }); pn_add(_l5213, _r5213); });
-      PVal pv_word = pn_bit_or(pn_bit_or(pn_bit_shl(pn_get(pv_data, pv_p), pn_int(24LL)), pn_bit_shl(pn_get(pv_data, ({ PVal _l5215 = pv_p; PVal _r5215 = pn_int(1LL); pn_add(_l5215, _r5215); })), pn_int(16LL))), pn_bit_or(pn_bit_shl(pn_get(pv_data, ({ PVal _l5216 = pv_p; PVal _r5216 = pn_int(2LL); pn_add(_l5216, _r5216); })), pn_int(8LL)), pn_get(pv_data, ({ PVal _l5217 = pv_p; PVal _r5217 = pn_int(3LL); pn_add(_l5217, _r5217); }))));
+    while (pn_truthy(({ PVal _l5277 = pv_wi; PVal _r5277 = pn_int(16LL); pn_bool(pn_cmp(_l5277, _r5277) < 0); }))) {
+      PVal pv_p = ({ PVal _l5278 = pv_off; PVal _r5278 = ({ PVal _l5279 = pv_wi; PVal _r5279 = pn_int(4LL); pn_mul(_l5279, _r5279); }); pn_add(_l5278, _r5278); });
+      PVal pv_word = pn_bit_or(pn_bit_or(pn_bit_shl(pn_get(pv_data, pv_p), pn_int(24LL)), pn_bit_shl(pn_get(pv_data, ({ PVal _l5280 = pv_p; PVal _r5280 = pn_int(1LL); pn_add(_l5280, _r5280); })), pn_int(16LL))), pn_bit_or(pn_bit_shl(pn_get(pv_data, ({ PVal _l5281 = pv_p; PVal _r5281 = pn_int(2LL); pn_add(_l5281, _r5281); })), pn_int(8LL)), pn_get(pv_data, ({ PVal _l5282 = pv_p; PVal _r5282 = pn_int(3LL); pn_add(_l5282, _r5282); }))));
       (void)(pn_list_push(pv_w, pf_u32(pv_word)));
       pv_wi = pn_add(pv_wi, pn_int(1LL));
     }
-    while (pn_truthy(({ PVal _l5218 = pv_wi; PVal _r5218 = pn_int(64LL); pn_bool(pn_cmp(_l5218, _r5218) < 0); }))) {
-      PVal pv_s0 = pn_bit_xor(pn_bit_xor(pf_rotr32(pn_get(pv_w, ({ PVal _l5219 = pv_wi; PVal _r5219 = pn_int(15LL); pn_sub(_l5219, _r5219); })), pn_int(7LL)), pf_rotr32(pn_get(pv_w, ({ PVal _l5220 = pv_wi; PVal _r5220 = pn_int(15LL); pn_sub(_l5220, _r5220); })), pn_int(18LL))), pn_bit_shr(pn_get(pv_w, ({ PVal _l5221 = pv_wi; PVal _r5221 = pn_int(15LL); pn_sub(_l5221, _r5221); })), pn_int(3LL)));
-      PVal pv_s1 = pn_bit_xor(pn_bit_xor(pf_rotr32(pn_get(pv_w, ({ PVal _l5222 = pv_wi; PVal _r5222 = pn_int(2LL); pn_sub(_l5222, _r5222); })), pn_int(17LL)), pf_rotr32(pn_get(pv_w, ({ PVal _l5223 = pv_wi; PVal _r5223 = pn_int(2LL); pn_sub(_l5223, _r5223); })), pn_int(19LL))), pn_bit_shr(pn_get(pv_w, ({ PVal _l5224 = pv_wi; PVal _r5224 = pn_int(2LL); pn_sub(_l5224, _r5224); })), pn_int(10LL)));
-      (void)(pn_list_push(pv_w, pf_u32(({ PVal _l5225 = ({ PVal _l5226 = ({ PVal _l5227 = pn_get(pv_w, ({ PVal _l5228 = pv_wi; PVal _r5228 = pn_int(16LL); pn_sub(_l5228, _r5228); })); PVal _r5227 = pv_s0; pn_add(_l5227, _r5227); }); PVal _r5226 = pn_get(pv_w, ({ PVal _l5229 = pv_wi; PVal _r5229 = pn_int(7LL); pn_sub(_l5229, _r5229); })); pn_add(_l5226, _r5226); }); PVal _r5225 = pv_s1; pn_add(_l5225, _r5225); }))));
+    while (pn_truthy(({ PVal _l5283 = pv_wi; PVal _r5283 = pn_int(64LL); pn_bool(pn_cmp(_l5283, _r5283) < 0); }))) {
+      PVal pv_s0 = pn_bit_xor(pn_bit_xor(pf_rotr32(pn_get(pv_w, ({ PVal _l5284 = pv_wi; PVal _r5284 = pn_int(15LL); pn_sub(_l5284, _r5284); })), pn_int(7LL)), pf_rotr32(pn_get(pv_w, ({ PVal _l5285 = pv_wi; PVal _r5285 = pn_int(15LL); pn_sub(_l5285, _r5285); })), pn_int(18LL))), pn_bit_shr(pn_get(pv_w, ({ PVal _l5286 = pv_wi; PVal _r5286 = pn_int(15LL); pn_sub(_l5286, _r5286); })), pn_int(3LL)));
+      PVal pv_s1 = pn_bit_xor(pn_bit_xor(pf_rotr32(pn_get(pv_w, ({ PVal _l5287 = pv_wi; PVal _r5287 = pn_int(2LL); pn_sub(_l5287, _r5287); })), pn_int(17LL)), pf_rotr32(pn_get(pv_w, ({ PVal _l5288 = pv_wi; PVal _r5288 = pn_int(2LL); pn_sub(_l5288, _r5288); })), pn_int(19LL))), pn_bit_shr(pn_get(pv_w, ({ PVal _l5289 = pv_wi; PVal _r5289 = pn_int(2LL); pn_sub(_l5289, _r5289); })), pn_int(10LL)));
+      (void)(pn_list_push(pv_w, pf_u32(({ PVal _l5290 = ({ PVal _l5291 = ({ PVal _l5292 = pn_get(pv_w, ({ PVal _l5293 = pv_wi; PVal _r5293 = pn_int(16LL); pn_sub(_l5293, _r5293); })); PVal _r5292 = pv_s0; pn_add(_l5292, _r5292); }); PVal _r5291 = pn_get(pv_w, ({ PVal _l5294 = pv_wi; PVal _r5294 = pn_int(7LL); pn_sub(_l5294, _r5294); })); pn_add(_l5291, _r5291); }); PVal _r5290 = pv_s1; pn_add(_l5290, _r5290); }))));
       pv_wi = pn_add(pv_wi, pn_int(1LL));
     }
     PVal pv_a = pv_h0;
@@ -7835,37 +7969,37 @@ static PVal pf_sha256_bytes(PVal pv_input_bytes) {
     PVal pv_g = pv_h6;
     PVal pv_h = pv_h7;
     PVal pv_r = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5230 = pv_r; PVal _r5230 = pn_int(64LL); pn_bool(pn_cmp(_l5230, _r5230) < 0); }))) {
+    while (pn_truthy(({ PVal _l5295 = pv_r; PVal _r5295 = pn_int(64LL); pn_bool(pn_cmp(_l5295, _r5295) < 0); }))) {
       PVal pv_S1 = pn_bit_xor(pn_bit_xor(pf_rotr32(pv_e, pn_int(6LL)), pf_rotr32(pv_e, pn_int(11LL))), pf_rotr32(pv_e, pn_int(25LL)));
       PVal pv_ch = pn_bit_xor(pn_bit_and(pv_e, pv_f), pn_bit_and(pf_u32(pn_bit_not(pv_e)), pv_g));
-      PVal pv_t1 = pf_u32(({ PVal _l5231 = ({ PVal _l5232 = ({ PVal _l5233 = ({ PVal _l5234 = pv_h; PVal _r5234 = pv_S1; pn_add(_l5234, _r5234); }); PVal _r5233 = pv_ch; pn_add(_l5233, _r5233); }); PVal _r5232 = pn_get(pv_SHA_K, pv_r); pn_add(_l5232, _r5232); }); PVal _r5231 = pn_get(pv_w, pv_r); pn_add(_l5231, _r5231); }));
+      PVal pv_t1 = pf_u32(({ PVal _l5296 = ({ PVal _l5297 = ({ PVal _l5298 = ({ PVal _l5299 = pv_h; PVal _r5299 = pv_S1; pn_add(_l5299, _r5299); }); PVal _r5298 = pv_ch; pn_add(_l5298, _r5298); }); PVal _r5297 = pn_get(pv_SHA_K, pv_r); pn_add(_l5297, _r5297); }); PVal _r5296 = pn_get(pv_w, pv_r); pn_add(_l5296, _r5296); }));
       PVal pv_S0 = pn_bit_xor(pn_bit_xor(pf_rotr32(pv_a, pn_int(2LL)), pf_rotr32(pv_a, pn_int(13LL))), pf_rotr32(pv_a, pn_int(22LL)));
       PVal pv_maj = pn_bit_xor(pn_bit_xor(pn_bit_and(pv_a, pv_b), pn_bit_and(pv_a, pv_c)), pn_bit_and(pv_b, pv_c));
-      PVal pv_t2 = pf_u32(({ PVal _l5235 = pv_S0; PVal _r5235 = pv_maj; pn_add(_l5235, _r5235); }));
+      PVal pv_t2 = pf_u32(({ PVal _l5300 = pv_S0; PVal _r5300 = pv_maj; pn_add(_l5300, _r5300); }));
       pv_h = pv_g;
       pv_g = pv_f;
       pv_f = pv_e;
-      pv_e = pf_u32(({ PVal _l5236 = pv_d; PVal _r5236 = pv_t1; pn_add(_l5236, _r5236); }));
+      pv_e = pf_u32(({ PVal _l5301 = pv_d; PVal _r5301 = pv_t1; pn_add(_l5301, _r5301); }));
       pv_d = pv_c;
       pv_c = pv_b;
       pv_b = pv_a;
-      pv_a = pf_u32(({ PVal _l5237 = pv_t1; PVal _r5237 = pv_t2; pn_add(_l5237, _r5237); }));
+      pv_a = pf_u32(({ PVal _l5302 = pv_t1; PVal _r5302 = pv_t2; pn_add(_l5302, _r5302); }));
       pv_r = pn_add(pv_r, pn_int(1LL));
     }
-    pv_h0 = pf_u32(({ PVal _l5238 = pv_h0; PVal _r5238 = pv_a; pn_add(_l5238, _r5238); }));
-    pv_h1 = pf_u32(({ PVal _l5239 = pv_h1; PVal _r5239 = pv_b; pn_add(_l5239, _r5239); }));
-    pv_h2 = pf_u32(({ PVal _l5240 = pv_h2; PVal _r5240 = pv_c; pn_add(_l5240, _r5240); }));
-    pv_h3 = pf_u32(({ PVal _l5241 = pv_h3; PVal _r5241 = pv_d; pn_add(_l5241, _r5241); }));
-    pv_h4 = pf_u32(({ PVal _l5242 = pv_h4; PVal _r5242 = pv_e; pn_add(_l5242, _r5242); }));
-    pv_h5 = pf_u32(({ PVal _l5243 = pv_h5; PVal _r5243 = pv_f; pn_add(_l5243, _r5243); }));
-    pv_h6 = pf_u32(({ PVal _l5244 = pv_h6; PVal _r5244 = pv_g; pn_add(_l5244, _r5244); }));
-    pv_h7 = pf_u32(({ PVal _l5245 = pv_h7; PVal _r5245 = pv_h; pn_add(_l5245, _r5245); }));
+    pv_h0 = pf_u32(({ PVal _l5303 = pv_h0; PVal _r5303 = pv_a; pn_add(_l5303, _r5303); }));
+    pv_h1 = pf_u32(({ PVal _l5304 = pv_h1; PVal _r5304 = pv_b; pn_add(_l5304, _r5304); }));
+    pv_h2 = pf_u32(({ PVal _l5305 = pv_h2; PVal _r5305 = pv_c; pn_add(_l5305, _r5305); }));
+    pv_h3 = pf_u32(({ PVal _l5306 = pv_h3; PVal _r5306 = pv_d; pn_add(_l5306, _r5306); }));
+    pv_h4 = pf_u32(({ PVal _l5307 = pv_h4; PVal _r5307 = pv_e; pn_add(_l5307, _r5307); }));
+    pv_h5 = pf_u32(({ PVal _l5308 = pv_h5; PVal _r5308 = pv_f; pn_add(_l5308, _r5308); }));
+    pv_h6 = pf_u32(({ PVal _l5309 = pv_h6; PVal _r5309 = pv_g; pn_add(_l5309, _r5309); }));
+    pv_h7 = pf_u32(({ PVal _l5310 = pv_h7; PVal _r5310 = pv_h; pn_add(_l5310, _r5310); }));
     pv_off = pn_add(pv_off, pn_int(64LL));
   }
-  PVal pv_words = ({ PVal _l5246 = pn_list_new(); pn_list_push(_l5246, pv_h0); pn_list_push(_l5246, pv_h1); pn_list_push(_l5246, pv_h2); pn_list_push(_l5246, pv_h3); pn_list_push(_l5246, pv_h4); pn_list_push(_l5246, pv_h5); pn_list_push(_l5246, pv_h6); pn_list_push(_l5246, pv_h7); _l5246; });
+  PVal pv_words = ({ PVal _l5311 = pn_list_new(); pn_list_push(_l5311, pv_h0); pn_list_push(_l5311, pv_h1); pn_list_push(_l5311, pv_h2); pn_list_push(_l5311, pv_h3); pn_list_push(_l5311, pv_h4); pn_list_push(_l5311, pv_h5); pn_list_push(_l5311, pv_h6); pn_list_push(_l5311, pv_h7); _l5311; });
   PVal pv_out = pn_list_new();
   PVal pv_j = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5247 = pv_j; PVal _r5247 = pn_int(8LL); pn_bool(pn_cmp(_l5247, _r5247) < 0); }))) {
+  while (pn_truthy(({ PVal _l5312 = pv_j; PVal _r5312 = pn_int(8LL); pn_bool(pn_cmp(_l5312, _r5312) < 0); }))) {
     PVal pv_val = pn_get(pv_words, pv_j);
     (void)(pn_list_push(pv_out, pn_bit_and(pn_bit_shr(pv_val, pn_int(24LL)), pn_int(255LL))));
     (void)(pn_list_push(pv_out, pn_bit_and(pn_bit_shr(pv_val, pn_int(16LL)), pn_int(255LL))));
@@ -7880,9 +8014,9 @@ static PVal pf_sha256_bytes(PVal pv_input_bytes) {
 static PVal pf_bytes_to_hex(PVal pv_bytes) {
   PVal pv_out = pn_str("");
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5248 = pv_i; PVal _r5248 = pn_len(pv_bytes); pn_bool(pn_cmp(_l5248, _r5248) < 0); }))) {
+  while (pn_truthy(({ PVal _l5313 = pv_i; PVal _r5313 = pn_len(pv_bytes); pn_bool(pn_cmp(_l5313, _r5313) < 0); }))) {
     PVal pv_b = pn_bit_and(pn_get(pv_bytes, pv_i), pn_int(255LL));
-    pv_out = ({ PVal _l5249 = ({ PVal _l5250 = pv_out; PVal _r5250 = pn_get(pv_SHA_HEX, pn_bit_shr(pv_b, pn_int(4LL))); pn_add(_l5250, _r5250); }); PVal _r5249 = pn_get(pv_SHA_HEX, pn_bit_and(pv_b, pn_int(15LL))); pn_add(_l5249, _r5249); });
+    pv_out = ({ PVal _l5314 = ({ PVal _l5315 = pv_out; PVal _r5315 = pn_get(pv_SHA_HEX, pn_bit_shr(pv_b, pn_int(4LL))); pn_add(_l5315, _r5315); }); PVal _r5314 = pn_get(pv_SHA_HEX, pn_bit_and(pv_b, pn_int(15LL))); pn_add(_l5314, _r5314); });
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
   { PVal _rv = pv_out; return _rv; }
@@ -7896,34 +8030,34 @@ static PVal pf_sha256_hex(PVal pv_text) {
 
 static PVal pf_hmac_sha256_bytes(PVal pv_key_bytes, PVal pv_msg_bytes) {
   PVal pv_k = pn_list_new();
-  if (pn_truthy(({ PVal _l5251 = pn_len(pv_key_bytes); PVal _r5251 = pn_int(64LL); pn_bool(pn_cmp(_l5251, _r5251) > 0); }))) {
+  if (pn_truthy(({ PVal _l5316 = pn_len(pv_key_bytes); PVal _r5316 = pn_int(64LL); pn_bool(pn_cmp(_l5316, _r5316) > 0); }))) {
     pv_k = pf_sha256_bytes(pv_key_bytes);
   } else {
     PVal pv_i = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5252 = pv_i; PVal _r5252 = pn_len(pv_key_bytes); pn_bool(pn_cmp(_l5252, _r5252) < 0); }))) {
+    while (pn_truthy(({ PVal _l5317 = pv_i; PVal _r5317 = pn_len(pv_key_bytes); pn_bool(pn_cmp(_l5317, _r5317) < 0); }))) {
       (void)(pn_list_push(pv_k, pn_get(pv_key_bytes, pv_i)));
       pv_i = pn_add(pv_i, pn_int(1LL));
     }
   }
-  while (pn_truthy(({ PVal _l5253 = pn_len(pv_k); PVal _r5253 = pn_int(64LL); pn_bool(pn_cmp(_l5253, _r5253) < 0); }))) {
+  while (pn_truthy(({ PVal _l5318 = pn_len(pv_k); PVal _r5318 = pn_int(64LL); pn_bool(pn_cmp(_l5318, _r5318) < 0); }))) {
     (void)(pn_list_push(pv_k, pn_int(0LL)));
   }
   PVal pv_inner = pn_list_new();
   PVal pv_outer = pn_list_new();
   PVal pv_j = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5254 = pv_j; PVal _r5254 = pn_int(64LL); pn_bool(pn_cmp(_l5254, _r5254) < 0); }))) {
+  while (pn_truthy(({ PVal _l5319 = pv_j; PVal _r5319 = pn_int(64LL); pn_bool(pn_cmp(_l5319, _r5319) < 0); }))) {
     (void)(pn_list_push(pv_inner, pn_bit_xor(pn_get(pv_k, pv_j), pn_int(54LL))));
     (void)(pn_list_push(pv_outer, pn_bit_xor(pn_get(pv_k, pv_j), pn_int(92LL))));
     pv_j = pn_add(pv_j, pn_int(1LL));
   }
   PVal pv_m = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5255 = pv_m; PVal _r5255 = pn_len(pv_msg_bytes); pn_bool(pn_cmp(_l5255, _r5255) < 0); }))) {
+  while (pn_truthy(({ PVal _l5320 = pv_m; PVal _r5320 = pn_len(pv_msg_bytes); pn_bool(pn_cmp(_l5320, _r5320) < 0); }))) {
     (void)(pn_list_push(pv_inner, pn_get(pv_msg_bytes, pv_m)));
     pv_m = pn_add(pv_m, pn_int(1LL));
   }
   PVal pv_ih = pf_sha256_bytes(pv_inner);
   PVal pv_q = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5256 = pv_q; PVal _r5256 = pn_len(pv_ih); pn_bool(pn_cmp(_l5256, _r5256) < 0); }))) {
+  while (pn_truthy(({ PVal _l5321 = pv_q; PVal _r5321 = pn_len(pv_ih); pn_bool(pn_cmp(_l5321, _r5321) < 0); }))) {
     (void)(pn_list_push(pv_outer, pn_get(pv_ih, pv_q)));
     pv_q = pn_add(pv_q, pn_int(1LL));
   }
@@ -7937,28 +8071,28 @@ static PVal pf_hmac_sha256_hex(PVal pv_key, PVal pv_message) {
 }
 
 static PVal pf_pkc_join(PVal pv_dir, PVal pv_name) {
-  if (pn_truthy(({ PVal _o5257 = ({ PVal _l5258 = pv_dir; PVal _r5258 = pn_str("."); pn_bool(pn_eq(_l5258, _r5258)); }); pn_truthy(_o5257) ? _o5257 : (({ PVal _l5259 = pn_len(pv_dir); PVal _r5259 = pn_int(0LL); pn_bool(pn_eq(_l5259, _r5259)); })); }))) {
+  if (pn_truthy(({ PVal _o5322 = ({ PVal _l5323 = pv_dir; PVal _r5323 = pn_str("."); pn_bool(pn_eq(_l5323, _r5323)); }); pn_truthy(_o5322) ? _o5322 : (({ PVal _l5324 = pn_len(pv_dir); PVal _r5324 = pn_int(0LL); pn_bool(pn_eq(_l5324, _r5324)); })); }))) {
     { PVal _rv = pv_name; return _rv; }
   }
   if (pn_truthy(pn_ends_with(pv_dir, pn_str("/")))) {
-    { PVal _rv = ({ PVal _l5260 = pv_dir; PVal _r5260 = pv_name; pn_add(_l5260, _r5260); }); return _rv; }
+    { PVal _rv = ({ PVal _l5325 = pv_dir; PVal _r5325 = pv_name; pn_add(_l5325, _r5325); }); return _rv; }
   }
-  { PVal _rv = ({ PVal _l5261 = ({ PVal _l5262 = pv_dir; PVal _r5262 = pn_str("/"); pn_add(_l5262, _r5262); }); PVal _r5261 = pv_name; pn_add(_l5261, _r5261); }); return _rv; }
+  { PVal _rv = ({ PVal _l5326 = ({ PVal _l5327 = pv_dir; PVal _r5327 = pn_str("/"); pn_add(_l5327, _r5327); }); PVal _r5326 = pv_name; pn_add(_l5326, _r5326); }); return _rv; }
   return pn_null();
 }
 
 static PVal pf_pkc_sort_strings(PVal pv_items) {
   PVal pv_out = pn_list_new();
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5263 = pv_i; PVal _r5263 = pn_len(pv_items); pn_bool(pn_cmp(_l5263, _r5263) < 0); }))) {
+  while (pn_truthy(({ PVal _l5328 = pv_i; PVal _r5328 = pn_len(pv_items); pn_bool(pn_cmp(_l5328, _r5328) < 0); }))) {
     (void)(pn_list_push(pv_out, pn_get(pv_items, pv_i)));
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
   PVal pv_a = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5264 = pv_a; PVal _r5264 = pn_len(pv_out); pn_bool(pn_cmp(_l5264, _r5264) < 0); }))) {
-    PVal pv_b = ({ PVal _l5265 = pv_a; PVal _r5265 = pn_int(1LL); pn_add(_l5265, _r5265); });
-    while (pn_truthy(({ PVal _l5266 = pv_b; PVal _r5266 = pn_len(pv_out); pn_bool(pn_cmp(_l5266, _r5266) < 0); }))) {
-      if (pn_truthy(({ PVal _l5267 = pn_get(pv_out, pv_b); PVal _r5267 = pn_get(pv_out, pv_a); pn_bool(pn_cmp(_l5267, _r5267) < 0); }))) {
+  while (pn_truthy(({ PVal _l5329 = pv_a; PVal _r5329 = pn_len(pv_out); pn_bool(pn_cmp(_l5329, _r5329) < 0); }))) {
+    PVal pv_b = ({ PVal _l5330 = pv_a; PVal _r5330 = pn_int(1LL); pn_add(_l5330, _r5330); });
+    while (pn_truthy(({ PVal _l5331 = pv_b; PVal _r5331 = pn_len(pv_out); pn_bool(pn_cmp(_l5331, _r5331) < 0); }))) {
+      if (pn_truthy(({ PVal _l5332 = pn_get(pv_out, pv_b); PVal _r5332 = pn_get(pv_out, pv_a); pn_bool(pn_cmp(_l5332, _r5332) < 0); }))) {
         PVal pv_tmp = pn_get(pv_out, pv_a);
         pn_set(pv_out, pv_a, pn_get(pv_out, pv_b));
         pn_set(pv_out, pv_b, pv_tmp);
@@ -7973,33 +8107,33 @@ static PVal pf_pkc_sort_strings(PVal pv_items) {
 
 static PVal pf_pkc_init(PVal pv_argv) {
   PVal pv_name = pn_str("pano-app");
-  if (pn_truthy(({ PVal _l5268 = pn_len(pv_argv); PVal _r5268 = pn_int(3LL); pn_bool(pn_cmp(_l5268, _r5268) >= 0); }))) {
+  if (pn_truthy(({ PVal _l5333 = pn_len(pv_argv); PVal _r5333 = pn_int(3LL); pn_bool(pn_cmp(_l5333, _r5333) >= 0); }))) {
     pv_name = pn_get(pv_argv, pn_int(2LL));
   }
   PVal pv_manifest_path = pn_str("pano.toml");
   if (pn_truthy(pn_file_exists(pv_manifest_path))) {
-    (void)(pn_print((PVal[]){({ PVal _l5269 = ({ PVal _l5270 = pn_str("error: "); PVal _r5270 = pv_manifest_path; pn_add(_l5270, _r5270); }); PVal _r5269 = pn_str(" already exists"); pn_add(_l5269, _r5269); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5334 = ({ PVal _l5335 = pn_str("error: "); PVal _r5335 = pv_manifest_path; pn_add(_l5335, _r5335); }); PVal _r5334 = pn_str(" already exists"); pn_add(_l5334, _r5334); })}, 1));
     { PVal _rv = pn_int(1LL); return _rv; }
   }
-  PVal pv_content = ({ PVal _l5271 = ({ PVal _l5272 = pn_str("[package]\nname = \""); PVal _r5272 = pv_name; pn_add(_l5272, _r5272); }); PVal _r5271 = pn_str("\"\nversion = \"0.1.0\"\nentry = \"main.pn\"\n\n[dependencies]\n"); pn_add(_l5271, _r5271); });
+  PVal pv_content = ({ PVal _l5336 = ({ PVal _l5337 = pn_str("[package]\nname = \""); PVal _r5337 = pv_name; pn_add(_l5337, _r5337); }); PVal _r5336 = pn_str("\"\nversion = \"0.1.0\"\nentry = \"main.pn\"\n\n[dependencies]\n"); pn_add(_l5336, _r5336); });
   (void)(pn_write_file(pv_manifest_path, pv_content));
-  (void)(pn_print((PVal[]){({ PVal _l5273 = ({ PVal _l5274 = ({ PVal _l5275 = ({ PVal _l5276 = pn_str("created "); PVal _r5276 = pv_manifest_path; pn_add(_l5276, _r5276); }); PVal _r5275 = pn_str(" for package '"); pn_add(_l5275, _r5275); }); PVal _r5274 = pv_name; pn_add(_l5274, _r5274); }); PVal _r5273 = pn_str("'"); pn_add(_l5273, _r5273); })}, 1));
+  (void)(pn_print((PVal[]){({ PVal _l5338 = ({ PVal _l5339 = ({ PVal _l5340 = ({ PVal _l5341 = pn_str("created "); PVal _r5341 = pv_manifest_path; pn_add(_l5341, _r5341); }); PVal _r5340 = pn_str(" for package '"); pn_add(_l5340, _r5340); }); PVal _r5339 = pv_name; pn_add(_l5339, _r5339); }); PVal _r5338 = pn_str("'"); pn_add(_l5338, _r5338); })}, 1));
   { PVal _rv = pn_int(0LL); return _rv; }
   return pn_null();
 }
 
 static PVal pf_pkc_hash(PVal pv_argv) {
-  if (pn_truthy(({ PVal _l5277 = pn_len(pv_argv); PVal _r5277 = pn_int(3LL); pn_bool(pn_cmp(_l5277, _r5277) < 0); }))) {
+  if (pn_truthy(({ PVal _l5342 = pn_len(pv_argv); PVal _r5342 = pn_int(3LL); pn_bool(pn_cmp(_l5342, _r5342) < 0); }))) {
     (void)(pn_print((PVal[]){pn_str("usage: pano pkg hash <file>")}, 1));
     { PVal _rv = pn_int(2LL); return _rv; }
   }
   PVal pv_fpath = pn_get(pv_argv, pn_int(2LL));
   if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_fpath))))) {
-    (void)(pn_print((PVal[]){({ PVal _l5278 = pn_str("error: file not found: "); PVal _r5278 = pv_fpath; pn_add(_l5278, _r5278); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5343 = pn_str("error: file not found: "); PVal _r5343 = pv_fpath; pn_add(_l5343, _r5343); })}, 1));
     { PVal _rv = pn_int(1LL); return _rv; }
   }
   PVal pv_data = pn_read_file(pv_fpath);
-  (void)(pn_print((PVal[]){({ PVal _l5279 = ({ PVal _l5280 = pf_sha256_hex(pv_data); PVal _r5280 = pn_str("  "); pn_add(_l5280, _r5280); }); PVal _r5279 = pv_fpath; pn_add(_l5279, _r5279); })}, 1));
+  (void)(pn_print((PVal[]){({ PVal _l5344 = ({ PVal _l5345 = pf_sha256_hex(pv_data); PVal _r5345 = pn_str("  "); pn_add(_l5345, _r5345); }); PVal _r5344 = pv_fpath; pn_add(_l5344, _r5344); })}, 1));
   { PVal _rv = pn_int(0LL); return _rv; }
   return pn_null();
 }
@@ -8007,76 +8141,76 @@ static PVal pf_pkc_hash(PVal pv_argv) {
 static PVal pf_pkc_lock(PVal pv_argv) {
   PVal pv_target_dir = pn_str(".");
   PVal pv_lock_path = pn_str("pano.lock.json");
-  if (pn_truthy(({ PVal _l5281 = pn_len(pv_argv); PVal _r5281 = pn_int(3LL); pn_bool(pn_cmp(_l5281, _r5281) >= 0); }))) {
+  if (pn_truthy(({ PVal _l5346 = pn_len(pv_argv); PVal _r5346 = pn_int(3LL); pn_bool(pn_cmp(_l5346, _r5346) >= 0); }))) {
     pv_target_dir = pn_get(pv_argv, pn_int(2LL));
   }
-  if (pn_truthy(({ PVal _l5282 = pn_len(pv_argv); PVal _r5282 = pn_int(4LL); pn_bool(pn_cmp(_l5282, _r5282) >= 0); }))) {
+  if (pn_truthy(({ PVal _l5347 = pn_len(pv_argv); PVal _r5347 = pn_int(4LL); pn_bool(pn_cmp(_l5347, _r5347) >= 0); }))) {
     pv_lock_path = pn_get(pv_argv, pn_int(3LL));
   }
   PVal pv_entries = pf_pkc_sort_strings(pn_list_dir(pv_target_dir));
   PVal pv_files = pn_dict_new();
   PVal pv_count = pn_int(0LL);
   PVal pv_i = pn_int(0LL);
-  while (pn_truthy(({ PVal _l5283 = pv_i; PVal _r5283 = pn_len(pv_entries); pn_bool(pn_cmp(_l5283, _r5283) < 0); }))) {
+  while (pn_truthy(({ PVal _l5348 = pv_i; PVal _r5348 = pn_len(pv_entries); pn_bool(pn_cmp(_l5348, _r5348) < 0); }))) {
     PVal pv_entry = pn_get(pv_entries, pv_i);
     if (pn_truthy(pn_ends_with(pv_entry, pn_str(".pn")))) {
       PVal pv_full = pf_pkc_join(pv_target_dir, pv_entry);
       PVal pv_data = pn_read_file(pv_full);
-      pn_set(pv_files, pv_full, ({ PVal _d5284 = pn_dict_new(); pn_dict_set(_d5284, pn_str("sha256"), pf_sha256_hex(pv_data)); pn_dict_set(_d5284, pn_str("bytes"), pn_fs_size(pv_full)); _d5284; }));
+      pn_set(pv_files, pv_full, ({ PVal _d5349 = pn_dict_new(); pn_dict_set(_d5349, pn_str("sha256"), pf_sha256_hex(pv_data)); pn_dict_set(_d5349, pn_str("bytes"), pn_fs_size(pv_full)); _d5349; }));
       pv_count = pn_add(pv_count, pn_int(1LL));
     }
     pv_i = pn_add(pv_i, pn_int(1LL));
   }
-  PVal pv_lock_obj = ({ PVal _d5285 = pn_dict_new(); pn_dict_set(_d5285, pn_str("version"), pn_int(1LL)); pn_dict_set(_d5285, pn_str("directory"), pv_target_dir); pn_dict_set(_d5285, pn_str("files"), pv_files); _d5285; });
-  (void)(pn_write_file(pv_lock_path, ({ PVal _l5286 = pf_mj_dump(pv_lock_obj); PVal _r5286 = pn_str("\n"); pn_add(_l5286, _r5286); })));
-  (void)(pn_print((PVal[]){({ PVal _l5287 = ({ PVal _l5288 = ({ PVal _l5289 = ({ PVal _l5290 = pn_str("wrote "); PVal _r5290 = pv_lock_path; pn_add(_l5290, _r5290); }); PVal _r5289 = pn_str(" ("); pn_add(_l5289, _r5289); }); PVal _r5288 = pn_to_str(pv_count); pn_add(_l5288, _r5288); }); PVal _r5287 = pn_str(" file(s) locked)"); pn_add(_l5287, _r5287); })}, 1));
+  PVal pv_lock_obj = ({ PVal _d5350 = pn_dict_new(); pn_dict_set(_d5350, pn_str("version"), pn_int(1LL)); pn_dict_set(_d5350, pn_str("directory"), pv_target_dir); pn_dict_set(_d5350, pn_str("files"), pv_files); _d5350; });
+  (void)(pn_write_file(pv_lock_path, ({ PVal _l5351 = pf_mj_dump(pv_lock_obj); PVal _r5351 = pn_str("\n"); pn_add(_l5351, _r5351); })));
+  (void)(pn_print((PVal[]){({ PVal _l5352 = ({ PVal _l5353 = ({ PVal _l5354 = ({ PVal _l5355 = pn_str("wrote "); PVal _r5355 = pv_lock_path; pn_add(_l5355, _r5355); }); PVal _r5354 = pn_str(" ("); pn_add(_l5354, _r5354); }); PVal _r5353 = pn_to_str(pv_count); pn_add(_l5353, _r5353); }); PVal _r5352 = pn_str(" file(s) locked)"); pn_add(_l5352, _r5352); })}, 1));
   { PVal _rv = pn_int(0LL); return _rv; }
   return pn_null();
 }
 
 static PVal pf_pkc_verify(PVal pv_argv) {
   PVal pv_lock_path = pn_str("pano.lock.json");
-  if (pn_truthy(({ PVal _l5291 = pn_len(pv_argv); PVal _r5291 = pn_int(3LL); pn_bool(pn_cmp(_l5291, _r5291) >= 0); }))) {
+  if (pn_truthy(({ PVal _l5356 = pn_len(pv_argv); PVal _r5356 = pn_int(3LL); pn_bool(pn_cmp(_l5356, _r5356) >= 0); }))) {
     pv_lock_path = pn_get(pv_argv, pn_int(2LL));
   }
   if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_lock_path))))) {
-    (void)(pn_print((PVal[]){({ PVal _l5292 = pn_str("error: lockfile not found: "); PVal _r5292 = pv_lock_path; pn_add(_l5292, _r5292); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5357 = pn_str("error: lockfile not found: "); PVal _r5357 = pv_lock_path; pn_add(_l5357, _r5357); })}, 1));
     { PVal _rv = pn_int(1LL); return _rv; }
   }
   PVal pv_raw = pn_read_file(pv_lock_path);
   PVal pv_lock_obj = pn_null();
-  { jmp_buf _jb5293; pn_try_stack[pn_try_top++] = &_jb5293; if (setjmp(_jb5293) == 0) {
+  { jmp_buf _jb5358; pn_try_stack[pn_try_top++] = &_jb5358; if (setjmp(_jb5358) == 0) {
     pv_lock_obj = pf_mj_parse(pv_raw);
     pn_try_top--;
   } else {
     PVal pv_e = pn_thrown_msg ? pn_str(pn_thrown_msg) : pn_thrown_val;
-    (void)(pn_print((PVal[]){({ PVal _l5294 = pn_str("error: invalid JSON in "); PVal _r5294 = pv_lock_path; pn_add(_l5294, _r5294); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5359 = pn_str("error: invalid JSON in "); PVal _r5359 = pv_lock_path; pn_add(_l5359, _r5359); })}, 1));
     { PVal _rv = pn_int(1LL); return _rv; }
   } }
-  if (pn_truthy(({ PVal _o5295 = ({ PVal _l5296 = pn_type_of(pv_lock_obj); PVal _r5296 = pn_str("dict"); pn_bool(!pn_eq(_l5296, _r5296)); }); pn_truthy(_o5295) ? _o5295 : (pn_bool(!pn_truthy(pn_dict_has(pv_lock_obj, pn_str("files"))))); }))) {
-    (void)(pn_print((PVal[]){({ PVal _l5297 = pn_str("error: malformed lockfile: "); PVal _r5297 = pv_lock_path; pn_add(_l5297, _r5297); })}, 1));
+  if (pn_truthy(({ PVal _o5360 = ({ PVal _l5361 = pn_type_of(pv_lock_obj); PVal _r5361 = pn_str("dict"); pn_bool(!pn_eq(_l5361, _r5361)); }); pn_truthy(_o5360) ? _o5360 : (pn_bool(!pn_truthy(pn_dict_has(pv_lock_obj, pn_str("files"))))); }))) {
+    (void)(pn_print((PVal[]){({ PVal _l5362 = pn_str("error: malformed lockfile: "); PVal _r5362 = pv_lock_path; pn_add(_l5362, _r5362); })}, 1));
     { PVal _rv = pn_int(1LL); return _rv; }
   }
   PVal pv_files = pn_get(pv_lock_obj, pn_str("files"));
   PVal pv_ok_count = pn_int(0LL);
   PVal pv_bad_count = pn_int(0LL);
-  { PVal _it5298 = pn_iter_keys(pv_files); for (int64_t _i5298 = 0; _i5298 < _it5298.u.l->len; _i5298++) { PVal pv_fpath = _it5298.u.l->items[_i5298];
+  { PVal _it5363 = pn_iter_keys(pv_files); for (int64_t _i5363 = 0; _i5363 < _it5363.u.l->len; _i5363++) { PVal pv_fpath = _it5363.u.l->items[_i5363];
     PVal pv_meta = pn_get(pv_files, pv_fpath);
     if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_fpath))))) {
-      (void)(pn_print((PVal[]){({ PVal _l5299 = pn_str("MISSING "); PVal _r5299 = pv_fpath; pn_add(_l5299, _r5299); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5364 = pn_str("MISSING "); PVal _r5364 = pv_fpath; pn_add(_l5364, _r5364); })}, 1));
       pv_bad_count = pn_add(pv_bad_count, pn_int(1LL));
       continue;
     }
     PVal pv_actual = pf_sha256_hex(pn_read_file(pv_fpath));
-    if (pn_truthy(({ PVal _l5300 = pv_actual; PVal _r5300 = pn_get(pv_meta, pn_str("sha256")); pn_bool(pn_eq(_l5300, _r5300)); }))) {
+    if (pn_truthy(({ PVal _l5365 = pv_actual; PVal _r5365 = pn_get(pv_meta, pn_str("sha256")); pn_bool(pn_eq(_l5365, _r5365)); }))) {
       pv_ok_count = pn_add(pv_ok_count, pn_int(1LL));
     } else {
-      (void)(pn_print((PVal[]){({ PVal _l5301 = ({ PVal _l5302 = ({ PVal _l5303 = ({ PVal _l5304 = ({ PVal _l5305 = ({ PVal _l5306 = pn_str("MISMATCH "); PVal _r5306 = pv_fpath; pn_add(_l5306, _r5306); }); PVal _r5305 = pn_str(" (expected "); pn_add(_l5305, _r5305); }); PVal _r5304 = pn_get(pv_meta, pn_str("sha256")); pn_add(_l5304, _r5304); }); PVal _r5303 = pn_str(", got "); pn_add(_l5303, _r5303); }); PVal _r5302 = pv_actual; pn_add(_l5302, _r5302); }); PVal _r5301 = pn_str(")"); pn_add(_l5301, _r5301); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5366 = ({ PVal _l5367 = ({ PVal _l5368 = ({ PVal _l5369 = ({ PVal _l5370 = ({ PVal _l5371 = pn_str("MISMATCH "); PVal _r5371 = pv_fpath; pn_add(_l5371, _r5371); }); PVal _r5370 = pn_str(" (expected "); pn_add(_l5370, _r5370); }); PVal _r5369 = pn_get(pv_meta, pn_str("sha256")); pn_add(_l5369, _r5369); }); PVal _r5368 = pn_str(", got "); pn_add(_l5368, _r5368); }); PVal _r5367 = pv_actual; pn_add(_l5367, _r5367); }); PVal _r5366 = pn_str(")"); pn_add(_l5366, _r5366); })}, 1));
       pv_bad_count = pn_add(pv_bad_count, pn_int(1LL));
     }
   } }
-  (void)(pn_print((PVal[]){({ PVal _l5307 = ({ PVal _l5308 = ({ PVal _l5309 = ({ PVal _l5310 = ({ PVal _l5311 = ({ PVal _l5312 = pn_str("verified "); PVal _r5312 = pv_lock_path; pn_add(_l5312, _r5312); }); PVal _r5311 = pn_str(": "); pn_add(_l5311, _r5311); }); PVal _r5310 = pn_to_str(pv_ok_count); pn_add(_l5310, _r5310); }); PVal _r5309 = pn_str(" ok, "); pn_add(_l5309, _r5309); }); PVal _r5308 = pn_to_str(pv_bad_count); pn_add(_l5308, _r5308); }); PVal _r5307 = pn_str(" failed"); pn_add(_l5307, _r5307); })}, 1));
-  if (pn_truthy(({ PVal _l5313 = pv_bad_count; PVal _r5313 = pn_int(0LL); pn_bool(pn_cmp(_l5313, _r5313) > 0); }))) {
+  (void)(pn_print((PVal[]){({ PVal _l5372 = ({ PVal _l5373 = ({ PVal _l5374 = ({ PVal _l5375 = ({ PVal _l5376 = ({ PVal _l5377 = pn_str("verified "); PVal _r5377 = pv_lock_path; pn_add(_l5377, _r5377); }); PVal _r5376 = pn_str(": "); pn_add(_l5376, _r5376); }); PVal _r5375 = pn_to_str(pv_ok_count); pn_add(_l5375, _r5375); }); PVal _r5374 = pn_str(" ok, "); pn_add(_l5374, _r5374); }); PVal _r5373 = pn_to_str(pv_bad_count); pn_add(_l5373, _r5373); }); PVal _r5372 = pn_str(" failed"); pn_add(_l5372, _r5372); })}, 1));
+  if (pn_truthy(({ PVal _l5378 = pv_bad_count; PVal _r5378 = pn_int(0LL); pn_bool(pn_cmp(_l5378, _r5378) > 0); }))) {
     { PVal _rv = pn_int(1LL); return _rv; }
   }
   { PVal _rv = pn_int(0LL); return _rv; }
@@ -8084,31 +8218,31 @@ static PVal pf_pkc_verify(PVal pv_argv) {
 }
 
 static PVal pf_run_pkg_cli(PVal pv_argv) {
-  if (pn_truthy(({ PVal _l5314 = pn_len(pv_argv); PVal _r5314 = pn_int(2LL); pn_bool(pn_cmp(_l5314, _r5314) < 0); }))) {
+  if (pn_truthy(({ PVal _l5379 = pn_len(pv_argv); PVal _r5379 = pn_int(2LL); pn_bool(pn_cmp(_l5379, _r5379) < 0); }))) {
     (void)(pn_print((PVal[]){pn_str("usage: pano pkg <init [name] | hash <file> | lock [dir] [lockfile] | verify [lockfile]>")}, 1));
     { PVal _rv = pn_int(2LL); return _rv; }
   }
   PVal pv_sub = pn_get(pv_argv, pn_int(1LL));
-  if (pn_truthy(({ PVal _l5315 = pv_sub; PVal _r5315 = pn_str("init"); pn_bool(pn_eq(_l5315, _r5315)); }))) {
+  if (pn_truthy(({ PVal _l5380 = pv_sub; PVal _r5380 = pn_str("init"); pn_bool(pn_eq(_l5380, _r5380)); }))) {
     { PVal _rv = pf_pkc_init(pv_argv); return _rv; }
   }
-  if (pn_truthy(({ PVal _l5316 = pv_sub; PVal _r5316 = pn_str("hash"); pn_bool(pn_eq(_l5316, _r5316)); }))) {
+  if (pn_truthy(({ PVal _l5381 = pv_sub; PVal _r5381 = pn_str("hash"); pn_bool(pn_eq(_l5381, _r5381)); }))) {
     { PVal _rv = pf_pkc_hash(pv_argv); return _rv; }
   }
-  if (pn_truthy(({ PVal _l5317 = pv_sub; PVal _r5317 = pn_str("lock"); pn_bool(pn_eq(_l5317, _r5317)); }))) {
+  if (pn_truthy(({ PVal _l5382 = pv_sub; PVal _r5382 = pn_str("lock"); pn_bool(pn_eq(_l5382, _r5382)); }))) {
     { PVal _rv = pf_pkc_lock(pv_argv); return _rv; }
   }
-  if (pn_truthy(({ PVal _l5318 = pv_sub; PVal _r5318 = pn_str("verify"); pn_bool(pn_eq(_l5318, _r5318)); }))) {
+  if (pn_truthy(({ PVal _l5383 = pv_sub; PVal _r5383 = pn_str("verify"); pn_bool(pn_eq(_l5383, _r5383)); }))) {
     { PVal _rv = pf_pkc_verify(pv_argv); return _rv; }
   }
-  (void)(pn_print((PVal[]){({ PVal _l5319 = ({ PVal _l5320 = pn_str("error: unknown pkg subcommand '"); PVal _r5320 = pv_sub; pn_add(_l5320, _r5320); }); PVal _r5319 = pn_str("'"); pn_add(_l5319, _r5319); })}, 1));
+  (void)(pn_print((PVal[]){({ PVal _l5384 = ({ PVal _l5385 = pn_str("error: unknown pkg subcommand '"); PVal _r5385 = pv_sub; pn_add(_l5385, _r5385); }); PVal _r5384 = pn_str("'"); pn_add(_l5384, _r5384); })}, 1));
   (void)(pn_print((PVal[]){pn_str("usage: pano pkg <init [name] | hash <file> | lock [dir] [lockfile] | verify [lockfile]>")}, 1));
   { PVal _rv = pn_int(2LL); return _rv; }
   return pn_null();
 }
 
 static PVal pf_print_usage(void) {
-  (void)(pn_print((PVal[]){({ PVal _l5321 = ({ PVal _l5322 = pn_str("pano "); PVal _r5322 = pv_VERSION; pn_add(_l5322, _r5322); }); PVal _r5321 = pn_str(" \xe2\x80\x94 self-hosted Pano compiler"); pn_add(_l5321, _r5321); })}, 1));
+  (void)(pn_print((PVal[]){({ PVal _l5386 = ({ PVal _l5387 = pn_str("pano "); PVal _r5387 = pv_VERSION; pn_add(_l5387, _r5387); }); PVal _r5386 = pn_str(" \xe2\x80\x94 self-hosted Pano compiler"); pn_add(_l5386, _r5386); })}, 1));
   (void)(pn_print((PVal[]){pn_str("usage:")}, 1));
   (void)(pn_print((PVal[]){pn_str("  pano check <file.pn> [--json] [--strict] [--quiet]")}, 1));
   (void)(pn_print((PVal[]){pn_str("  pano check --batch <file1.pn> <file2.pn> ...")}, 1));
@@ -8141,34 +8275,34 @@ static PVal pf_repl_brace_delta(PVal pv_line) {
   PVal pv_in_str = pn_bool(0);
   PVal pv_i = pn_int(0LL);
   PVal pv_n = pn_len(pv_line);
-  while (pn_truthy(({ PVal _l5323 = pv_i; PVal _r5323 = pv_n; pn_bool(pn_cmp(_l5323, _r5323) < 0); }))) {
+  while (pn_truthy(({ PVal _l5388 = pv_i; PVal _r5388 = pv_n; pn_bool(pn_cmp(_l5388, _r5388) < 0); }))) {
     PVal pv_c = pn_get(pv_line, pv_i);
     if (pn_truthy(pv_in_str)) {
-      if (pn_truthy(({ PVal _a5324 = ({ PVal _l5325 = pv_c; PVal _r5325 = pn_str("\\"); pn_bool(pn_eq(_l5325, _r5325)); }); pn_truthy(_a5324) ? (({ PVal _l5326 = ({ PVal _l5327 = pv_i; PVal _r5327 = pn_int(1LL); pn_add(_l5327, _r5327); }); PVal _r5326 = pv_n; pn_bool(pn_cmp(_l5326, _r5326) < 0); })) : _a5324; }))) {
-        pv_i = ({ PVal _l5328 = pv_i; PVal _r5328 = pn_int(2LL); pn_add(_l5328, _r5328); });
+      if (pn_truthy(({ PVal _a5389 = ({ PVal _l5390 = pv_c; PVal _r5390 = pn_str("\\"); pn_bool(pn_eq(_l5390, _r5390)); }); pn_truthy(_a5389) ? (({ PVal _l5391 = ({ PVal _l5392 = pv_i; PVal _r5392 = pn_int(1LL); pn_add(_l5392, _r5392); }); PVal _r5391 = pv_n; pn_bool(pn_cmp(_l5391, _r5391) < 0); })) : _a5389; }))) {
+        pv_i = ({ PVal _l5393 = pv_i; PVal _r5393 = pn_int(2LL); pn_add(_l5393, _r5393); });
         continue;
       }
-      if (pn_truthy(({ PVal _l5329 = pv_c; PVal _r5329 = pn_str("\""); pn_bool(pn_eq(_l5329, _r5329)); }))) {
+      if (pn_truthy(({ PVal _l5394 = pv_c; PVal _r5394 = pn_str("\""); pn_bool(pn_eq(_l5394, _r5394)); }))) {
         pv_in_str = pn_bool(0);
       }
     } else {
-      if (pn_truthy(({ PVal _l5330 = pv_c; PVal _r5330 = pn_str("\""); pn_bool(pn_eq(_l5330, _r5330)); }))) {
+      if (pn_truthy(({ PVal _l5395 = pv_c; PVal _r5395 = pn_str("\""); pn_bool(pn_eq(_l5395, _r5395)); }))) {
         pv_in_str = pn_bool(1);
       } else {
-        if (pn_truthy(({ PVal _a5331 = ({ PVal _a5332 = ({ PVal _l5333 = pv_c; PVal _r5333 = pn_str("/"); pn_bool(pn_eq(_l5333, _r5333)); }); pn_truthy(_a5332) ? (({ PVal _l5334 = ({ PVal _l5335 = pv_i; PVal _r5335 = pn_int(1LL); pn_add(_l5335, _r5335); }); PVal _r5334 = pv_n; pn_bool(pn_cmp(_l5334, _r5334) < 0); })) : _a5332; }); pn_truthy(_a5331) ? (({ PVal _l5336 = pn_get(pv_line, ({ PVal _l5337 = pv_i; PVal _r5337 = pn_int(1LL); pn_add(_l5337, _r5337); })); PVal _r5336 = pn_str("/"); pn_bool(pn_eq(_l5336, _r5336)); })) : _a5331; }))) {
+        if (pn_truthy(({ PVal _a5396 = ({ PVal _a5397 = ({ PVal _l5398 = pv_c; PVal _r5398 = pn_str("/"); pn_bool(pn_eq(_l5398, _r5398)); }); pn_truthy(_a5397) ? (({ PVal _l5399 = ({ PVal _l5400 = pv_i; PVal _r5400 = pn_int(1LL); pn_add(_l5400, _r5400); }); PVal _r5399 = pv_n; pn_bool(pn_cmp(_l5399, _r5399) < 0); })) : _a5397; }); pn_truthy(_a5396) ? (({ PVal _l5401 = pn_get(pv_line, ({ PVal _l5402 = pv_i; PVal _r5402 = pn_int(1LL); pn_add(_l5402, _r5402); })); PVal _r5401 = pn_str("/"); pn_bool(pn_eq(_l5401, _r5401)); })) : _a5396; }))) {
           break;
         } else {
-          if (pn_truthy(({ PVal _l5338 = pv_c; PVal _r5338 = pn_str("{"); pn_bool(pn_eq(_l5338, _r5338)); }))) {
-            pv_d = ({ PVal _l5339 = pv_d; PVal _r5339 = pn_int(1LL); pn_add(_l5339, _r5339); });
+          if (pn_truthy(({ PVal _l5403 = pv_c; PVal _r5403 = pn_str("{"); pn_bool(pn_eq(_l5403, _r5403)); }))) {
+            pv_d = ({ PVal _l5404 = pv_d; PVal _r5404 = pn_int(1LL); pn_add(_l5404, _r5404); });
           } else {
-            if (pn_truthy(({ PVal _l5340 = pv_c; PVal _r5340 = pn_str("}"); pn_bool(pn_eq(_l5340, _r5340)); }))) {
-              pv_d = ({ PVal _l5341 = pv_d; PVal _r5341 = pn_int(1LL); pn_sub(_l5341, _r5341); });
+            if (pn_truthy(({ PVal _l5405 = pv_c; PVal _r5405 = pn_str("}"); pn_bool(pn_eq(_l5405, _r5405)); }))) {
+              pv_d = ({ PVal _l5406 = pv_d; PVal _r5406 = pn_int(1LL); pn_sub(_l5406, _r5406); });
             }
           }
         }
       }
     }
-    pv_i = ({ PVal _l5342 = pv_i; PVal _r5342 = pn_int(1LL); pn_add(_l5342, _r5342); });
+    pv_i = ({ PVal _l5407 = pv_i; PVal _r5407 = pn_int(1LL); pn_add(_l5407, _r5407); });
   }
   { PVal _rv = pv_d; return _rv; }
   return pn_null();
@@ -8176,15 +8310,15 @@ static PVal pf_repl_brace_delta(PVal pv_line) {
 
 static PVal pf_sort_strings(PVal pv_arr) {
   PVal pv_i = pn_int(1LL);
-  while (pn_truthy(({ PVal _l5343 = pv_i; PVal _r5343 = pn_len(pv_arr); pn_bool(pn_cmp(_l5343, _r5343) < 0); }))) {
+  while (pn_truthy(({ PVal _l5408 = pv_i; PVal _r5408 = pn_len(pv_arr); pn_bool(pn_cmp(_l5408, _r5408) < 0); }))) {
     PVal pv_key = pn_get(pv_arr, pv_i);
-    PVal pv_j = ({ PVal _l5344 = pv_i; PVal _r5344 = pn_int(1LL); pn_sub(_l5344, _r5344); });
-    while (pn_truthy(({ PVal _a5345 = ({ PVal _l5346 = pv_j; PVal _r5346 = pn_int(0LL); pn_bool(pn_cmp(_l5346, _r5346) >= 0); }); pn_truthy(_a5345) ? (({ PVal _l5347 = pn_get(pv_arr, pv_j); PVal _r5347 = pv_key; pn_bool(pn_cmp(_l5347, _r5347) > 0); })) : _a5345; }))) {
-      pn_set(pv_arr, ({ PVal _l5348 = pv_j; PVal _r5348 = pn_int(1LL); pn_add(_l5348, _r5348); }), pn_get(pv_arr, pv_j));
-      pv_j = ({ PVal _l5349 = pv_j; PVal _r5349 = pn_int(1LL); pn_sub(_l5349, _r5349); });
+    PVal pv_j = ({ PVal _l5409 = pv_i; PVal _r5409 = pn_int(1LL); pn_sub(_l5409, _r5409); });
+    while (pn_truthy(({ PVal _a5410 = ({ PVal _l5411 = pv_j; PVal _r5411 = pn_int(0LL); pn_bool(pn_cmp(_l5411, _r5411) >= 0); }); pn_truthy(_a5410) ? (({ PVal _l5412 = pn_get(pv_arr, pv_j); PVal _r5412 = pv_key; pn_bool(pn_cmp(_l5412, _r5412) > 0); })) : _a5410; }))) {
+      pn_set(pv_arr, ({ PVal _l5413 = pv_j; PVal _r5413 = pn_int(1LL); pn_add(_l5413, _r5413); }), pn_get(pv_arr, pv_j));
+      pv_j = ({ PVal _l5414 = pv_j; PVal _r5414 = pn_int(1LL); pn_sub(_l5414, _r5414); });
     }
-    pn_set(pv_arr, ({ PVal _l5350 = pv_j; PVal _r5350 = pn_int(1LL); pn_add(_l5350, _r5350); }), pv_key);
-    pv_i = ({ PVal _l5351 = pv_i; PVal _r5351 = pn_int(1LL); pn_add(_l5351, _r5351); });
+    pn_set(pv_arr, ({ PVal _l5415 = pv_j; PVal _r5415 = pn_int(1LL); pn_add(_l5415, _r5415); }), pv_key);
+    pv_i = ({ PVal _l5416 = pv_i; PVal _r5416 = pn_int(1LL); pn_add(_l5416, _r5416); });
   }
   return pn_null();
 }
@@ -8194,155 +8328,155 @@ int main(int argc, char **argv) {
   pn_argv = argv;
   pv_chk_export_cache = pn_dict_new();
   pv_SHA_MASK = pn_int(4294967295LL);
-  pv_SHA_K = ({ PVal _l5352 = pn_list_new(); pn_list_push(_l5352, pn_int(1116352408LL)); pn_list_push(_l5352, pn_int(1899447441LL)); pn_list_push(_l5352, pn_int(3049323471LL)); pn_list_push(_l5352, pn_int(3921009573LL)); pn_list_push(_l5352, pn_int(961987163LL)); pn_list_push(_l5352, pn_int(1508970993LL)); pn_list_push(_l5352, pn_int(2453635748LL)); pn_list_push(_l5352, pn_int(2870763221LL)); pn_list_push(_l5352, pn_int(3624381080LL)); pn_list_push(_l5352, pn_int(310598401LL)); pn_list_push(_l5352, pn_int(607225278LL)); pn_list_push(_l5352, pn_int(1426881987LL)); pn_list_push(_l5352, pn_int(1925078388LL)); pn_list_push(_l5352, pn_int(2162078206LL)); pn_list_push(_l5352, pn_int(2614888103LL)); pn_list_push(_l5352, pn_int(3248222580LL)); pn_list_push(_l5352, pn_int(3835390401LL)); pn_list_push(_l5352, pn_int(4022224774LL)); pn_list_push(_l5352, pn_int(264347078LL)); pn_list_push(_l5352, pn_int(604807628LL)); pn_list_push(_l5352, pn_int(770255983LL)); pn_list_push(_l5352, pn_int(1249150122LL)); pn_list_push(_l5352, pn_int(1555081692LL)); pn_list_push(_l5352, pn_int(1996064986LL)); pn_list_push(_l5352, pn_int(2554220882LL)); pn_list_push(_l5352, pn_int(2821834349LL)); pn_list_push(_l5352, pn_int(2952996808LL)); pn_list_push(_l5352, pn_int(3210313671LL)); pn_list_push(_l5352, pn_int(3336571891LL)); pn_list_push(_l5352, pn_int(3584528711LL)); pn_list_push(_l5352, pn_int(113926993LL)); pn_list_push(_l5352, pn_int(338241895LL)); pn_list_push(_l5352, pn_int(666307205LL)); pn_list_push(_l5352, pn_int(773529912LL)); pn_list_push(_l5352, pn_int(1294757372LL)); pn_list_push(_l5352, pn_int(1396182291LL)); pn_list_push(_l5352, pn_int(1695183700LL)); pn_list_push(_l5352, pn_int(1986661051LL)); pn_list_push(_l5352, pn_int(2177026350LL)); pn_list_push(_l5352, pn_int(2456956037LL)); pn_list_push(_l5352, pn_int(2730485921LL)); pn_list_push(_l5352, pn_int(2820302411LL)); pn_list_push(_l5352, pn_int(3259730800LL)); pn_list_push(_l5352, pn_int(3345764771LL)); pn_list_push(_l5352, pn_int(3516065817LL)); pn_list_push(_l5352, pn_int(3600352804LL)); pn_list_push(_l5352, pn_int(4094571909LL)); pn_list_push(_l5352, pn_int(275423344LL)); pn_list_push(_l5352, pn_int(430227734LL)); pn_list_push(_l5352, pn_int(506948616LL)); pn_list_push(_l5352, pn_int(659060556LL)); pn_list_push(_l5352, pn_int(883997877LL)); pn_list_push(_l5352, pn_int(958139571LL)); pn_list_push(_l5352, pn_int(1322822218LL)); pn_list_push(_l5352, pn_int(1537002063LL)); pn_list_push(_l5352, pn_int(1747873779LL)); pn_list_push(_l5352, pn_int(1955562222LL)); pn_list_push(_l5352, pn_int(2024104815LL)); pn_list_push(_l5352, pn_int(2227730452LL)); pn_list_push(_l5352, pn_int(2361852424LL)); pn_list_push(_l5352, pn_int(2428436474LL)); pn_list_push(_l5352, pn_int(2756734187LL)); pn_list_push(_l5352, pn_int(3204031479LL)); pn_list_push(_l5352, pn_int(3329325298LL)); _l5352; });
+  pv_SHA_K = ({ PVal _l5417 = pn_list_new(); pn_list_push(_l5417, pn_int(1116352408LL)); pn_list_push(_l5417, pn_int(1899447441LL)); pn_list_push(_l5417, pn_int(3049323471LL)); pn_list_push(_l5417, pn_int(3921009573LL)); pn_list_push(_l5417, pn_int(961987163LL)); pn_list_push(_l5417, pn_int(1508970993LL)); pn_list_push(_l5417, pn_int(2453635748LL)); pn_list_push(_l5417, pn_int(2870763221LL)); pn_list_push(_l5417, pn_int(3624381080LL)); pn_list_push(_l5417, pn_int(310598401LL)); pn_list_push(_l5417, pn_int(607225278LL)); pn_list_push(_l5417, pn_int(1426881987LL)); pn_list_push(_l5417, pn_int(1925078388LL)); pn_list_push(_l5417, pn_int(2162078206LL)); pn_list_push(_l5417, pn_int(2614888103LL)); pn_list_push(_l5417, pn_int(3248222580LL)); pn_list_push(_l5417, pn_int(3835390401LL)); pn_list_push(_l5417, pn_int(4022224774LL)); pn_list_push(_l5417, pn_int(264347078LL)); pn_list_push(_l5417, pn_int(604807628LL)); pn_list_push(_l5417, pn_int(770255983LL)); pn_list_push(_l5417, pn_int(1249150122LL)); pn_list_push(_l5417, pn_int(1555081692LL)); pn_list_push(_l5417, pn_int(1996064986LL)); pn_list_push(_l5417, pn_int(2554220882LL)); pn_list_push(_l5417, pn_int(2821834349LL)); pn_list_push(_l5417, pn_int(2952996808LL)); pn_list_push(_l5417, pn_int(3210313671LL)); pn_list_push(_l5417, pn_int(3336571891LL)); pn_list_push(_l5417, pn_int(3584528711LL)); pn_list_push(_l5417, pn_int(113926993LL)); pn_list_push(_l5417, pn_int(338241895LL)); pn_list_push(_l5417, pn_int(666307205LL)); pn_list_push(_l5417, pn_int(773529912LL)); pn_list_push(_l5417, pn_int(1294757372LL)); pn_list_push(_l5417, pn_int(1396182291LL)); pn_list_push(_l5417, pn_int(1695183700LL)); pn_list_push(_l5417, pn_int(1986661051LL)); pn_list_push(_l5417, pn_int(2177026350LL)); pn_list_push(_l5417, pn_int(2456956037LL)); pn_list_push(_l5417, pn_int(2730485921LL)); pn_list_push(_l5417, pn_int(2820302411LL)); pn_list_push(_l5417, pn_int(3259730800LL)); pn_list_push(_l5417, pn_int(3345764771LL)); pn_list_push(_l5417, pn_int(3516065817LL)); pn_list_push(_l5417, pn_int(3600352804LL)); pn_list_push(_l5417, pn_int(4094571909LL)); pn_list_push(_l5417, pn_int(275423344LL)); pn_list_push(_l5417, pn_int(430227734LL)); pn_list_push(_l5417, pn_int(506948616LL)); pn_list_push(_l5417, pn_int(659060556LL)); pn_list_push(_l5417, pn_int(883997877LL)); pn_list_push(_l5417, pn_int(958139571LL)); pn_list_push(_l5417, pn_int(1322822218LL)); pn_list_push(_l5417, pn_int(1537002063LL)); pn_list_push(_l5417, pn_int(1747873779LL)); pn_list_push(_l5417, pn_int(1955562222LL)); pn_list_push(_l5417, pn_int(2024104815LL)); pn_list_push(_l5417, pn_int(2227730452LL)); pn_list_push(_l5417, pn_int(2361852424LL)); pn_list_push(_l5417, pn_int(2428436474LL)); pn_list_push(_l5417, pn_int(2756734187LL)); pn_list_push(_l5417, pn_int(3204031479LL)); pn_list_push(_l5417, pn_int(3329325298LL)); _l5417; });
   pv_SHA_HEX = pn_str("0123456789abcdef");
-  pv_VERSION = pn_str("2.2.0");
+  pv_VERSION = pn_str("2.3.0");
   pv_argv = pn_args();
-  if (pn_truthy(({ PVal _o5353 = ({ PVal _o5354 = ({ PVal _l5355 = pn_len(pv_argv); PVal _r5355 = pn_int(0LL); pn_bool(pn_eq(_l5355, _r5355)); }); pn_truthy(_o5354) ? _o5354 : (({ PVal _l5356 = pn_get(pv_argv, pn_int(0LL)); PVal _r5356 = pn_str("--help"); pn_bool(pn_eq(_l5356, _r5356)); })); }); pn_truthy(_o5353) ? _o5353 : (({ PVal _l5357 = pn_get(pv_argv, pn_int(0LL)); PVal _r5357 = pn_str("-h"); pn_bool(pn_eq(_l5357, _r5357)); })); }))) {
+  if (pn_truthy(({ PVal _o5418 = ({ PVal _o5419 = ({ PVal _l5420 = pn_len(pv_argv); PVal _r5420 = pn_int(0LL); pn_bool(pn_eq(_l5420, _r5420)); }); pn_truthy(_o5419) ? _o5419 : (({ PVal _l5421 = pn_get(pv_argv, pn_int(0LL)); PVal _r5421 = pn_str("--help"); pn_bool(pn_eq(_l5421, _r5421)); })); }); pn_truthy(_o5418) ? _o5418 : (({ PVal _l5422 = pn_get(pv_argv, pn_int(0LL)); PVal _r5422 = pn_str("-h"); pn_bool(pn_eq(_l5422, _r5422)); })); }))) {
     (void)(pf_print_usage());
     (void)(pn_exit(pn_int(0LL)));
   }
   pv_cmd = pn_get(pv_argv, pn_int(0LL));
-  if (pn_truthy(({ PVal _l5358 = pv_cmd; PVal _r5358 = pn_str("version"); pn_bool(pn_eq(_l5358, _r5358)); }))) {
-    (void)(pn_print((PVal[]){({ PVal _l5359 = pn_str("pano "); PVal _r5359 = pv_VERSION; pn_add(_l5359, _r5359); })}, 1));
+  if (pn_truthy(({ PVal _l5423 = pv_cmd; PVal _r5423 = pn_str("version"); pn_bool(pn_eq(_l5423, _r5423)); }))) {
+    (void)(pn_print((PVal[]){({ PVal _l5424 = pn_str("pano "); PVal _r5424 = pv_VERSION; pn_add(_l5424, _r5424); })}, 1));
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5360 = pv_cmd; PVal _r5360 = pn_str("mcp"); pn_bool(pn_eq(_l5360, _r5360)); }))) {
+  if (pn_truthy(({ PVal _l5425 = pv_cmd; PVal _r5425 = pn_str("mcp"); pn_bool(pn_eq(_l5425, _r5425)); }))) {
     (void)(pf_run_mcp_server(pv_VERSION));
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5361 = pv_cmd; PVal _r5361 = pn_str("lsp"); pn_bool(pn_eq(_l5361, _r5361)); }))) {
+  if (pn_truthy(({ PVal _l5426 = pv_cmd; PVal _r5426 = pn_str("lsp"); pn_bool(pn_eq(_l5426, _r5426)); }))) {
     (void)(pf_run_lsp_server(pv_VERSION));
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5362 = pv_cmd; PVal _r5362 = pn_str("pkg"); pn_bool(pn_eq(_l5362, _r5362)); }))) {
+  if (pn_truthy(({ PVal _l5427 = pv_cmd; PVal _r5427 = pn_str("pkg"); pn_bool(pn_eq(_l5427, _r5427)); }))) {
     (void)(pn_exit(pf_run_pkg_cli(pv_argv)));
   }
-  if (pn_truthy(({ PVal _l5363 = pv_cmd; PVal _r5363 = pn_str("repl"); pn_bool(pn_eq(_l5363, _r5363)); }))) {
-    (void)(pn_print((PVal[]){({ PVal _l5364 = ({ PVal _l5365 = pn_str("pano "); PVal _r5365 = pv_VERSION; pn_add(_l5365, _r5365); }); PVal _r5364 = pn_str(" REPL \xe2\x80\x94 type :help for commands, :quit to exit"); pn_add(_l5364, _r5364); })}, 1));
+  if (pn_truthy(({ PVal _l5428 = pv_cmd; PVal _r5428 = pn_str("repl"); pn_bool(pn_eq(_l5428, _r5428)); }))) {
+    (void)(pn_print((PVal[]){({ PVal _l5429 = ({ PVal _l5430 = pn_str("pano "); PVal _r5430 = pv_VERSION; pn_add(_l5430, _r5430); }); PVal _r5429 = pn_str(" REPL \xe2\x80\x94 type :help for commands, :quit to exit"); pn_add(_l5429, _r5429); })}, 1));
     PVal pv_rt = pf_vm_new_session();
     PVal pv_buf = pn_str("");
     PVal pv_depth = pn_int(0LL);
     while (pn_truthy(pn_bool(1))) {
-      if (pn_truthy(({ PVal _l5366 = pv_depth; PVal _r5366 = pn_int(0LL); pn_bool(pn_cmp(_l5366, _r5366) > 0); }))) {
+      if (pn_truthy(({ PVal _l5431 = pv_depth; PVal _r5431 = pn_int(0LL); pn_bool(pn_cmp(_l5431, _r5431) > 0); }))) {
         (void)(pn_stdout_raw(pn_str("... ")));
       } else {
         (void)(pn_stdout_raw(pn_str("pano> ")));
       }
       PVal pv_line = pn_stdin_line();
-      if (pn_truthy(({ PVal _l5367 = pv_line; PVal _r5367 = pn_null(); pn_bool(pn_eq(_l5367, _r5367)); }))) {
+      if (pn_truthy(({ PVal _l5432 = pv_line; PVal _r5432 = pn_null(); pn_bool(pn_eq(_l5432, _r5432)); }))) {
         (void)(pn_print((PVal[]){pn_str("")}, 1));
         break;
       }
       PVal pv_tr = pn_trim(pv_line);
-      if (pn_truthy(({ PVal _l5368 = pv_depth; PVal _r5368 = pn_int(0LL); pn_bool(pn_eq(_l5368, _r5368)); }))) {
-        if (pn_truthy(({ PVal _l5369 = pn_len(pv_tr); PVal _r5369 = pn_int(0LL); pn_bool(pn_eq(_l5369, _r5369)); }))) {
+      if (pn_truthy(({ PVal _l5433 = pv_depth; PVal _r5433 = pn_int(0LL); pn_bool(pn_eq(_l5433, _r5433)); }))) {
+        if (pn_truthy(({ PVal _l5434 = pn_len(pv_tr); PVal _r5434 = pn_int(0LL); pn_bool(pn_eq(_l5434, _r5434)); }))) {
           continue;
         }
-        if (pn_truthy(({ PVal _o5370 = ({ PVal _o5371 = ({ PVal _l5372 = pv_tr; PVal _r5372 = pn_str(":quit"); pn_bool(pn_eq(_l5372, _r5372)); }); pn_truthy(_o5371) ? _o5371 : (({ PVal _l5373 = pv_tr; PVal _r5373 = pn_str(":exit"); pn_bool(pn_eq(_l5373, _r5373)); })); }); pn_truthy(_o5370) ? _o5370 : (({ PVal _l5374 = pv_tr; PVal _r5374 = pn_str(":q"); pn_bool(pn_eq(_l5374, _r5374)); })); }))) {
+        if (pn_truthy(({ PVal _o5435 = ({ PVal _o5436 = ({ PVal _l5437 = pv_tr; PVal _r5437 = pn_str(":quit"); pn_bool(pn_eq(_l5437, _r5437)); }); pn_truthy(_o5436) ? _o5436 : (({ PVal _l5438 = pv_tr; PVal _r5438 = pn_str(":exit"); pn_bool(pn_eq(_l5438, _r5438)); })); }); pn_truthy(_o5435) ? _o5435 : (({ PVal _l5439 = pv_tr; PVal _r5439 = pn_str(":q"); pn_bool(pn_eq(_l5439, _r5439)); })); }))) {
           break;
         }
-        if (pn_truthy(({ PVal _l5375 = pv_tr; PVal _r5375 = pn_str(":help"); pn_bool(pn_eq(_l5375, _r5375)); }))) {
+        if (pn_truthy(({ PVal _l5440 = pv_tr; PVal _r5440 = pn_str(":help"); pn_bool(pn_eq(_l5440, _r5440)); }))) {
           (void)(pn_print((PVal[]){pn_str("REPL commands: :help  :vars  :reset  :quit")}, 1));
           continue;
         }
-        if (pn_truthy(({ PVal _l5376 = pv_tr; PVal _r5376 = pn_str(":reset"); pn_bool(pn_eq(_l5376, _r5376)); }))) {
+        if (pn_truthy(({ PVal _l5441 = pv_tr; PVal _r5441 = pn_str(":reset"); pn_bool(pn_eq(_l5441, _r5441)); }))) {
           pv_rt = pf_vm_new_session();
           (void)(pn_print((PVal[]){pn_str("session reset")}, 1));
           continue;
         }
-        if (pn_truthy(({ PVal _l5377 = pv_tr; PVal _r5377 = pn_str(":vars"); pn_bool(pn_eq(_l5377, _r5377)); }))) {
+        if (pn_truthy(({ PVal _l5442 = pv_tr; PVal _r5442 = pn_str(":vars"); pn_bool(pn_eq(_l5442, _r5442)); }))) {
           PVal pv_top = pn_get(pn_get(pv_rt, pn_str("envs")), pn_int(0LL));
           PVal pv_names = pn_list_new();
-          { PVal _it5378 = pn_iter_keys(pv_top); for (int64_t _i5378 = 0; _i5378 < _it5378.u.l->len; _i5378++) { PVal pv_vn = _it5378.u.l->items[_i5378];
+          { PVal _it5443 = pn_iter_keys(pv_top); for (int64_t _i5443 = 0; _i5443 < _it5443.u.l->len; _i5443++) { PVal pv_vn = _it5443.u.l->items[_i5443];
             (void)(pn_list_push(pv_names, pv_vn));
           } }
           PVal pv_fns = pn_list_new();
-          { PVal _it5379 = pn_iter_keys(pn_get(pv_rt, pn_str("funcs"))); for (int64_t _i5379 = 0; _i5379 < _it5379.u.l->len; _i5379++) { PVal pv_fnm = _it5379.u.l->items[_i5379];
+          { PVal _it5444 = pn_iter_keys(pn_get(pv_rt, pn_str("funcs"))); for (int64_t _i5444 = 0; _i5444 < _it5444.u.l->len; _i5444++) { PVal pv_fnm = _it5444.u.l->items[_i5444];
             (void)(pn_list_push(pv_fns, pv_fnm));
           } }
-          (void)(pn_print((PVal[]){({ PVal _l5380 = pn_str("vars: "); PVal _r5380 = pn_join(pv_names, pn_str(", ")); pn_add(_l5380, _r5380); })}, 1));
-          (void)(pn_print((PVal[]){({ PVal _l5381 = pn_str("funcs: "); PVal _r5381 = pn_join(pv_fns, pn_str(", ")); pn_add(_l5381, _r5381); })}, 1));
+          (void)(pn_print((PVal[]){({ PVal _l5445 = pn_str("vars: "); PVal _r5445 = pn_join(pv_names, pn_str(", ")); pn_add(_l5445, _r5445); })}, 1));
+          (void)(pn_print((PVal[]){({ PVal _l5446 = pn_str("funcs: "); PVal _r5446 = pn_join(pv_fns, pn_str(", ")); pn_add(_l5446, _r5446); })}, 1));
           continue;
         }
       }
-      pv_buf = ({ PVal _l5382 = ({ PVal _l5383 = pv_buf; PVal _r5383 = pv_line; pn_add(_l5383, _r5383); }); PVal _r5382 = pn_str("\n"); pn_add(_l5382, _r5382); });
-      pv_depth = ({ PVal _l5384 = pv_depth; PVal _r5384 = pf_repl_brace_delta(pv_line); pn_add(_l5384, _r5384); });
-      if (pn_truthy(({ PVal _l5385 = pv_depth; PVal _r5385 = pn_int(0LL); pn_bool(pn_cmp(_l5385, _r5385) < 0); }))) {
+      pv_buf = ({ PVal _l5447 = ({ PVal _l5448 = pv_buf; PVal _r5448 = pv_line; pn_add(_l5448, _r5448); }); PVal _r5447 = pn_str("\n"); pn_add(_l5447, _r5447); });
+      pv_depth = ({ PVal _l5449 = pv_depth; PVal _r5449 = pf_repl_brace_delta(pv_line); pn_add(_l5449, _r5449); });
+      if (pn_truthy(({ PVal _l5450 = pv_depth; PVal _r5450 = pn_int(0LL); pn_bool(pn_cmp(_l5450, _r5450) < 0); }))) {
         pv_depth = pn_int(0LL);
       }
-      if (pn_truthy(({ PVal _l5386 = pv_depth; PVal _r5386 = pn_int(0LL); pn_bool(pn_cmp(_l5386, _r5386) > 0); }))) {
+      if (pn_truthy(({ PVal _l5451 = pv_depth; PVal _r5451 = pn_int(0LL); pn_bool(pn_cmp(_l5451, _r5451) > 0); }))) {
         continue;
       }
       PVal pv_rctx = pf_make_context(pn_str("<repl>"), pv_buf);
       PVal pv_rprog = pf_parse(pv_rctx, pf_tokenize(pv_rctx));
       pv_buf = pn_str("");
-      if (pn_truthy(({ PVal _l5387 = pn_get(pv_rctx, pn_str("errors")); PVal _r5387 = pn_int(0LL); pn_bool(pn_cmp(_l5387, _r5387) > 0); }))) {
+      if (pn_truthy(({ PVal _l5452 = pn_get(pv_rctx, pn_str("errors")); PVal _r5452 = pn_int(0LL); pn_bool(pn_cmp(_l5452, _r5452) > 0); }))) {
         (void)(pn_print((PVal[]){pf_format_human(pv_rctx)}, 1));
         continue;
       }
       PVal pv_res = pf_vm_eval_program(pv_rt, pv_rprog);
       if (pn_truthy(pn_bool(!pn_truthy(pn_get(pv_res, pn_str("ok")))))) {
-        (void)(pn_print((PVal[]){({ PVal _l5388 = pn_str("error: "); PVal _r5388 = pn_to_str(pn_get(pv_res, pn_str("err"))); pn_add(_l5388, _r5388); })}, 1));
+        (void)(pn_print((PVal[]){({ PVal _l5453 = pn_str("error: "); PVal _r5453 = pn_to_str(pn_get(pv_res, pn_str("err"))); pn_add(_l5453, _r5453); })}, 1));
       } else {
-        if (pn_truthy(({ PVal _l5389 = pn_get(pv_res, pn_str("value")); PVal _r5389 = pn_null(); pn_bool(!pn_eq(_l5389, _r5389)); }))) {
+        if (pn_truthy(({ PVal _l5454 = pn_get(pv_res, pn_str("value")); PVal _r5454 = pn_null(); pn_bool(!pn_eq(_l5454, _r5454)); }))) {
           (void)(pn_print((PVal[]){pn_to_str(pn_get(pv_res, pn_str("value")))}, 1));
         }
       }
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5390 = pv_cmd; PVal _r5390 = pn_str("test"); pn_bool(pn_eq(_l5390, _r5390)); }))) {
-    if (pn_truthy(({ PVal _l5391 = pn_len(pv_argv); PVal _r5391 = pn_int(2LL); pn_bool(pn_cmp(_l5391, _r5391) < 0); }))) {
+  if (pn_truthy(({ PVal _l5455 = pv_cmd; PVal _r5455 = pn_str("test"); pn_bool(pn_eq(_l5455, _r5455)); }))) {
+    if (pn_truthy(({ PVal _l5456 = pn_len(pv_argv); PVal _r5456 = pn_int(2LL); pn_bool(pn_cmp(_l5456, _r5456) < 0); }))) {
       (void)(pn_print((PVal[]){pn_str("usage: pano test <file|dir ...>")}, 1));
       (void)(pn_exit(pn_int(2LL)));
     }
     PVal pv_targets = pn_list_new();
     PVal pv_ai = pn_int(1LL);
-    while (pn_truthy(({ PVal _l5392 = pv_ai; PVal _r5392 = pn_len(pv_argv); pn_bool(pn_cmp(_l5392, _r5392) < 0); }))) {
+    while (pn_truthy(({ PVal _l5457 = pv_ai; PVal _r5457 = pn_len(pv_argv); pn_bool(pn_cmp(_l5457, _r5457) < 0); }))) {
       PVal pv_argp = pn_get(pv_argv, pv_ai);
       if (pn_truthy(pn_fs_is_dir(pv_argp))) {
         PVal pv_entries = pn_list_dir(pv_argp);
         (void)(pf_sort_strings(pv_entries));
         PVal pv_ei = pn_int(0LL);
-        while (pn_truthy(({ PVal _l5393 = pv_ei; PVal _r5393 = pn_len(pv_entries); pn_bool(pn_cmp(_l5393, _r5393) < 0); }))) {
+        while (pn_truthy(({ PVal _l5458 = pv_ei; PVal _r5458 = pn_len(pv_entries); pn_bool(pn_cmp(_l5458, _r5458) < 0); }))) {
           PVal pv_nm = pn_get(pv_entries, pv_ei);
-          if (pn_truthy(({ PVal _a5394 = pn_starts_with(pv_nm, pn_str("test_")); pn_truthy(_a5394) ? (pn_ends_with(pv_nm, pn_str(".pn"))) : _a5394; }))) {
+          if (pn_truthy(({ PVal _a5459 = pn_starts_with(pv_nm, pn_str("test_")); pn_truthy(_a5459) ? (pn_ends_with(pv_nm, pn_str(".pn"))) : _a5459; }))) {
             if (pn_truthy(pn_ends_with(pv_argp, pn_str("/")))) {
-              (void)(pn_list_push(pv_targets, ({ PVal _l5395 = pv_argp; PVal _r5395 = pv_nm; pn_add(_l5395, _r5395); })));
+              (void)(pn_list_push(pv_targets, ({ PVal _l5460 = pv_argp; PVal _r5460 = pv_nm; pn_add(_l5460, _r5460); })));
             } else {
-              (void)(pn_list_push(pv_targets, ({ PVal _l5396 = ({ PVal _l5397 = pv_argp; PVal _r5397 = pn_str("/"); pn_add(_l5397, _r5397); }); PVal _r5396 = pv_nm; pn_add(_l5396, _r5396); })));
+              (void)(pn_list_push(pv_targets, ({ PVal _l5461 = ({ PVal _l5462 = pv_argp; PVal _r5462 = pn_str("/"); pn_add(_l5462, _r5462); }); PVal _r5461 = pv_nm; pn_add(_l5461, _r5461); })));
             }
           }
-          pv_ei = ({ PVal _l5398 = pv_ei; PVal _r5398 = pn_int(1LL); pn_add(_l5398, _r5398); });
+          pv_ei = ({ PVal _l5463 = pv_ei; PVal _r5463 = pn_int(1LL); pn_add(_l5463, _r5463); });
         }
       } else {
         (void)(pn_list_push(pv_targets, pv_argp));
       }
-      pv_ai = ({ PVal _l5399 = pv_ai; PVal _r5399 = pn_int(1LL); pn_add(_l5399, _r5399); });
+      pv_ai = ({ PVal _l5464 = pv_ai; PVal _r5464 = pn_int(1LL); pn_add(_l5464, _r5464); });
     }
     PVal pv_passed = pn_int(0LL);
     PVal pv_failed = pn_int(0LL);
     PVal pv_ti = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5400 = pv_ti; PVal _r5400 = pn_len(pv_targets); pn_bool(pn_cmp(_l5400, _r5400) < 0); }))) {
+    while (pn_truthy(({ PVal _l5465 = pv_ti; PVal _r5465 = pn_len(pv_targets); pn_bool(pn_cmp(_l5465, _r5465) < 0); }))) {
       PVal pv_tpath = pn_get(pv_targets, pv_ti);
       if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_tpath))))) {
-        (void)(pn_print((PVal[]){({ PVal _l5401 = ({ PVal _l5402 = pn_str("FAIL  "); PVal _r5402 = pv_tpath; pn_add(_l5402, _r5402); }); PVal _r5401 = pn_str(": file not found"); pn_add(_l5401, _r5401); })}, 1));
-        pv_failed = ({ PVal _l5403 = pv_failed; PVal _r5403 = pn_int(1LL); pn_add(_l5403, _r5403); });
-        pv_ti = ({ PVal _l5404 = pv_ti; PVal _r5404 = pn_int(1LL); pn_add(_l5404, _r5404); });
+        (void)(pn_print((PVal[]){({ PVal _l5466 = ({ PVal _l5467 = pn_str("FAIL  "); PVal _r5467 = pv_tpath; pn_add(_l5467, _r5467); }); PVal _r5466 = pn_str(": file not found"); pn_add(_l5466, _r5466); })}, 1));
+        pv_failed = ({ PVal _l5468 = pv_failed; PVal _r5468 = pn_int(1LL); pn_add(_l5468, _r5468); });
+        pv_ti = ({ PVal _l5469 = pv_ti; PVal _r5469 = pn_int(1LL); pn_add(_l5469, _r5469); });
         continue;
       }
       PVal pv_tctx = pf_make_context(pv_tpath, pn_read_file(pv_tpath));
       PVal pv_tprog = pf_parse(pv_tctx, pf_tokenize(pv_tctx));
       (void)(pf_check(pv_tctx, pv_tprog));
-      if (pn_truthy(({ PVal _l5405 = pn_get(pv_tctx, pn_str("errors")); PVal _r5405 = pn_int(0LL); pn_bool(pn_cmp(_l5405, _r5405) > 0); }))) {
-        (void)(pn_print((PVal[]){({ PVal _l5406 = ({ PVal _l5407 = ({ PVal _l5408 = pn_str("FAIL  "); PVal _r5408 = pv_tpath; pn_add(_l5408, _r5408); }); PVal _r5407 = pn_str(":\n"); pn_add(_l5407, _r5407); }); PVal _r5406 = pf_format_human(pv_tctx); pn_add(_l5406, _r5406); })}, 1));
-        pv_failed = ({ PVal _l5409 = pv_failed; PVal _r5409 = pn_int(1LL); pn_add(_l5409, _r5409); });
-        pv_ti = ({ PVal _l5410 = pv_ti; PVal _r5410 = pn_int(1LL); pn_add(_l5410, _r5410); });
+      if (pn_truthy(({ PVal _l5470 = pn_get(pv_tctx, pn_str("errors")); PVal _r5470 = pn_int(0LL); pn_bool(pn_cmp(_l5470, _r5470) > 0); }))) {
+        (void)(pn_print((PVal[]){({ PVal _l5471 = ({ PVal _l5472 = ({ PVal _l5473 = pn_str("FAIL  "); PVal _r5473 = pv_tpath; pn_add(_l5473, _r5473); }); PVal _r5472 = pn_str(":\n"); pn_add(_l5472, _r5472); }); PVal _r5471 = pf_format_human(pv_tctx); pn_add(_l5471, _r5471); })}, 1));
+        pv_failed = ({ PVal _l5474 = pv_failed; PVal _r5474 = pn_int(1LL); pn_add(_l5474, _r5474); });
+        pv_ti = ({ PVal _l5475 = pv_ti; PVal _r5475 = pn_int(1LL); pn_add(_l5475, _r5475); });
         continue;
       }
-      PVal pv_tc = ({ PVal _l5411 = ({ PVal _l5412 = pn_str("/tmp/pano_cli_test_"); PVal _r5412 = pn_to_str(pn_getpid()); pn_add(_l5412, _r5412); }); PVal _r5411 = pn_str(".c"); pn_add(_l5411, _r5411); });
-      PVal pv_tb = ({ PVal _l5413 = pn_str("/tmp/pano_cli_test_"); PVal _r5413 = pn_to_str(pn_getpid()); pn_add(_l5413, _r5413); });
+      PVal pv_tc = ({ PVal _l5476 = ({ PVal _l5477 = pn_str("/tmp/pano_cli_test_"); PVal _r5477 = pn_to_str(pn_getpid()); pn_add(_l5477, _r5477); }); PVal _r5476 = pn_str(".c"); pn_add(_l5476, _r5476); });
+      PVal pv_tb = ({ PVal _l5478 = pn_str("/tmp/pano_cli_test_"); PVal _r5478 = pn_to_str(pn_getpid()); pn_add(_l5478, _r5478); });
       PVal pv_c_bundle = pn_str("");
       if (pn_truthy(pf_can_emit_fast(pv_tprog))) {
         pv_c_bundle = pf_emit_c(pv_tprog);
@@ -8350,33 +8484,33 @@ int main(int argc, char **argv) {
         pv_c_bundle = pf_emit_full_bundle(pv_tpath);
       }
       (void)(pn_write_file(pv_tc, pv_c_bundle));
-      PVal pv_cr = pn_process_run(({ PVal _l5414 = ({ PVal _l5415 = ({ PVal _l5416 = ({ PVal _l5417 = pn_str("gcc -O0 -pipe "); PVal _r5417 = pv_tc; pn_add(_l5417, _r5417); }); PVal _r5416 = pn_str(" -lm -o "); pn_add(_l5416, _r5416); }); PVal _r5415 = pv_tb; pn_add(_l5415, _r5415); }); PVal _r5414 = pn_str(" 2>&1"); pn_add(_l5414, _r5414); }));
-      if (pn_truthy(({ PVal _l5418 = pn_get(pv_cr, pn_str("code")); PVal _r5418 = pn_int(0LL); pn_bool(!pn_eq(_l5418, _r5418)); }))) {
-        (void)(pn_print((PVal[]){({ PVal _l5419 = ({ PVal _l5420 = ({ PVal _l5421 = pn_str("FAIL  "); PVal _r5421 = pv_tpath; pn_add(_l5421, _r5421); }); PVal _r5420 = pn_str(": compile failed\n"); pn_add(_l5420, _r5420); }); PVal _r5419 = pn_get(pv_cr, pn_str("stdout")); pn_add(_l5419, _r5419); })}, 1));
+      PVal pv_cr = pn_process_run(({ PVal _l5479 = ({ PVal _l5480 = ({ PVal _l5481 = ({ PVal _l5482 = pn_str("gcc -O0 -pipe "); PVal _r5482 = pv_tc; pn_add(_l5482, _r5482); }); PVal _r5481 = pn_str(" -lm -o "); pn_add(_l5481, _r5481); }); PVal _r5480 = pv_tb; pn_add(_l5480, _r5480); }); PVal _r5479 = pn_str(" 2>&1"); pn_add(_l5479, _r5479); }));
+      if (pn_truthy(({ PVal _l5483 = pn_get(pv_cr, pn_str("code")); PVal _r5483 = pn_int(0LL); pn_bool(!pn_eq(_l5483, _r5483)); }))) {
+        (void)(pn_print((PVal[]){({ PVal _l5484 = ({ PVal _l5485 = ({ PVal _l5486 = pn_str("FAIL  "); PVal _r5486 = pv_tpath; pn_add(_l5486, _r5486); }); PVal _r5485 = pn_str(": compile failed\n"); pn_add(_l5485, _r5485); }); PVal _r5484 = pn_get(pv_cr, pn_str("stdout")); pn_add(_l5484, _r5484); })}, 1));
         (void)(pn_fs_remove(pv_tc));
-        pv_failed = ({ PVal _l5422 = pv_failed; PVal _r5422 = pn_int(1LL); pn_add(_l5422, _r5422); });
-        pv_ti = ({ PVal _l5423 = pv_ti; PVal _r5423 = pn_int(1LL); pn_add(_l5423, _r5423); });
+        pv_failed = ({ PVal _l5487 = pv_failed; PVal _r5487 = pn_int(1LL); pn_add(_l5487, _r5487); });
+        pv_ti = ({ PVal _l5488 = pv_ti; PVal _r5488 = pn_int(1LL); pn_add(_l5488, _r5488); });
         continue;
       }
-      PVal pv_rr = pn_process_run(({ PVal _l5424 = pv_tb; PVal _r5424 = pn_str(" 2>&1"); pn_add(_l5424, _r5424); }));
+      PVal pv_rr = pn_process_run(({ PVal _l5489 = pv_tb; PVal _r5489 = pn_str(" 2>&1"); pn_add(_l5489, _r5489); }));
       (void)(pn_fs_remove(pv_tc));
       (void)(pn_fs_remove(pv_tb));
-      if (pn_truthy(({ PVal _l5425 = pn_get(pv_rr, pn_str("code")); PVal _r5425 = pn_int(0LL); pn_bool(pn_eq(_l5425, _r5425)); }))) {
-        (void)(pn_print((PVal[]){({ PVal _l5426 = pn_str("PASS  "); PVal _r5426 = pv_tpath; pn_add(_l5426, _r5426); })}, 1));
-        pv_passed = ({ PVal _l5427 = pv_passed; PVal _r5427 = pn_int(1LL); pn_add(_l5427, _r5427); });
+      if (pn_truthy(({ PVal _l5490 = pn_get(pv_rr, pn_str("code")); PVal _r5490 = pn_int(0LL); pn_bool(pn_eq(_l5490, _r5490)); }))) {
+        (void)(pn_print((PVal[]){({ PVal _l5491 = pn_str("PASS  "); PVal _r5491 = pv_tpath; pn_add(_l5491, _r5491); })}, 1));
+        pv_passed = ({ PVal _l5492 = pv_passed; PVal _r5492 = pn_int(1LL); pn_add(_l5492, _r5492); });
       } else {
-        (void)(pn_print((PVal[]){({ PVal _l5428 = ({ PVal _l5429 = ({ PVal _l5430 = pn_str("FAIL  "); PVal _r5430 = pv_tpath; pn_add(_l5430, _r5430); }); PVal _r5429 = pn_str(":\n"); pn_add(_l5429, _r5429); }); PVal _r5428 = pn_get(pv_rr, pn_str("stdout")); pn_add(_l5428, _r5428); })}, 1));
-        pv_failed = ({ PVal _l5431 = pv_failed; PVal _r5431 = pn_int(1LL); pn_add(_l5431, _r5431); });
+        (void)(pn_print((PVal[]){({ PVal _l5493 = ({ PVal _l5494 = ({ PVal _l5495 = pn_str("FAIL  "); PVal _r5495 = pv_tpath; pn_add(_l5495, _r5495); }); PVal _r5494 = pn_str(":\n"); pn_add(_l5494, _r5494); }); PVal _r5493 = pn_get(pv_rr, pn_str("stdout")); pn_add(_l5493, _r5493); })}, 1));
+        pv_failed = ({ PVal _l5496 = pv_failed; PVal _r5496 = pn_int(1LL); pn_add(_l5496, _r5496); });
       }
-      pv_ti = ({ PVal _l5432 = pv_ti; PVal _r5432 = pn_int(1LL); pn_add(_l5432, _r5432); });
+      pv_ti = ({ PVal _l5497 = pv_ti; PVal _r5497 = pn_int(1LL); pn_add(_l5497, _r5497); });
     }
-    (void)(pn_print((PVal[]){({ PVal _l5433 = ({ PVal _l5434 = ({ PVal _l5435 = ({ PVal _l5436 = pn_str("test summary: "); PVal _r5436 = pn_to_str(pv_passed); pn_add(_l5436, _r5436); }); PVal _r5435 = pn_str(" passed, "); pn_add(_l5435, _r5435); }); PVal _r5434 = pn_to_str(pv_failed); pn_add(_l5434, _r5434); }); PVal _r5433 = pn_str(" failed"); pn_add(_l5433, _r5433); })}, 1));
-    if (pn_truthy(({ PVal _l5437 = pv_failed; PVal _r5437 = pn_int(0LL); pn_bool(pn_cmp(_l5437, _r5437) > 0); }))) {
+    (void)(pn_print((PVal[]){({ PVal _l5498 = ({ PVal _l5499 = ({ PVal _l5500 = ({ PVal _l5501 = pn_str("test summary: "); PVal _r5501 = pn_to_str(pv_passed); pn_add(_l5501, _r5501); }); PVal _r5500 = pn_str(" passed, "); pn_add(_l5500, _r5500); }); PVal _r5499 = pn_to_str(pv_failed); pn_add(_l5499, _r5499); }); PVal _r5498 = pn_str(" failed"); pn_add(_l5498, _r5498); })}, 1));
+    if (pn_truthy(({ PVal _l5502 = pv_failed; PVal _r5502 = pn_int(0LL); pn_bool(pn_cmp(_l5502, _r5502) > 0); }))) {
       (void)(pn_exit(pn_int(1LL)));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5438 = pv_cmd; PVal _r5438 = pn_str("syntax"); pn_bool(pn_eq(_l5438, _r5438)); }))) {
+  if (pn_truthy(({ PVal _l5503 = pv_cmd; PVal _r5503 = pn_str("syntax"); pn_bool(pn_eq(_l5503, _r5503)); }))) {
     (void)(pn_print((PVal[]){pn_str("Pano (.pn) syntax summary:")}, 1));
     (void)(pn_print((PVal[]){pn_str("  let x: int = 1          immutable binding (or const x = 1)")}, 1));
     (void)(pn_print((PVal[]){pn_str("  var y: int = 0          mutable binding; y++, y--, y += 2")}, 1));
@@ -8389,34 +8523,34 @@ int main(int argc, char **argv) {
     (void)(pn_print((PVal[]){pn_str("  and / or / not          logical operators (also &&, ||, !)")}, 1));
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5439 = pv_cmd; PVal _r5439 = pn_str("doctor"); pn_bool(pn_eq(_l5439, _r5439)); }))) {
-    (void)(pn_print((PVal[]){({ PVal _l5440 = ({ PVal _l5441 = pn_str("pano "); PVal _r5441 = pv_VERSION; pn_add(_l5441, _r5441); }); PVal _r5440 = pn_str(" (Stage-2 self-hosted native binary)"); pn_add(_l5440, _r5440); })}, 1));
+  if (pn_truthy(({ PVal _l5504 = pv_cmd; PVal _r5504 = pn_str("doctor"); pn_bool(pn_eq(_l5504, _r5504)); }))) {
+    (void)(pn_print((PVal[]){({ PVal _l5505 = ({ PVal _l5506 = pn_str("pano "); PVal _r5506 = pv_VERSION; pn_add(_l5506, _r5506); }); PVal _r5505 = pn_str(" (Stage-2 self-hosted native binary)"); pn_add(_l5505, _r5505); })}, 1));
     (void)(pn_print((PVal[]){pn_str("  compiler: pure Pano (.pn) \xe2\x80\x94 zero Python runtime")}, 1));
     PVal pv_std_count = pn_int(0LL);
     if (pn_truthy(pn_fs_is_dir(pn_str("std")))) {
       PVal pv_entries = pn_list_dir(pn_str("std"));
       pv_std_count = pn_len(pv_entries);
     }
-    (void)(pn_print((PVal[]){({ PVal _l5442 = pn_str("  std modules detected: "); PVal _r5442 = pn_to_str(pv_std_count); pn_add(_l5442, _r5442); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5507 = pn_str("  std modules detected: "); PVal _r5507 = pn_to_str(pv_std_count); pn_add(_l5507, _r5507); })}, 1));
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5443 = pn_len(pv_argv); PVal _r5443 = pn_int(2LL); pn_bool(pn_cmp(_l5443, _r5443) < 0); }))) {
+  if (pn_truthy(({ PVal _l5508 = pn_len(pv_argv); PVal _r5508 = pn_int(2LL); pn_bool(pn_cmp(_l5508, _r5508) < 0); }))) {
     (void)(pn_print((PVal[]){pn_str("error: missing input file path")}, 1));
     (void)(pf_print_usage());
     (void)(pn_exit(pn_int(2LL)));
   }
-  if (pn_truthy(({ PVal _a5444 = ({ PVal _l5445 = pv_cmd; PVal _r5445 = pn_str("check"); pn_bool(pn_eq(_l5445, _r5445)); }); pn_truthy(_a5444) ? (({ PVal _l5446 = pn_get(pv_argv, pn_int(1LL)); PVal _r5446 = pn_str("--batch"); pn_bool(pn_eq(_l5446, _r5446)); })) : _a5444; }))) {
+  if (pn_truthy(({ PVal _a5509 = ({ PVal _l5510 = pv_cmd; PVal _r5510 = pn_str("check"); pn_bool(pn_eq(_l5510, _r5510)); }); pn_truthy(_a5509) ? (({ PVal _l5511 = pn_get(pv_argv, pn_int(1LL)); PVal _r5511 = pn_str("--batch"); pn_bool(pn_eq(_l5511, _r5511)); })) : _a5509; }))) {
     PVal pv_t_all = pn_now();
     PVal pv_total_errors = pn_int(0LL);
     PVal pv_total_warnings = pn_int(0LL);
     PVal pv_checked = pn_int(0LL);
     PVal pv_fi = pn_int(2LL);
-    while (pn_truthy(({ PVal _l5447 = pv_fi; PVal _r5447 = pn_len(pv_argv); pn_bool(pn_cmp(_l5447, _r5447) < 0); }))) {
+    while (pn_truthy(({ PVal _l5512 = pv_fi; PVal _r5512 = pn_len(pv_argv); pn_bool(pn_cmp(_l5512, _r5512) < 0); }))) {
       PVal pv_fpath = pn_get(pv_argv, pv_fi);
       if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_fpath))))) {
-        (void)(pn_print((PVal[]){({ PVal _l5448 = pn_str("error: file not found: "); PVal _r5448 = pv_fpath; pn_add(_l5448, _r5448); })}, 1));
-        pv_total_errors = ({ PVal _l5449 = pv_total_errors; PVal _r5449 = pn_int(1LL); pn_add(_l5449, _r5449); });
-        pv_fi = ({ PVal _l5450 = pv_fi; PVal _r5450 = pn_int(1LL); pn_add(_l5450, _r5450); });
+        (void)(pn_print((PVal[]){({ PVal _l5513 = pn_str("error: file not found: "); PVal _r5513 = pv_fpath; pn_add(_l5513, _r5513); })}, 1));
+        pv_total_errors = ({ PVal _l5514 = pv_total_errors; PVal _r5514 = pn_int(1LL); pn_add(_l5514, _r5514); });
+        pv_fi = ({ PVal _l5515 = pv_fi; PVal _r5515 = pn_int(1LL); pn_add(_l5515, _r5515); });
         continue;
       }
       PVal pv_src = pn_read_file(pv_fpath);
@@ -8424,27 +8558,27 @@ int main(int argc, char **argv) {
       PVal pv_ftoks = pf_tokenize(pv_fctx);
       PVal pv_fprog = pf_parse(pv_fctx, pv_ftoks);
       (void)(pf_check(pv_fctx, pv_fprog));
-      if (pn_truthy(({ PVal _o5451 = ({ PVal _l5452 = pn_get(pv_fctx, pn_str("errors")); PVal _r5452 = pn_int(0LL); pn_bool(pn_cmp(_l5452, _r5452) > 0); }); pn_truthy(_o5451) ? _o5451 : (({ PVal _l5453 = pn_get(pv_fctx, pn_str("warnings")); PVal _r5453 = pn_int(0LL); pn_bool(pn_cmp(_l5453, _r5453) > 0); })); }))) {
+      if (pn_truthy(({ PVal _o5516 = ({ PVal _l5517 = pn_get(pv_fctx, pn_str("errors")); PVal _r5517 = pn_int(0LL); pn_bool(pn_cmp(_l5517, _r5517) > 0); }); pn_truthy(_o5516) ? _o5516 : (({ PVal _l5518 = pn_get(pv_fctx, pn_str("warnings")); PVal _r5518 = pn_int(0LL); pn_bool(pn_cmp(_l5518, _r5518) > 0); })); }))) {
         PVal pv_rep = pf_format_human(pv_fctx);
-        if (pn_truthy(({ PVal _l5454 = pn_len(pv_rep); PVal _r5454 = pn_int(0LL); pn_bool(pn_cmp(_l5454, _r5454) > 0); }))) {
+        if (pn_truthy(({ PVal _l5519 = pn_len(pv_rep); PVal _r5519 = pn_int(0LL); pn_bool(pn_cmp(_l5519, _r5519) > 0); }))) {
           (void)(pn_print((PVal[]){pv_rep}, 1));
         }
       }
-      pv_total_errors = ({ PVal _l5455 = pv_total_errors; PVal _r5455 = pn_get(pv_fctx, pn_str("errors")); pn_add(_l5455, _r5455); });
-      pv_total_warnings = ({ PVal _l5456 = pv_total_warnings; PVal _r5456 = pn_get(pv_fctx, pn_str("warnings")); pn_add(_l5456, _r5456); });
-      pv_checked = ({ PVal _l5457 = pv_checked; PVal _r5457 = pn_int(1LL); pn_add(_l5457, _r5457); });
-      pv_fi = ({ PVal _l5458 = pv_fi; PVal _r5458 = pn_int(1LL); pn_add(_l5458, _r5458); });
+      pv_total_errors = ({ PVal _l5520 = pv_total_errors; PVal _r5520 = pn_get(pv_fctx, pn_str("errors")); pn_add(_l5520, _r5520); });
+      pv_total_warnings = ({ PVal _l5521 = pv_total_warnings; PVal _r5521 = pn_get(pv_fctx, pn_str("warnings")); pn_add(_l5521, _r5521); });
+      pv_checked = ({ PVal _l5522 = pv_checked; PVal _r5522 = pn_int(1LL); pn_add(_l5522, _r5522); });
+      pv_fi = ({ PVal _l5523 = pv_fi; PVal _r5523 = pn_int(1LL); pn_add(_l5523, _r5523); });
     }
-    PVal pv_dt_all = ({ PVal _l5459 = ({ PVal _l5460 = pn_now(); PVal _r5460 = pv_t_all; pn_sub(_l5460, _r5460); }); PVal _r5459 = pn_float(1000.0); pn_mul(_l5459, _r5459); });
-    (void)(pn_print((PVal[]){({ PVal _l5461 = ({ PVal _l5462 = ({ PVal _l5463 = ({ PVal _l5464 = ({ PVal _l5465 = ({ PVal _l5466 = ({ PVal _l5467 = ({ PVal _l5468 = pn_str("checked "); PVal _r5468 = pn_to_str(pv_checked); pn_add(_l5468, _r5468); }); PVal _r5467 = pn_str(" file(s) in "); pn_add(_l5467, _r5467); }); PVal _r5466 = pn_to_str(pv_dt_all); pn_add(_l5466, _r5466); }); PVal _r5465 = pn_str(" ms \xe2\x80\x94 "); pn_add(_l5465, _r5465); }); PVal _r5464 = pn_to_str(pv_total_errors); pn_add(_l5464, _r5464); }); PVal _r5463 = pn_str(" error(s), "); pn_add(_l5463, _r5463); }); PVal _r5462 = pn_to_str(pv_total_warnings); pn_add(_l5462, _r5462); }); PVal _r5461 = pn_str(" warning(s)"); pn_add(_l5461, _r5461); })}, 1));
-    if (pn_truthy(({ PVal _l5469 = pv_total_errors; PVal _r5469 = pn_int(0LL); pn_bool(pn_cmp(_l5469, _r5469) > 0); }))) {
+    PVal pv_dt_all = ({ PVal _l5524 = ({ PVal _l5525 = pn_now(); PVal _r5525 = pv_t_all; pn_sub(_l5525, _r5525); }); PVal _r5524 = pn_float(1000.0); pn_mul(_l5524, _r5524); });
+    (void)(pn_print((PVal[]){({ PVal _l5526 = ({ PVal _l5527 = ({ PVal _l5528 = ({ PVal _l5529 = ({ PVal _l5530 = ({ PVal _l5531 = ({ PVal _l5532 = ({ PVal _l5533 = pn_str("checked "); PVal _r5533 = pn_to_str(pv_checked); pn_add(_l5533, _r5533); }); PVal _r5532 = pn_str(" file(s) in "); pn_add(_l5532, _r5532); }); PVal _r5531 = pn_to_str(pv_dt_all); pn_add(_l5531, _r5531); }); PVal _r5530 = pn_str(" ms \xe2\x80\x94 "); pn_add(_l5530, _r5530); }); PVal _r5529 = pn_to_str(pv_total_errors); pn_add(_l5529, _r5529); }); PVal _r5528 = pn_str(" error(s), "); pn_add(_l5528, _r5528); }); PVal _r5527 = pn_to_str(pv_total_warnings); pn_add(_l5527, _r5527); }); PVal _r5526 = pn_str(" warning(s)"); pn_add(_l5526, _r5526); })}, 1));
+    if (pn_truthy(({ PVal _l5534 = pv_total_errors; PVal _r5534 = pn_int(0LL); pn_bool(pn_cmp(_l5534, _r5534) > 0); }))) {
       (void)(pn_exit(pn_int(1LL)));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
   pv_path = pn_get(pv_argv, pn_int(1LL));
   if (pn_truthy(pn_bool(!pn_truthy(pn_file_exists(pv_path))))) {
-    (void)(pn_print((PVal[]){({ PVal _l5470 = pn_str("error: file not found: "); PVal _r5470 = pv_path; pn_add(_l5470, _r5470); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5535 = pn_str("error: file not found: "); PVal _r5535 = pv_path; pn_add(_l5535, _r5535); })}, 1));
     (void)(pn_exit(pn_int(1LL)));
   }
   pv_as_json = pn_bool(0);
@@ -8458,40 +8592,40 @@ int main(int argc, char **argv) {
   pv_web_width = pn_int(960LL);
   pv_web_height = pn_int(600LL);
   pv_i = pn_int(2LL);
-  while (pn_truthy(({ PVal _l5471 = pv_i; PVal _r5471 = pn_len(pv_argv); pn_bool(pn_cmp(_l5471, _r5471) < 0); }))) {
-    if (pn_truthy(({ PVal _l5472 = pn_get(pv_argv, pv_i); PVal _r5472 = pn_str("--json"); pn_bool(pn_eq(_l5472, _r5472)); }))) {
+  while (pn_truthy(({ PVal _l5536 = pv_i; PVal _r5536 = pn_len(pv_argv); pn_bool(pn_cmp(_l5536, _r5536) < 0); }))) {
+    if (pn_truthy(({ PVal _l5537 = pn_get(pv_argv, pv_i); PVal _r5537 = pn_str("--json"); pn_bool(pn_eq(_l5537, _r5537)); }))) {
       pv_as_json = pn_bool(1);
     } else {
-      if (pn_truthy(({ PVal _l5473 = pn_get(pv_argv, pv_i); PVal _r5473 = pn_str("--strict"); pn_bool(pn_eq(_l5473, _r5473)); }))) {
+      if (pn_truthy(({ PVal _l5538 = pn_get(pv_argv, pv_i); PVal _r5538 = pn_str("--strict"); pn_bool(pn_eq(_l5538, _r5538)); }))) {
         pv_strict = pn_bool(1);
       } else {
-        if (pn_truthy(({ PVal _o5474 = ({ PVal _l5475 = pn_get(pv_argv, pv_i); PVal _r5475 = pn_str("--quiet"); pn_bool(pn_eq(_l5475, _r5475)); }); pn_truthy(_o5474) ? _o5474 : (({ PVal _l5476 = pn_get(pv_argv, pv_i); PVal _r5476 = pn_str("-q"); pn_bool(pn_eq(_l5476, _r5476)); })); }))) {
+        if (pn_truthy(({ PVal _o5539 = ({ PVal _l5540 = pn_get(pv_argv, pv_i); PVal _r5540 = pn_str("--quiet"); pn_bool(pn_eq(_l5540, _r5540)); }); pn_truthy(_o5539) ? _o5539 : (({ PVal _l5541 = pn_get(pv_argv, pv_i); PVal _r5541 = pn_str("-q"); pn_bool(pn_eq(_l5541, _r5541)); })); }))) {
           pv_quiet = pn_bool(1);
         } else {
-          if (pn_truthy(({ PVal _l5477 = pn_get(pv_argv, pv_i); PVal _r5477 = pn_str("--write"); pn_bool(pn_eq(_l5477, _r5477)); }))) {
+          if (pn_truthy(({ PVal _l5542 = pn_get(pv_argv, pv_i); PVal _r5542 = pn_str("--write"); pn_bool(pn_eq(_l5542, _r5542)); }))) {
             pv_write_fmt = pn_bool(1);
           } else {
-            if (pn_truthy(({ PVal _o5478 = ({ PVal _l5479 = pn_get(pv_argv, pv_i); PVal _r5479 = pn_str("--release"); pn_bool(pn_eq(_l5479, _r5479)); }); pn_truthy(_o5478) ? _o5478 : (({ PVal _l5480 = pn_get(pv_argv, pv_i); PVal _r5480 = pn_str("-O"); pn_bool(pn_eq(_l5480, _r5480)); })); }))) {
+            if (pn_truthy(({ PVal _o5543 = ({ PVal _l5544 = pn_get(pv_argv, pv_i); PVal _r5544 = pn_str("--release"); pn_bool(pn_eq(_l5544, _r5544)); }); pn_truthy(_o5543) ? _o5543 : (({ PVal _l5545 = pn_get(pv_argv, pv_i); PVal _r5545 = pn_str("-O"); pn_bool(pn_eq(_l5545, _r5545)); })); }))) {
               pv_release = pn_bool(1);
             } else {
-              if (pn_truthy(({ PVal _a5481 = ({ PVal _l5482 = pn_get(pv_argv, pv_i); PVal _r5482 = pn_str("-o"); pn_bool(pn_eq(_l5482, _r5482)); }); pn_truthy(_a5481) ? (({ PVal _l5483 = ({ PVal _l5484 = pv_i; PVal _r5484 = pn_int(1LL); pn_add(_l5484, _r5484); }); PVal _r5483 = pn_len(pv_argv); pn_bool(pn_cmp(_l5483, _r5483) < 0); })) : _a5481; }))) {
-                pv_out_path = pn_get(pv_argv, ({ PVal _l5485 = pv_i; PVal _r5485 = pn_int(1LL); pn_add(_l5485, _r5485); }));
-                pv_i = ({ PVal _l5486 = pv_i; PVal _r5486 = pn_int(1LL); pn_add(_l5486, _r5486); });
+              if (pn_truthy(({ PVal _a5546 = ({ PVal _l5547 = pn_get(pv_argv, pv_i); PVal _r5547 = pn_str("-o"); pn_bool(pn_eq(_l5547, _r5547)); }); pn_truthy(_a5546) ? (({ PVal _l5548 = ({ PVal _l5549 = pv_i; PVal _r5549 = pn_int(1LL); pn_add(_l5549, _r5549); }); PVal _r5548 = pn_len(pv_argv); pn_bool(pn_cmp(_l5548, _r5548) < 0); })) : _a5546; }))) {
+                pv_out_path = pn_get(pv_argv, ({ PVal _l5550 = pv_i; PVal _r5550 = pn_int(1LL); pn_add(_l5550, _r5550); }));
+                pv_i = ({ PVal _l5551 = pv_i; PVal _r5551 = pn_int(1LL); pn_add(_l5551, _r5551); });
               } else {
-                if (pn_truthy(({ PVal _l5487 = pn_get(pv_argv, pv_i); PVal _r5487 = pn_str("--web"); pn_bool(pn_eq(_l5487, _r5487)); }))) {
+                if (pn_truthy(({ PVal _l5552 = pn_get(pv_argv, pv_i); PVal _r5552 = pn_str("--web"); pn_bool(pn_eq(_l5552, _r5552)); }))) {
                   pv_web_mode = pn_bool(1);
                 } else {
-                  if (pn_truthy(({ PVal _a5488 = ({ PVal _l5489 = pn_get(pv_argv, pv_i); PVal _r5489 = pn_str("--title"); pn_bool(pn_eq(_l5489, _r5489)); }); pn_truthy(_a5488) ? (({ PVal _l5490 = ({ PVal _l5491 = pv_i; PVal _r5491 = pn_int(1LL); pn_add(_l5491, _r5491); }); PVal _r5490 = pn_len(pv_argv); pn_bool(pn_cmp(_l5490, _r5490) < 0); })) : _a5488; }))) {
-                    pv_web_title = pn_get(pv_argv, ({ PVal _l5492 = pv_i; PVal _r5492 = pn_int(1LL); pn_add(_l5492, _r5492); }));
-                    pv_i = ({ PVal _l5493 = pv_i; PVal _r5493 = pn_int(1LL); pn_add(_l5493, _r5493); });
+                  if (pn_truthy(({ PVal _a5553 = ({ PVal _l5554 = pn_get(pv_argv, pv_i); PVal _r5554 = pn_str("--title"); pn_bool(pn_eq(_l5554, _r5554)); }); pn_truthy(_a5553) ? (({ PVal _l5555 = ({ PVal _l5556 = pv_i; PVal _r5556 = pn_int(1LL); pn_add(_l5556, _r5556); }); PVal _r5555 = pn_len(pv_argv); pn_bool(pn_cmp(_l5555, _r5555) < 0); })) : _a5553; }))) {
+                    pv_web_title = pn_get(pv_argv, ({ PVal _l5557 = pv_i; PVal _r5557 = pn_int(1LL); pn_add(_l5557, _r5557); }));
+                    pv_i = ({ PVal _l5558 = pv_i; PVal _r5558 = pn_int(1LL); pn_add(_l5558, _r5558); });
                   } else {
-                    if (pn_truthy(({ PVal _a5494 = ({ PVal _l5495 = pn_get(pv_argv, pv_i); PVal _r5495 = pn_str("--width"); pn_bool(pn_eq(_l5495, _r5495)); }); pn_truthy(_a5494) ? (({ PVal _l5496 = ({ PVal _l5497 = pv_i; PVal _r5497 = pn_int(1LL); pn_add(_l5497, _r5497); }); PVal _r5496 = pn_len(pv_argv); pn_bool(pn_cmp(_l5496, _r5496) < 0); })) : _a5494; }))) {
-                      pv_web_width = pn_to_int(pn_get(pv_argv, ({ PVal _l5498 = pv_i; PVal _r5498 = pn_int(1LL); pn_add(_l5498, _r5498); })));
-                      pv_i = ({ PVal _l5499 = pv_i; PVal _r5499 = pn_int(1LL); pn_add(_l5499, _r5499); });
+                    if (pn_truthy(({ PVal _a5559 = ({ PVal _l5560 = pn_get(pv_argv, pv_i); PVal _r5560 = pn_str("--width"); pn_bool(pn_eq(_l5560, _r5560)); }); pn_truthy(_a5559) ? (({ PVal _l5561 = ({ PVal _l5562 = pv_i; PVal _r5562 = pn_int(1LL); pn_add(_l5562, _r5562); }); PVal _r5561 = pn_len(pv_argv); pn_bool(pn_cmp(_l5561, _r5561) < 0); })) : _a5559; }))) {
+                      pv_web_width = pn_to_int(pn_get(pv_argv, ({ PVal _l5563 = pv_i; PVal _r5563 = pn_int(1LL); pn_add(_l5563, _r5563); })));
+                      pv_i = ({ PVal _l5564 = pv_i; PVal _r5564 = pn_int(1LL); pn_add(_l5564, _r5564); });
                     } else {
-                      if (pn_truthy(({ PVal _a5500 = ({ PVal _l5501 = pn_get(pv_argv, pv_i); PVal _r5501 = pn_str("--height"); pn_bool(pn_eq(_l5501, _r5501)); }); pn_truthy(_a5500) ? (({ PVal _l5502 = ({ PVal _l5503 = pv_i; PVal _r5503 = pn_int(1LL); pn_add(_l5503, _r5503); }); PVal _r5502 = pn_len(pv_argv); pn_bool(pn_cmp(_l5502, _r5502) < 0); })) : _a5500; }))) {
-                        pv_web_height = pn_to_int(pn_get(pv_argv, ({ PVal _l5504 = pv_i; PVal _r5504 = pn_int(1LL); pn_add(_l5504, _r5504); })));
-                        pv_i = ({ PVal _l5505 = pv_i; PVal _r5505 = pn_int(1LL); pn_add(_l5505, _r5505); });
+                      if (pn_truthy(({ PVal _a5565 = ({ PVal _l5566 = pn_get(pv_argv, pv_i); PVal _r5566 = pn_str("--height"); pn_bool(pn_eq(_l5566, _r5566)); }); pn_truthy(_a5565) ? (({ PVal _l5567 = ({ PVal _l5568 = pv_i; PVal _r5568 = pn_int(1LL); pn_add(_l5568, _r5568); }); PVal _r5567 = pn_len(pv_argv); pn_bool(pn_cmp(_l5567, _r5567) < 0); })) : _a5565; }))) {
+                        pv_web_height = pn_to_int(pn_get(pv_argv, ({ PVal _l5569 = pv_i; PVal _r5569 = pn_int(1LL); pn_add(_l5569, _r5569); })));
+                        pv_i = ({ PVal _l5570 = pv_i; PVal _r5570 = pn_int(1LL); pn_add(_l5570, _r5570); });
                       }
                     }
                   }
@@ -8502,28 +8636,28 @@ int main(int argc, char **argv) {
         }
       }
     }
-    pv_i = ({ PVal _l5506 = pv_i; PVal _r5506 = pn_int(1LL); pn_add(_l5506, _r5506); });
+    pv_i = ({ PVal _l5571 = pv_i; PVal _r5571 = pn_int(1LL); pn_add(_l5571, _r5571); });
   }
   pv_source = pn_read_file(pv_path);
-  if (pn_truthy(({ PVal _l5507 = pv_cmd; PVal _r5507 = pn_str("doc"); pn_bool(pn_eq(_l5507, _r5507)); }))) {
+  if (pn_truthy(({ PVal _l5572 = pv_cmd; PVal _r5572 = pn_str("doc"); pn_bool(pn_eq(_l5572, _r5572)); }))) {
     PVal pv_lines = pn_split(pv_source, pn_str("\n"));
-    (void)(pn_print((PVal[]){({ PVal _l5508 = pn_str("# "); PVal _r5508 = pv_path; pn_add(_l5508, _r5508); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5573 = pn_str("# "); PVal _r5573 = pv_path; pn_add(_l5573, _r5573); })}, 1));
     PVal pv_li = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5509 = pv_li; PVal _r5509 = pn_len(pv_lines); pn_bool(pn_cmp(_l5509, _r5509) < 0); }))) {
+    while (pn_truthy(({ PVal _l5574 = pv_li; PVal _r5574 = pn_len(pv_lines); pn_bool(pn_cmp(_l5574, _r5574) < 0); }))) {
       PVal pv_tr = pn_trim(pn_get(pv_lines, pv_li));
-      if (pn_truthy(({ PVal _o5510 = pn_starts_with(pv_tr, pn_str("export fn ")); pn_truthy(_o5510) ? _o5510 : (pn_starts_with(pv_tr, pn_str("export let "))); }))) {
+      if (pn_truthy(({ PVal _o5575 = pn_starts_with(pv_tr, pn_str("export fn ")); pn_truthy(_o5575) ? _o5575 : (pn_starts_with(pv_tr, pn_str("export let "))); }))) {
         PVal pv_sig = pv_tr;
         PVal pv_brace = pn_index_of(pv_sig, pn_str("{"));
-        if (pn_truthy(({ PVal _l5511 = pv_brace; PVal _r5511 = pn_int(0LL); pn_bool(pn_cmp(_l5511, _r5511) > 0); }))) {
+        if (pn_truthy(({ PVal _l5576 = pv_brace; PVal _r5576 = pn_int(0LL); pn_bool(pn_cmp(_l5576, _r5576) > 0); }))) {
           pv_sig = pn_trim(pn_substring(pv_sig, pn_int(0LL), pv_brace));
         }
-        (void)(pn_print((PVal[]){({ PVal _l5512 = pn_str("  "); PVal _r5512 = pv_sig; pn_add(_l5512, _r5512); })}, 1));
+        (void)(pn_print((PVal[]){({ PVal _l5577 = pn_str("  "); PVal _r5577 = pv_sig; pn_add(_l5577, _r5577); })}, 1));
       }
-      pv_li = ({ PVal _l5513 = pv_li; PVal _r5513 = pn_int(1LL); pn_add(_l5513, _r5513); });
+      pv_li = ({ PVal _l5578 = pv_li; PVal _r5578 = pn_int(1LL); pn_add(_l5578, _r5578); });
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5514 = pv_cmd; PVal _r5514 = pn_str("fmt"); pn_bool(pn_eq(_l5514, _r5514)); }))) {
+  if (pn_truthy(({ PVal _l5579 = pv_cmd; PVal _r5579 = pn_str("fmt"); pn_bool(pn_eq(_l5579, _r5579)); }))) {
     PVal pv_formatted = pf_format_source(pv_source);
     if (pn_truthy(pv_write_fmt)) {
       (void)(pn_write_file(pv_path, pv_formatted));
@@ -8535,118 +8669,118 @@ int main(int argc, char **argv) {
   pv_t0 = pn_now();
   pv_ctx = pf_make_context(pv_path, pv_source);
   pv_tokens = pf_tokenize(pv_ctx);
-  if (pn_truthy(({ PVal _l5515 = pv_cmd; PVal _r5515 = pn_str("lex"); pn_bool(pn_eq(_l5515, _r5515)); }))) {
+  if (pn_truthy(({ PVal _l5580 = pv_cmd; PVal _r5580 = pn_str("lex"); pn_bool(pn_eq(_l5580, _r5580)); }))) {
     PVal pv_k = pn_int(0LL);
-    while (pn_truthy(({ PVal _l5516 = pv_k; PVal _r5516 = pn_len(pv_tokens); pn_bool(pn_cmp(_l5516, _r5516) < 0); }))) {
+    while (pn_truthy(({ PVal _l5581 = pv_k; PVal _r5581 = pn_len(pv_tokens); pn_bool(pn_cmp(_l5581, _r5581) < 0); }))) {
       PVal pv_tk = pn_get(pv_tokens, pv_k);
-      (void)(pn_print((PVal[]){({ PVal _l5517 = ({ PVal _l5518 = ({ PVal _l5519 = ({ PVal _l5520 = ({ PVal _l5521 = ({ PVal _l5522 = pn_to_str(pn_get(pv_tk, pn_str("line"))); PVal _r5522 = pn_str(":"); pn_add(_l5522, _r5522); }); PVal _r5521 = pn_to_str(pn_get(pv_tk, pn_str("col"))); pn_add(_l5521, _r5521); }); PVal _r5520 = pn_str(" "); pn_add(_l5520, _r5520); }); PVal _r5519 = pn_get(pv_tk, pn_str("kind")); pn_add(_l5519, _r5519); }); PVal _r5518 = pn_str(" "); pn_add(_l5518, _r5518); }); PVal _r5517 = pn_get(pv_tk, pn_str("value")); pn_add(_l5517, _r5517); })}, 1));
-      pv_k = ({ PVal _l5523 = pv_k; PVal _r5523 = pn_int(1LL); pn_add(_l5523, _r5523); });
+      (void)(pn_print((PVal[]){({ PVal _l5582 = ({ PVal _l5583 = ({ PVal _l5584 = ({ PVal _l5585 = ({ PVal _l5586 = ({ PVal _l5587 = pn_to_str(pn_get(pv_tk, pn_str("line"))); PVal _r5587 = pn_str(":"); pn_add(_l5587, _r5587); }); PVal _r5586 = pn_to_str(pn_get(pv_tk, pn_str("col"))); pn_add(_l5586, _r5586); }); PVal _r5585 = pn_str(" "); pn_add(_l5585, _r5585); }); PVal _r5584 = pn_get(pv_tk, pn_str("kind")); pn_add(_l5584, _r5584); }); PVal _r5583 = pn_str(" "); pn_add(_l5583, _r5583); }); PVal _r5582 = pn_get(pv_tk, pn_str("value")); pn_add(_l5582, _r5582); })}, 1));
+      pv_k = ({ PVal _l5588 = pv_k; PVal _r5588 = pn_int(1LL); pn_add(_l5588, _r5588); });
     }
     (void)(pn_exit(pn_int(0LL)));
   }
   pv_prog = pf_parse(pv_ctx, pv_tokens);
-  if (pn_truthy(({ PVal _l5524 = pv_cmd; PVal _r5524 = pn_str("ast"); pn_bool(pn_eq(_l5524, _r5524)); }))) {
+  if (pn_truthy(({ PVal _l5589 = pv_cmd; PVal _r5589 = pn_str("ast"); pn_bool(pn_eq(_l5589, _r5589)); }))) {
     (void)(pn_print((PVal[]){pf_summarize_program(pv_prog)}, 1));
     (void)(pn_exit(pn_int(0LL)));
   }
   (void)(pf_check(pv_ctx, pv_prog));
-  pv_elapsed_ms = ({ PVal _l5525 = ({ PVal _l5526 = pn_now(); PVal _r5526 = pv_t0; pn_sub(_l5526, _r5526); }); PVal _r5525 = pn_float(1000.0); pn_mul(_l5525, _r5525); });
-  if (pn_truthy(({ PVal _o5527 = ({ PVal _o5528 = ({ PVal _l5529 = pv_cmd; PVal _r5529 = pn_str("check"); pn_bool(pn_eq(_l5529, _r5529)); }); pn_truthy(_o5528) ? _o5528 : (({ PVal _l5530 = pv_cmd; PVal _r5530 = pn_str("lint"); pn_bool(pn_eq(_l5530, _r5530)); })); }); pn_truthy(_o5527) ? _o5527 : (({ PVal _l5531 = pv_cmd; PVal _r5531 = pn_str("verify"); pn_bool(pn_eq(_l5531, _r5531)); })); }))) {
+  pv_elapsed_ms = ({ PVal _l5590 = ({ PVal _l5591 = pn_now(); PVal _r5591 = pv_t0; pn_sub(_l5591, _r5591); }); PVal _r5590 = pn_float(1000.0); pn_mul(_l5590, _r5590); });
+  if (pn_truthy(({ PVal _o5592 = ({ PVal _o5593 = ({ PVal _l5594 = pv_cmd; PVal _r5594 = pn_str("check"); pn_bool(pn_eq(_l5594, _r5594)); }); pn_truthy(_o5593) ? _o5593 : (({ PVal _l5595 = pv_cmd; PVal _r5595 = pn_str("lint"); pn_bool(pn_eq(_l5595, _r5595)); })); }); pn_truthy(_o5592) ? _o5592 : (({ PVal _l5596 = pv_cmd; PVal _r5596 = pn_str("verify"); pn_bool(pn_eq(_l5596, _r5596)); })); }))) {
     if (pn_truthy(pv_as_json)) {
       (void)(pn_print((PVal[]){pf_format_json(pv_ctx, pv_elapsed_ms)}, 1));
     } else {
       PVal pv_report = pf_format_human(pv_ctx);
-      if (pn_truthy(({ PVal _l5532 = pn_len(pv_report); PVal _r5532 = pn_int(0LL); pn_bool(pn_cmp(_l5532, _r5532) > 0); }))) {
+      if (pn_truthy(({ PVal _l5597 = pn_len(pv_report); PVal _r5597 = pn_int(0LL); pn_bool(pn_cmp(_l5597, _r5597) > 0); }))) {
         (void)(pn_print((PVal[]){pv_report}, 1));
       }
       if (pn_truthy(pn_bool(!pn_truthy(pv_quiet)))) {
-        (void)(pn_print((PVal[]){({ PVal _l5533 = ({ PVal _l5534 = ({ PVal _l5535 = ({ PVal _l5536 = ({ PVal _l5537 = ({ PVal _l5538 = ({ PVal _l5539 = ({ PVal _l5540 = ({ PVal _l5541 = pv_cmd; PVal _r5541 = pn_str(" "); pn_add(_l5541, _r5541); }); PVal _r5540 = pv_path; pn_add(_l5540, _r5540); }); PVal _r5539 = pn_str(" in "); pn_add(_l5539, _r5539); }); PVal _r5538 = pn_to_str(pv_elapsed_ms); pn_add(_l5538, _r5538); }); PVal _r5537 = pn_str(" ms \xe2\x80\x94 "); pn_add(_l5537, _r5537); }); PVal _r5536 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5536, _r5536); }); PVal _r5535 = pn_str(" error(s), "); pn_add(_l5535, _r5535); }); PVal _r5534 = pn_to_str(pn_get(pv_ctx, pn_str("warnings"))); pn_add(_l5534, _r5534); }); PVal _r5533 = pn_str(" warning(s)"); pn_add(_l5533, _r5533); })}, 1));
+        (void)(pn_print((PVal[]){({ PVal _l5598 = ({ PVal _l5599 = ({ PVal _l5600 = ({ PVal _l5601 = ({ PVal _l5602 = ({ PVal _l5603 = ({ PVal _l5604 = ({ PVal _l5605 = ({ PVal _l5606 = pv_cmd; PVal _r5606 = pn_str(" "); pn_add(_l5606, _r5606); }); PVal _r5605 = pv_path; pn_add(_l5605, _r5605); }); PVal _r5604 = pn_str(" in "); pn_add(_l5604, _r5604); }); PVal _r5603 = pn_to_str(pv_elapsed_ms); pn_add(_l5603, _r5603); }); PVal _r5602 = pn_str(" ms \xe2\x80\x94 "); pn_add(_l5602, _r5602); }); PVal _r5601 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5601, _r5601); }); PVal _r5600 = pn_str(" error(s), "); pn_add(_l5600, _r5600); }); PVal _r5599 = pn_to_str(pn_get(pv_ctx, pn_str("warnings"))); pn_add(_l5599, _r5599); }); PVal _r5598 = pn_str(" warning(s)"); pn_add(_l5598, _r5598); })}, 1));
       }
     }
-    PVal pv_fail_warn = ({ PVal _a5542 = ({ PVal _o5543 = pv_strict; pn_truthy(_o5543) ? _o5543 : (({ PVal _l5544 = pv_cmd; PVal _r5544 = pn_str("verify"); pn_bool(pn_eq(_l5544, _r5544)); })); }); pn_truthy(_a5542) ? (({ PVal _l5545 = pn_get(pv_ctx, pn_str("warnings")); PVal _r5545 = pn_int(0LL); pn_bool(pn_cmp(_l5545, _r5545) > 0); })) : _a5542; });
-    if (pn_truthy(({ PVal _o5546 = ({ PVal _l5547 = pn_get(pv_ctx, pn_str("errors")); PVal _r5547 = pn_int(0LL); pn_bool(pn_cmp(_l5547, _r5547) > 0); }); pn_truthy(_o5546) ? _o5546 : (pv_fail_warn); }))) {
+    PVal pv_fail_warn = ({ PVal _a5607 = ({ PVal _o5608 = pv_strict; pn_truthy(_o5608) ? _o5608 : (({ PVal _l5609 = pv_cmd; PVal _r5609 = pn_str("verify"); pn_bool(pn_eq(_l5609, _r5609)); })); }); pn_truthy(_a5607) ? (({ PVal _l5610 = pn_get(pv_ctx, pn_str("warnings")); PVal _r5610 = pn_int(0LL); pn_bool(pn_cmp(_l5610, _r5610) > 0); })) : _a5607; });
+    if (pn_truthy(({ PVal _o5611 = ({ PVal _l5612 = pn_get(pv_ctx, pn_str("errors")); PVal _r5612 = pn_int(0LL); pn_bool(pn_cmp(_l5612, _r5612) > 0); }); pn_truthy(_o5611) ? _o5611 : (pv_fail_warn); }))) {
       (void)(pn_exit(pn_int(1LL)));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5548 = pv_cmd; PVal _r5548 = pn_str("explain"); pn_bool(pn_eq(_l5548, _r5548)); }))) {
+  if (pn_truthy(({ PVal _l5613 = pv_cmd; PVal _r5613 = pn_str("explain"); pn_bool(pn_eq(_l5613, _r5613)); }))) {
     if (pn_truthy(pv_as_json)) {
       (void)(pn_print((PVal[]){pf_format_json(pv_ctx, pv_elapsed_ms)}, 1));
     } else {
-      (void)(pn_print((PVal[]){({ PVal _l5549 = pn_str("# Explain: "); PVal _r5549 = pv_path; pn_add(_l5549, _r5549); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5614 = pn_str("# Explain: "); PVal _r5614 = pv_path; pn_add(_l5614, _r5614); })}, 1));
       (void)(pn_print((PVal[]){pf_summarize_program(pv_prog)}, 1));
-      (void)(pn_print((PVal[]){({ PVal _l5550 = ({ PVal _l5551 = ({ PVal _l5552 = ({ PVal _l5553 = ({ PVal _l5554 = ({ PVal _l5555 = pn_str("diagnostics: "); PVal _r5555 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5555, _r5555); }); PVal _r5554 = pn_str(" error(s), "); pn_add(_l5554, _r5554); }); PVal _r5553 = pn_to_str(pn_get(pv_ctx, pn_str("warnings"))); pn_add(_l5553, _r5553); }); PVal _r5552 = pn_str(" warning(s) ("); pn_add(_l5552, _r5552); }); PVal _r5551 = pn_to_str(pv_elapsed_ms); pn_add(_l5551, _r5551); }); PVal _r5550 = pn_str(" ms)"); pn_add(_l5550, _r5550); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5615 = ({ PVal _l5616 = ({ PVal _l5617 = ({ PVal _l5618 = ({ PVal _l5619 = ({ PVal _l5620 = pn_str("diagnostics: "); PVal _r5620 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5620, _r5620); }); PVal _r5619 = pn_str(" error(s), "); pn_add(_l5619, _r5619); }); PVal _r5618 = pn_to_str(pn_get(pv_ctx, pn_str("warnings"))); pn_add(_l5618, _r5618); }); PVal _r5617 = pn_str(" warning(s) ("); pn_add(_l5617, _r5617); }); PVal _r5616 = pn_to_str(pv_elapsed_ms); pn_add(_l5616, _r5616); }); PVal _r5615 = pn_str(" ms)"); pn_add(_l5615, _r5615); })}, 1));
       PVal pv_report = pf_format_human(pv_ctx);
-      if (pn_truthy(({ PVal _l5556 = pn_len(pv_report); PVal _r5556 = pn_int(0LL); pn_bool(pn_cmp(_l5556, _r5556) > 0); }))) {
+      if (pn_truthy(({ PVal _l5621 = pn_len(pv_report); PVal _r5621 = pn_int(0LL); pn_bool(pn_cmp(_l5621, _r5621) > 0); }))) {
         (void)(pn_print((PVal[]){pv_report}, 1));
       }
     }
-    if (pn_truthy(({ PVal _l5557 = pn_get(pv_ctx, pn_str("errors")); PVal _r5557 = pn_int(0LL); pn_bool(pn_cmp(_l5557, _r5557) > 0); }))) {
+    if (pn_truthy(({ PVal _l5622 = pn_get(pv_ctx, pn_str("errors")); PVal _r5622 = pn_int(0LL); pn_bool(pn_cmp(_l5622, _r5622) > 0); }))) {
       (void)(pn_exit(pn_int(1LL)));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5558 = pn_get(pv_ctx, pn_str("errors")); PVal _r5558 = pn_int(0LL); pn_bool(pn_cmp(_l5558, _r5558) > 0); }))) {
+  if (pn_truthy(({ PVal _l5623 = pn_get(pv_ctx, pn_str("errors")); PVal _r5623 = pn_int(0LL); pn_bool(pn_cmp(_l5623, _r5623) > 0); }))) {
     PVal pv_report = pf_format_human(pv_ctx);
-    if (pn_truthy(({ PVal _l5559 = pn_len(pv_report); PVal _r5559 = pn_int(0LL); pn_bool(pn_cmp(_l5559, _r5559) > 0); }))) {
+    if (pn_truthy(({ PVal _l5624 = pn_len(pv_report); PVal _r5624 = pn_int(0LL); pn_bool(pn_cmp(_l5624, _r5624) > 0); }))) {
       (void)(pn_print((PVal[]){pv_report}, 1));
     }
-    (void)(pn_print((PVal[]){({ PVal _l5560 = ({ PVal _l5561 = ({ PVal _l5562 = ({ PVal _l5563 = pn_str("aborted before compile \xe2\x80\x94 "); PVal _r5563 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5563, _r5563); }); PVal _r5562 = pn_str(" error(s) caught in "); pn_add(_l5562, _r5562); }); PVal _r5561 = pn_to_str(pv_elapsed_ms); pn_add(_l5561, _r5561); }); PVal _r5560 = pn_str(" ms"); pn_add(_l5560, _r5560); })}, 1));
+    (void)(pn_print((PVal[]){({ PVal _l5625 = ({ PVal _l5626 = ({ PVal _l5627 = ({ PVal _l5628 = pn_str("aborted before compile \xe2\x80\x94 "); PVal _r5628 = pn_to_str(pn_get(pv_ctx, pn_str("errors"))); pn_add(_l5628, _r5628); }); PVal _r5627 = pn_str(" error(s) caught in "); pn_add(_l5627, _r5627); }); PVal _r5626 = pn_to_str(pv_elapsed_ms); pn_add(_l5626, _r5626); }); PVal _r5625 = pn_str(" ms"); pn_add(_l5625, _r5625); })}, 1));
     (void)(pn_exit(pn_int(1LL)));
   }
-  if (pn_truthy(({ PVal _l5564 = pv_cmd; PVal _r5564 = pn_str("emit-js"); pn_bool(pn_eq(_l5564, _r5564)); }))) {
+  if (pn_truthy(({ PVal _l5629 = pv_cmd; PVal _r5629 = pn_str("emit-js"); pn_bool(pn_eq(_l5629, _r5629)); }))) {
     PVal pv_js_src = pf_emit_js_bundle(pv_path);
-    if (pn_truthy(({ PVal _l5565 = pv_out_path; PVal _r5565 = pn_str(""); pn_bool(!pn_eq(_l5565, _r5565)); }))) {
+    if (pn_truthy(({ PVal _l5630 = pv_out_path; PVal _r5630 = pn_str(""); pn_bool(!pn_eq(_l5630, _r5630)); }))) {
       (void)(pn_write_file(pv_out_path, pv_js_src));
     } else {
       (void)(pn_print((PVal[]){pv_js_src}, 1));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _o5566 = ({ PVal _l5567 = pv_cmd; PVal _r5567 = pn_str("web"); pn_bool(pn_eq(_l5567, _r5567)); }); pn_truthy(_o5566) ? _o5566 : (({ PVal _a5568 = ({ PVal _l5569 = pv_cmd; PVal _r5569 = pn_str("build"); pn_bool(pn_eq(_l5569, _r5569)); }); pn_truthy(_a5568) ? (pv_web_mode) : _a5568; })); }))) {
+  if (pn_truthy(({ PVal _o5631 = ({ PVal _l5632 = pv_cmd; PVal _r5632 = pn_str("web"); pn_bool(pn_eq(_l5632, _r5632)); }); pn_truthy(_o5631) ? _o5631 : (({ PVal _a5633 = ({ PVal _l5634 = pv_cmd; PVal _r5634 = pn_str("build"); pn_bool(pn_eq(_l5634, _r5634)); }); pn_truthy(_a5633) ? (pv_web_mode) : _a5633; })); }))) {
     PVal pv_target_html = pv_out_path;
-    if (pn_truthy(({ PVal _l5570 = pv_target_html; PVal _r5570 = pn_str(""); pn_bool(pn_eq(_l5570, _r5570)); }))) {
+    if (pn_truthy(({ PVal _l5635 = pv_target_html; PVal _r5635 = pn_str(""); pn_bool(pn_eq(_l5635, _r5635)); }))) {
       if (pn_truthy(pn_ends_with(pv_path, pn_str(".pn")))) {
-        pv_target_html = ({ PVal _l5571 = pn_substring(pv_path, pn_int(0LL), ({ PVal _l5572 = pn_len(pv_path); PVal _r5572 = pn_int(3LL); pn_sub(_l5572, _r5572); })); PVal _r5571 = pn_str(".html"); pn_add(_l5571, _r5571); });
+        pv_target_html = ({ PVal _l5636 = pn_substring(pv_path, pn_int(0LL), ({ PVal _l5637 = pn_len(pv_path); PVal _r5637 = pn_int(3LL); pn_sub(_l5637, _r5637); })); PVal _r5636 = pn_str(".html"); pn_add(_l5636, _r5636); });
       } else {
-        pv_target_html = ({ PVal _l5573 = pv_path; PVal _r5573 = pn_str(".html"); pn_add(_l5573, _r5573); });
+        pv_target_html = ({ PVal _l5638 = pv_path; PVal _r5638 = pn_str(".html"); pn_add(_l5638, _r5638); });
       }
     }
     PVal pv_html = pf_emit_web_bundle(pv_path, pv_web_title, pv_web_width, pv_web_height);
     (void)(pn_write_file(pv_target_html, pv_html));
     if (pn_truthy(pn_bool(!pn_truthy(pv_quiet)))) {
-      (void)(pn_print((PVal[]){({ PVal _l5574 = ({ PVal _l5575 = ({ PVal _l5576 = ({ PVal _l5577 = pn_str("built "); PVal _r5577 = pv_target_html; pn_add(_l5577, _r5577); }); PVal _r5576 = pn_str(" ("); pn_add(_l5576, _r5576); }); PVal _r5575 = pn_to_str(pn_fs_size(pv_target_html)); pn_add(_l5575, _r5575); }); PVal _r5574 = pn_str(" bytes, WebGL2)"); pn_add(_l5574, _r5574); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5639 = ({ PVal _l5640 = ({ PVal _l5641 = ({ PVal _l5642 = pn_str("built "); PVal _r5642 = pv_target_html; pn_add(_l5642, _r5642); }); PVal _r5641 = pn_str(" ("); pn_add(_l5641, _r5641); }); PVal _r5640 = pn_to_str(pn_fs_size(pv_target_html)); pn_add(_l5640, _r5640); }); PVal _r5639 = pn_str(" bytes, WebGL2)"); pn_add(_l5639, _r5639); })}, 1));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5578 = pv_cmd; PVal _r5578 = pn_str("emit-c"); pn_bool(pn_eq(_l5578, _r5578)); }))) {
+  if (pn_truthy(({ PVal _l5643 = pv_cmd; PVal _r5643 = pn_str("emit-c"); pn_bool(pn_eq(_l5643, _r5643)); }))) {
     PVal pv_c_src = pf_emit_c(pv_prog);
-    if (pn_truthy(({ PVal _l5579 = pv_out_path; PVal _r5579 = pn_str(""); pn_bool(!pn_eq(_l5579, _r5579)); }))) {
+    if (pn_truthy(({ PVal _l5644 = pv_out_path; PVal _r5644 = pn_str(""); pn_bool(!pn_eq(_l5644, _r5644)); }))) {
       (void)(pn_write_file(pv_out_path, pv_c_src));
     } else {
       (void)(pn_print((PVal[]){pv_c_src}, 1));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5580 = pv_cmd; PVal _r5580 = pn_str("emit-full"); pn_bool(pn_eq(_l5580, _r5580)); }))) {
+  if (pn_truthy(({ PVal _l5645 = pv_cmd; PVal _r5645 = pn_str("emit-full"); pn_bool(pn_eq(_l5645, _r5645)); }))) {
     PVal pv_full_c = pf_emit_full_bundle(pv_path);
-    if (pn_truthy(({ PVal _l5581 = pv_out_path; PVal _r5581 = pn_str(""); pn_bool(!pn_eq(_l5581, _r5581)); }))) {
+    if (pn_truthy(({ PVal _l5646 = pv_out_path; PVal _r5646 = pn_str(""); pn_bool(!pn_eq(_l5646, _r5646)); }))) {
       (void)(pn_write_file(pv_out_path, pv_full_c));
     } else {
       (void)(pn_print((PVal[]){pv_full_c}, 1));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5582 = pv_cmd; PVal _r5582 = pn_str("build"); pn_bool(pn_eq(_l5582, _r5582)); }))) {
+  if (pn_truthy(({ PVal _l5647 = pv_cmd; PVal _r5647 = pn_str("build"); pn_bool(pn_eq(_l5647, _r5647)); }))) {
     PVal pv_target_bin = pv_out_path;
-    if (pn_truthy(({ PVal _l5583 = pv_target_bin; PVal _r5583 = pn_str(""); pn_bool(pn_eq(_l5583, _r5583)); }))) {
+    if (pn_truthy(({ PVal _l5648 = pv_target_bin; PVal _r5648 = pn_str(""); pn_bool(pn_eq(_l5648, _r5648)); }))) {
       if (pn_truthy(pn_ends_with(pv_path, pn_str(".pn")))) {
-        pv_target_bin = pn_substring(pv_path, pn_int(0LL), ({ PVal _l5584 = pn_len(pv_path); PVal _r5584 = pn_int(3LL); pn_sub(_l5584, _r5584); }));
+        pv_target_bin = pn_substring(pv_path, pn_int(0LL), ({ PVal _l5649 = pn_len(pv_path); PVal _r5649 = pn_int(3LL); pn_sub(_l5649, _r5649); }));
       } else {
-        pv_target_bin = ({ PVal _l5585 = pv_path; PVal _r5585 = pn_str(".out"); pn_add(_l5585, _r5585); });
+        pv_target_bin = ({ PVal _l5650 = pv_path; PVal _r5650 = pn_str(".out"); pn_add(_l5650, _r5650); });
       }
     }
-    PVal pv_tmp_c = ({ PVal _l5586 = ({ PVal _l5587 = pn_str("/tmp/pano_cli_build_"); PVal _r5587 = pn_to_str(pn_getpid()); pn_add(_l5587, _r5587); }); PVal _r5586 = pn_str(".c"); pn_add(_l5586, _r5586); });
+    PVal pv_tmp_c = ({ PVal _l5651 = ({ PVal _l5652 = pn_str("/tmp/pano_cli_build_"); PVal _r5652 = pn_to_str(pn_getpid()); pn_add(_l5652, _r5652); }); PVal _r5651 = pn_str(".c"); pn_add(_l5651, _r5651); });
     PVal pv_full_c = pn_str("");
     if (pn_truthy(pf_can_emit_fast(pv_prog))) {
       pv_full_c = pf_emit_c(pv_prog);
@@ -8658,29 +8792,29 @@ int main(int argc, char **argv) {
     if (pn_truthy(pv_release)) {
       pv_flags = pn_str("-O3 -march=native -pipe");
     }
-    PVal pv_bres = pn_process_run(({ PVal _l5588 = ({ PVal _l5589 = ({ PVal _l5590 = ({ PVal _l5591 = ({ PVal _l5592 = ({ PVal _l5593 = pn_str("gcc "); PVal _r5593 = pv_flags; pn_add(_l5593, _r5593); }); PVal _r5592 = pn_str(" "); pn_add(_l5592, _r5592); }); PVal _r5591 = pv_tmp_c; pn_add(_l5591, _r5591); }); PVal _r5590 = pn_str(" -lm -o "); pn_add(_l5590, _r5590); }); PVal _r5589 = pv_target_bin; pn_add(_l5589, _r5589); }); PVal _r5588 = pn_str(" 2>&1"); pn_add(_l5588, _r5588); }));
+    PVal pv_bres = pn_process_run(({ PVal _l5653 = ({ PVal _l5654 = ({ PVal _l5655 = ({ PVal _l5656 = ({ PVal _l5657 = ({ PVal _l5658 = pn_str("gcc "); PVal _r5658 = pv_flags; pn_add(_l5658, _r5658); }); PVal _r5657 = pn_str(" "); pn_add(_l5657, _r5657); }); PVal _r5656 = pv_tmp_c; pn_add(_l5656, _r5656); }); PVal _r5655 = pn_str(" -lm -o "); pn_add(_l5655, _r5655); }); PVal _r5654 = pv_target_bin; pn_add(_l5654, _r5654); }); PVal _r5653 = pn_str(" 2>&1"); pn_add(_l5653, _r5653); }));
     (void)(pn_fs_remove(pv_tmp_c));
-    if (pn_truthy(({ PVal _l5594 = pn_get(pv_bres, pn_str("code")); PVal _r5594 = pn_int(0LL); pn_bool(!pn_eq(_l5594, _r5594)); }))) {
-      (void)(pn_print((PVal[]){({ PVal _l5595 = pn_str("error: C compile failed:\n"); PVal _r5595 = pn_get(pv_bres, pn_str("stdout")); pn_add(_l5595, _r5595); })}, 1));
+    if (pn_truthy(({ PVal _l5659 = pn_get(pv_bres, pn_str("code")); PVal _r5659 = pn_int(0LL); pn_bool(!pn_eq(_l5659, _r5659)); }))) {
+      (void)(pn_print((PVal[]){({ PVal _l5660 = pn_str("error: C compile failed:\n"); PVal _r5660 = pn_get(pv_bres, pn_str("stdout")); pn_add(_l5660, _r5660); })}, 1));
       (void)(pn_exit(pn_int(1LL)));
     }
     if (pn_truthy(pn_bool(!pn_truthy(pv_quiet)))) {
-      (void)(pn_print((PVal[]){({ PVal _l5596 = ({ PVal _l5597 = ({ PVal _l5598 = ({ PVal _l5599 = pn_str("built "); PVal _r5599 = pv_target_bin; pn_add(_l5599, _r5599); }); PVal _r5598 = pn_str(" ("); pn_add(_l5598, _r5598); }); PVal _r5597 = pn_to_str(pn_fs_size(pv_target_bin)); pn_add(_l5597, _r5597); }); PVal _r5596 = pn_str(" bytes)"); pn_add(_l5596, _r5596); })}, 1));
+      (void)(pn_print((PVal[]){({ PVal _l5661 = ({ PVal _l5662 = ({ PVal _l5663 = ({ PVal _l5664 = pn_str("built "); PVal _r5664 = pv_target_bin; pn_add(_l5664, _r5664); }); PVal _r5663 = pn_str(" ("); pn_add(_l5663, _r5663); }); PVal _r5662 = pn_to_str(pn_fs_size(pv_target_bin)); pn_add(_l5662, _r5662); }); PVal _r5661 = pn_str(" bytes)"); pn_add(_l5661, _r5661); })}, 1));
     }
     (void)(pn_exit(pn_int(0LL)));
   }
-  if (pn_truthy(({ PVal _l5600 = pv_cmd; PVal _r5600 = pn_str("run"); pn_bool(pn_eq(_l5600, _r5600)); }))) {
+  if (pn_truthy(({ PVal _l5665 = pv_cmd; PVal _r5665 = pn_str("run"); pn_bool(pn_eq(_l5665, _r5665)); }))) {
     if (pn_truthy(pf_can_emit_fast(pv_prog))) {
-      PVal pv_rtc = ({ PVal _l5601 = ({ PVal _l5602 = pn_str("/tmp/pano_cli_run_"); PVal _r5602 = pn_to_str(pn_getpid()); pn_add(_l5602, _r5602); }); PVal _r5601 = pn_str(".c"); pn_add(_l5601, _r5601); });
-      PVal pv_rtb = ({ PVal _l5603 = pn_str("/tmp/pano_cli_run_"); PVal _r5603 = pn_to_str(pn_getpid()); pn_add(_l5603, _r5603); });
+      PVal pv_rtc = ({ PVal _l5666 = ({ PVal _l5667 = pn_str("/tmp/pano_cli_run_"); PVal _r5667 = pn_to_str(pn_getpid()); pn_add(_l5667, _r5667); }); PVal _r5666 = pn_str(".c"); pn_add(_l5666, _r5666); });
+      PVal pv_rtb = ({ PVal _l5668 = pn_str("/tmp/pano_cli_run_"); PVal _r5668 = pn_to_str(pn_getpid()); pn_add(_l5668, _r5668); });
       (void)(pn_write_file(pv_rtc, pf_emit_c(pv_prog)));
-      PVal pv_rcr = pn_process_run(({ PVal _l5604 = ({ PVal _l5605 = ({ PVal _l5606 = ({ PVal _l5607 = pn_str("gcc -O0 -pipe "); PVal _r5607 = pv_rtc; pn_add(_l5607, _r5607); }); PVal _r5606 = pn_str(" -lm -o "); pn_add(_l5606, _r5606); }); PVal _r5605 = pv_rtb; pn_add(_l5605, _r5605); }); PVal _r5604 = pn_str(" 2>&1"); pn_add(_l5604, _r5604); }));
+      PVal pv_rcr = pn_process_run(({ PVal _l5669 = ({ PVal _l5670 = ({ PVal _l5671 = ({ PVal _l5672 = pn_str("gcc -O0 -pipe "); PVal _r5672 = pv_rtc; pn_add(_l5672, _r5672); }); PVal _r5671 = pn_str(" -lm -o "); pn_add(_l5671, _r5671); }); PVal _r5670 = pv_rtb; pn_add(_l5670, _r5670); }); PVal _r5669 = pn_str(" 2>&1"); pn_add(_l5669, _r5669); }));
       (void)(pn_fs_remove(pv_rtc));
-      if (pn_truthy(({ PVal _l5608 = pn_get(pv_rcr, pn_str("code")); PVal _r5608 = pn_int(0LL); pn_bool(pn_eq(_l5608, _r5608)); }))) {
-        PVal pv_rrr = pn_process_run(({ PVal _l5609 = pv_rtb; PVal _r5609 = pn_str(" 2>&1"); pn_add(_l5609, _r5609); }));
+      if (pn_truthy(({ PVal _l5673 = pn_get(pv_rcr, pn_str("code")); PVal _r5673 = pn_int(0LL); pn_bool(pn_eq(_l5673, _r5673)); }))) {
+        PVal pv_rrr = pn_process_run(({ PVal _l5674 = pv_rtb; PVal _r5674 = pn_str(" 2>&1"); pn_add(_l5674, _r5674); }));
         (void)(pn_fs_remove(pv_rtb));
         (void)(pn_stdout_raw(pn_get(pv_rrr, pn_str("stdout"))));
-        if (pn_truthy(({ PVal _l5610 = pn_get(pv_rrr, pn_str("code")); PVal _r5610 = pn_int(0LL); pn_bool(!pn_eq(_l5610, _r5610)); }))) {
+        if (pn_truthy(({ PVal _l5675 = pn_get(pv_rrr, pn_str("code")); PVal _r5675 = pn_int(0LL); pn_bool(!pn_eq(_l5675, _r5675)); }))) {
           (void)(pn_exit(pn_int(1LL)));
         }
         (void)(pn_exit(pn_int(0LL)));
@@ -8690,7 +8824,7 @@ int main(int argc, char **argv) {
     (void)(pf_execute(pv_prog));
     (void)(pn_exit(pn_int(0LL)));
   }
-  (void)(pn_print((PVal[]){({ PVal _l5611 = ({ PVal _l5612 = pn_str("error: unknown command '"); PVal _r5612 = pv_cmd; pn_add(_l5612, _r5612); }); PVal _r5611 = pn_str("'"); pn_add(_l5611, _r5611); })}, 1));
+  (void)(pn_print((PVal[]){({ PVal _l5676 = ({ PVal _l5677 = pn_str("error: unknown command '"); PVal _r5677 = pv_cmd; pn_add(_l5677, _r5677); }); PVal _r5676 = pn_str("'"); pn_add(_l5676, _r5676); })}, 1));
   (void)(pf_print_usage());
   (void)(pn_exit(pn_int(2LL)));
   return 0;

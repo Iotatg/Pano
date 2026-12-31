@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.0] - 2026-12-31
+
+### Added
+- **Smart 4-space brace/bracket formatter (`compiler/fmt.pn`):** upgrades
+  `pano fmt` and LSP formatting to properly indent `{`/`}` and `[`/`]` blocks,
+  dedent leading closers (`} else {`, `} catch {`), ignore braces inside
+  strings and `//`/`#`/`/* ... */` comments, and preserve idempotency
+  (`fmt(fmt(x)) == fmt(x)`).
+
 ## [2.2.0] - 2026-12-31
 
 ### Added

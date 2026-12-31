@@ -140,11 +140,31 @@ fi
 rm -f "$fibfile"
 
 # 5. fmt & doc
-if "$PANO" fmt "$ROOT/examples/hello.pn" | grep -q "Hello"; then
-    pass "pano fmt"
+fmt_in="$(mktemp /tmp/pano_fmt_XXXXXX.pn)"
+fmt_o1="/tmp/pano_fmt_o1.pn"
+fmt_o2="/tmp/pano_fmt_o2.pn"
+cat >"$fmt_in" <<'EOF'
+fn demo(x: int) -> int {
+if x > 0 {
+let s = "{not a brace}"
+return x
+} else {
+return 0
+}
+}
+EOF
+"$PANO" fmt "$fmt_in" > "$fmt_o1"
+"$PANO" fmt "$fmt_o1" > "$fmt_o2"
+if "$PANO" fmt "$ROOT/examples/hello.pn" | grep -q "Hello" \
+    && grep -q '^    if x > 0 {$' "$fmt_o1" \
+    && grep -q '^        let s = "{not a brace}"$' "$fmt_o1" \
+    && grep -q '^    } else {$' "$fmt_o1" \
+    && diff -u "$fmt_o1" "$fmt_o2" >/dev/null; then
+    pass "pano fmt (4-space brace indent, string-safe, idempotent)"
 else
-    fail "pano fmt"
+    fail "pano fmt" "$(cat "$fmt_o1" 2>/dev/null)"
 fi
+rm -f "$fmt_in" "$fmt_o1" "$fmt_o2"
 
 if "$PANO" doc "$ROOT/std/math.pn" | grep -q "export fn is_prime"; then
     pass "pano doc std/math.pn"
