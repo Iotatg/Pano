@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.10.0] - 2026-12-31
+
+### Changed
+- **Documentation sync (`README.md`, `docs/architecture.md`):** updated compiler
+  module inventory to all 17 pure-Pano modules, added `webgl_bloom.pn`, slicing,
+  module-scoped function mangling, Stage-3 auto-verification, and verified
+  `v2.8.0` benchmark numbers (`emit-full compiler/main.pn` `253.10 ms`,
+  `pano check` `1.20 ms` / 16.1× faster than `rustc`).
+
 ## [2.9.0] - 2026-12-31
 
 ### Added
