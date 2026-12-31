@@ -1,0 +1,39 @@
+// std/log.pn — Structured leveled logger for Pano services and tools.
+
+fn level_rank(level: string) -> int {
+    let lv = lower(level)
+    if lv == "debug" { return 10 }
+    if lv == "info" { return 20 }
+    if lv == "warn" { return 30 }
+    if lv == "error" { return 40 }
+    return 0
+}
+
+export fn new_logger(name: string, min_level: string) -> any {
+    return {"name": name, "min_level": lower(min_level), "entries": []}
+}
+
+export fn format_entry(logger: any, level: string, message: string) -> string {
+    return "[" + upper(level) + "] " + logger["name"] + ": " + message
+}
+
+export fn log_msg(logger: any, level: string, message: string) -> bool {
+    if level_rank(level) < level_rank(logger["min_level"]) {
+        return false
+    }
+    let line = format_entry(logger, level, message)
+    logger["entries"].push(line)
+    return true
+}
+
+export fn log_info(logger: any, message: string) -> bool {
+    return log_msg(logger, "info", message)
+}
+
+export fn log_warn(logger: any, message: string) -> bool {
+    return log_msg(logger, "warn", message)
+}
+
+export fn log_error(logger: any, message: string) -> bool {
+    return log_msg(logger, "error", message)
+}

@@ -1,0 +1,89 @@
+// std/web.pn — Web routing, CORS, rate limiter, cookie parsing, and MIME lookup.
+
+export fn new_router() -> any {
+    return {"routes": []}
+}
+
+export fn add_route(router: any, method: string, pattern: string, handler_name: string) {
+    router["routes"].push({"method": upper(method), "pattern": pattern, "handler": handler_name})
+}
+
+export fn match_route(router: any, method: string, path: string) -> any {
+    let want_m = upper(method)
+    let path_parts = path.split("/")
+    let routes = router["routes"]
+    var i = 0
+    while i < len(routes) {
+        let r = routes[i]
+        if r["method"] == want_m {
+            let pat_parts = r["pattern"].split("/")
+            if len(pat_parts) == len(path_parts) {
+                var params = {}
+                var ok = true
+                var j = 0
+                while j < len(pat_parts) {
+                    let pp = pat_parts[j]
+                    if starts_with(pp, ":") {
+                        params[substring(pp, 1, len(pp))] = path_parts[j]
+                    } else if pp != path_parts[j] {
+                        ok = false
+                        break
+                    }
+                    j++
+                }
+                if ok {
+                    return {"matched": true, "handler": r["handler"], "params": params}
+                }
+            }
+        }
+        i++
+    }
+    return {"matched": false, "handler": "", "params": {}}
+}
+
+export fn cors_headers(origin: string) -> any {
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    }
+}
+
+export fn parse_cookies(header: string) -> any {
+    var out = {}
+    let parts = header.split(";")
+    var i = 0
+    while i < len(parts) {
+        let p = trim(parts[i])
+        let eq = index_of(p, "=")
+        if eq > 0 {
+            out[trim(substring(p, 0, eq))] = trim(substring(p, eq + 1, len(p)))
+        }
+        i++
+    }
+    return out
+}
+
+export fn mime_from_path(path: string) -> string {
+    let p = lower(path)
+    if ends_with(p, ".html") or ends_with(p, ".htm") { return "text/html; charset=utf-8" }
+    if ends_with(p, ".css") { return "text/css; charset=utf-8" }
+    if ends_with(p, ".js") { return "application/javascript; charset=utf-8" }
+    if ends_with(p, ".json") { return "application/json" }
+    if ends_with(p, ".png") { return "image/png" }
+    if ends_with(p, ".svg") { return "image/svg+xml" }
+    if ends_with(p, ".txt") { return "text/plain; charset=utf-8" }
+    return "application/octet-stream"
+}
+
+export fn new_rate_limiter(max_requests: int) -> any {
+    return {"limit": max_requests, "counts": {}}
+}
+
+export fn rate_allow(limiter: any, key: string) -> bool {
+    var cur = 0
+    if limiter["counts"].has(key) { cur = limiter["counts"][key] }
+    if cur >= limiter["limit"] { return false }
+    limiter["counts"][key] = cur + 1
+    return true
+}

@@ -17,6 +17,9 @@ fn print_usage() {
     print("usage:")
     print("  pano check <file.pn> [--json] [--strict] [--quiet]")
     print("  pano check --batch <file1.pn> <file2.pn> ...")
+    print("  pano lint <file.pn> [--json] [--strict]")
+    print("  pano verify <file.pn>")
+    print("  pano explain <file.pn> [--json]")
     print("  pano run <file.pn>")
     print("  pano emit-c <file.pn> [-o out.c]")
     print("  pano emit-full <file.pn> [-o out.c]")
@@ -24,6 +27,8 @@ fn print_usage() {
     print("  pano doc <file.pn>")
     print("  pano fmt <file.pn> [--write]")
     print("  pano lex <file.pn>")
+    print("  pano syntax")
+    print("  pano doctor")
     print("  pano version")
 }
 
@@ -36,6 +41,36 @@ if len(argv) == 0 or argv[0] == "--help" or argv[0] == "-h" {
 let cmd = argv[0]
 if cmd == "version" {
     print("pano " + VERSION)
+    exit(0)
+}
+
+if cmd == "syntax" {
+    print("Pano (.pn) syntax summary:")
+    print("  let x: int = 1          immutable binding (or const x = 1)")
+    print("  var y: int = 0          mutable binding; y++, y--, y += 2")
+    print("  fn add(a: int, b: int) -> int { return a + b }")
+    print("  if cond { ... } else if other { ... } else { ... }")
+    print("  while cond { ... }      for item in iter { ... }")
+    print("  try { ... } catch e { ... }    throw \"error\"")
+    print("  import { name } from \"./module\"    export fn name() { ... }")
+    print("  a div b                 integer floor division (// is comment)")
+    print("  and / or / not          logical operators (also &&, ||, !)")
+    exit(0)
+}
+
+if cmd == "doctor" {
+    print("pano " + VERSION + " (Stage-2 self-hosted native binary)")
+    print("  compiler: pure Pano (.pn) — zero Python runtime")
+    var std_count = 0
+    if file_exists("std") or true {
+        try {
+            let entries = list_dir("std")
+            std_count = len(entries)
+        } catch e {
+            std_count = 0
+        }
+    }
+    print("  std modules detected: " + str(std_count))
     exit(0)
 }
 
@@ -156,17 +191,32 @@ if cmd == "ast" {
 check(ctx, prog)
 let elapsed_ms = (now() - t0) * 1000.0
 
-if cmd == "check" {
+if cmd == "check" or cmd == "lint" or cmd == "verify" {
     if as_json {
         print(format_json(ctx, elapsed_ms))
     } else {
         let report = format_human(ctx)
         if len(report) > 0 { print(report) }
         if not quiet {
-            print("checked " + path + " in " + str(elapsed_ms) + " ms — " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s)")
+            print(cmd + " " + path + " in " + str(elapsed_ms) + " ms — " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s)")
         }
     }
-    if ctx["errors"] > 0 or (strict and ctx["warnings"] > 0) { exit(1) }
+    let fail_warn = (strict or cmd == "verify") and ctx["warnings"] > 0
+    if ctx["errors"] > 0 or fail_warn { exit(1) }
+    exit(0)
+}
+
+if cmd == "explain" {
+    if as_json {
+        print(format_json(ctx, elapsed_ms))
+    } else {
+        print("# Explain: " + path)
+        print(summarize_program(prog))
+        print("diagnostics: " + str(ctx["errors"]) + " error(s), " + str(ctx["warnings"]) + " warning(s) (" + str(elapsed_ms) + " ms)")
+        let report = format_human(ctx)
+        if len(report) > 0 { print(report) }
+    }
+    if ctx["errors"] > 0 { exit(1) }
     exit(0)
 }
 

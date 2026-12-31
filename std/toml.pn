@@ -1,0 +1,58 @@
+// std/toml.pn — Clean pure-Pano TOML configuration subset parser.
+
+fn parse_toml_scalar(raw: string) -> any {
+    let s = trim(raw)
+    if s == "true" { return true }
+    if s == "false" { return false }
+    if len(s) >= 2 and starts_with(s, "\"") and ends_with(s, "\"") {
+        return substring(s, 1, len(s) - 1)
+    }
+    if len(s) >= 2 and starts_with(s, "[") and ends_with(s, "]") {
+        let inner = trim(substring(s, 1, len(s) - 1))
+        if len(inner) == 0 { return [] }
+        let parts = inner.split(",")
+        var out = []
+        var i = 0
+        while i < len(parts) {
+            out.push(parse_toml_scalar(parts[i]))
+            i++
+        }
+        return out
+    }
+    if index_of(s, ".") >= 0 { return float(s) }
+    return int(s)
+}
+
+export fn parse_toml(source: string) -> any {
+    var root = {}
+    var section = ""
+    let lines = source.split("\n")
+    var i = 0
+    while i < len(lines) {
+        let line = trim(lines[i])
+        if len(line) == 0 or starts_with(line, "#") {
+            i++
+            continue
+        }
+        if starts_with(line, "[") and ends_with(line, "]") {
+            section = trim(substring(line, 1, len(line) - 1))
+            if not root.has(section) {
+                root[section] = {}
+            }
+            i++
+            continue
+        }
+        let eq = index_of(line, "=")
+        if eq > 0 {
+            let key = trim(substring(line, 0, eq))
+            let val = parse_toml_scalar(substring(line, eq + 1, len(line)))
+            if len(section) > 0 {
+                root[section][key] = val
+            } else {
+                root[key] = val
+            }
+        }
+        i++
+    }
+    return root
+}

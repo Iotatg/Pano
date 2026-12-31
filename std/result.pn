@@ -1,0 +1,38 @@
+// std/result.pn — Result (ok/err) and Option (some/none) value helpers.
+
+export fn ok(value: any) -> any {
+    return {"tag": "ok", "value": value}
+}
+
+export fn err(message: any) -> any {
+    return {"tag": "err", "error": message}
+}
+
+export fn is_ok(res: any) -> bool {
+    return type_of(res) == "dict" and res.has("tag") and res["tag"] == "ok"
+}
+
+export fn is_err(res: any) -> bool {
+    return type_of(res) == "dict" and res.has("tag") and res["tag"] == "err"
+}
+
+export fn unwrap_or(res: any, fallback: any) -> any {
+    if is_ok(res) { return res["value"] }
+    return fallback
+}
+
+export fn some(value: any) -> any {
+    return {"tag": "some", "value": value}
+}
+
+export fn none() -> any {
+    return {"tag": "none"}
+}
+
+export fn is_some(opt: any) -> bool {
+    return type_of(opt) == "dict" and opt.has("tag") and opt["tag"] == "some"
+}
+
+export fn is_none(opt: any) -> bool {
+    return type_of(opt) == "dict" and opt.has("tag") and opt["tag"] == "none"
+}

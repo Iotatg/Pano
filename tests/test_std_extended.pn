@@ -1,0 +1,145 @@
+// tests/test_std_extended.pn — Tests all 19 extended pure-Pano stdlib modules natively.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { ok, err, is_ok, is_err, unwrap_or, some, none, is_some, is_none } from "../std/result"
+import { encode, decode, url_encode, url_decode } from "../std/base64"
+import { sha256_hex, hmac_sha256_hex } from "../std/sha256"
+import { jwt_sign, jwt_verify } from "../std/jwt"
+import { parse_version, compare_version, satisfies, bump_patch } from "../std/semver"
+import { parse_toml } from "../std/toml"
+import { new_router, add_route, match_route, parse_cookies, mime_from_path, new_rate_limiter, rate_allow } from "../std/web"
+import { is_leap, days_in_month, format_iso } from "../std/time"
+import { parse_args, has_flag, get_option } from "../std/args"
+import { new_logger, log_msg, log_info, log_warn } from "../std/log"
+import { is_hex, is_email, is_url, is_ipv4, is_luhn } from "../std/validate"
+import { binary_search, sort_asc, levenshtein, fibonacci } from "../std/algo"
+import { identity, transpose, mat_mul, det2 } from "../std/matrix"
+import { zeros, ones, dot, norm, relu, softmax } from "../std/tensor"
+import { word_tokenizer, cosine_similarity, mse_loss, sigmoid } from "../std/ai"
+import { vec2, vec2_add, vec2_len, lerp, rect, rect_overlaps } from "../std/game"
+import { kinetic_energy, potential_energy, momentum } from "../std/physics"
+import { qubit_zero, gate_x, gate_h, prob_zero, prob_one } from "../std/quantum"
+import { new_rng, uuid_v4_from_rng, is_uuid } from "../std/uuid"
+
+let s = new_suite("pano-std-extended")
+
+// result & option
+assert_true(s, "ok", is_ok(ok(7)))
+assert_true(s, "err", is_err(err("fail")))
+assert_eq(s, "unwrap_or ok", unwrap_or(ok(7), 0), 7)
+assert_eq(s, "unwrap_or err", unwrap_or(err("x"), 9), 9)
+assert_true(s, "some", is_some(some("a")))
+assert_true(s, "none", is_none(none()))
+
+// base64
+assert_eq(s, "b64 encode", encode("hello pano"), "aGVsbG8gcGFubw==")
+assert_eq(s, "b64 decode", decode("aGVsbG8gcGFubw=="), "hello pano")
+assert_eq(s, "b64url roundtrip", url_decode(url_encode("abc+def/123")), "abc+def/123")
+
+// sha256 & hmac (RFC test vectors!)
+assert_eq(s, "sha256 empty", sha256_hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+assert_eq(s, "sha256 hello", sha256_hex("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+assert_eq(s, "hmac-sha256", hmac_sha256_hex("secret", "message"), "8b5f48702995c1598c573db1e21866a9b825d4a794d169d7060a03605796360b")
+
+// pure-Pano HS256 JWT
+let tok = jwt_sign({"sub": "pano", "exp": 2000}, "my-key")
+assert_true(s, "jwt verify ok", is_ok(jwt_verify(tok, "my-key", 1000)))
+assert_true(s, "jwt bad secret", is_err(jwt_verify(tok, "wrong", 1000)))
+assert_true(s, "jwt expired", is_err(jwt_verify(tok, "my-key", 3000)))
+
+// semver
+assert_eq(s, "semver parse major", parse_version("v1.2.3")["major"], 1)
+assert_eq(s, "semver cmp", compare_version("1.2.3", "1.10.0"), -1)
+assert_true(s, "semver caret", satisfies("1.5.0", "^1.2.0"))
+assert_true(s, "semver caret fail", not satisfies("2.0.0", "^1.2.0"))
+assert_eq(s, "semver bump", bump_patch("1.2.3"), "1.2.4")
+
+// toml
+let cfg = parse_toml("name = \"pano\"\n[build]\nopt = 3\nfast = true\ntags = [\"a\", \"b\"]\n")
+assert_eq(s, "toml root", cfg["name"], "pano")
+assert_eq(s, "toml int", cfg["build"]["opt"], 3)
+assert_true(s, "toml bool", cfg["build"]["fast"])
+assert_eq(s, "toml arr len", len(cfg["build"]["tags"]), 2)
+
+// web
+let rt = new_router()
+add_route(rt, "GET", "/users/:id", "get_user")
+let mr = match_route(rt, "get", "/users/42")
+assert_true(s, "router match", mr["matched"])
+assert_eq(s, "router param", mr["params"]["id"], "42")
+assert_eq(s, "cookie", parse_cookies("sid=abc; theme=dark")["theme"], "dark")
+assert_eq(s, "mime", mime_from_path("app.json"), "application/json")
+let rl = new_rate_limiter(2)
+assert_true(s, "rl 1", rate_allow(rl, "ip1"))
+assert_true(s, "rl 2", rate_allow(rl, "ip1"))
+assert_true(s, "rl 3 deny", not rate_allow(rl, "ip1"))
+
+// time
+assert_true(s, "leap 2024", is_leap(2024))
+assert_true(s, "not leap 1900", not is_leap(1900))
+assert_eq(s, "days feb 2024", days_in_month(2024, 2), 29)
+assert_eq(s, "iso epoch 0", format_iso(0), "1970-01-01T00:00:00Z")
+
+// args & log
+let pa = parse_args(["-v", "--out", "app", "main.pn"])
+assert_true(s, "args flag", has_flag(pa, "v"))
+assert_eq(s, "args opt", get_option(pa, "out", ""), "app")
+assert_eq(s, "args pos", pa["positionals"][0], "main.pn")
+let lg = new_logger("pano", "info")
+assert_true(s, "log debug skip", not log_msg(lg, "debug", "hidden"))
+assert_true(s, "log info", log_info(lg, "started"))
+assert_true(s, "log warn", log_warn(lg, "careful"))
+assert_eq(s, "log count", len(lg["entries"]), 2)
+
+// validate
+assert_true(s, "hex ok", is_hex("deadBEEF"))
+assert_true(s, "email ok", is_email("dev@pano.dev"))
+assert_true(s, "email bad", not is_email("a@b@c.com"))
+assert_true(s, "url ok", is_url("https://github.com/Iotatg/Pano"))
+assert_true(s, "ipv4 ok", is_ipv4("127.0.0.1"))
+assert_true(s, "ipv4 bad", not is_ipv4("999.1.1.1"))
+assert_true(s, "luhn ok", is_luhn("4532015112830366"))
+
+// algo & matrix
+assert_eq(s, "sort_asc", sort_asc([5, 1, 4, 2, 3]), [1, 2, 3, 4, 5])
+assert_eq(s, "binary_search", binary_search([1, 2, 3, 4, 5], 4), 3)
+assert_eq(s, "levenshtein", levenshtein("kitten", "sitting"), 3)
+assert_eq(s, "fib 20", fibonacci(20), 6765)
+let id2 = identity(2)
+assert_eq(s, "det2 id", det2(id2), 1.0)
+assert_eq(s, "transpose", transpose([[1, 2], [3, 4]])[0][1], 3)
+assert_eq(s, "mat_mul", mat_mul([[1, 2], [3, 4]], id2)[1][0], 3.0)
+
+// tensor & ai
+assert_eq(s, "zeros", len(zeros(4)), 4)
+assert_eq(s, "dot", dot(ones(3), [2, 3, 4]), 9.0)
+assert_eq(s, "norm", norm([3, 4]), 5.0)
+assert_eq(s, "relu", relu([-2, 0, 5]), [0.0, 0.0, 5.0])
+let sm = softmax([1.0, 1.0])
+assert_true(s, "softmax sum", sm[0] + sm[1] > 0.99 and sm[0] + sm[1] < 1.01)
+let tk = word_tokenizer("hello pano hello")
+assert_eq(s, "tokenizer ids", len(tk["ids"]), 3)
+assert_eq(s, "tokenizer vocab", tk["size"], 2)
+assert_true(s, "cosine same", cosine_similarity([1, 2], [1, 2]) > 0.99)
+assert_eq(s, "mse zero", mse_loss([1, 2], [1, 2]), 0.0)
+assert_eq(s, "sigmoid 0", sigmoid(0.0), 0.5)
+
+// game, physics, quantum, uuid
+let v = vec2_add(vec2(1, 2), vec2(2, 2))
+assert_eq(s, "vec2_len", vec2_len(v), 5.0)
+assert_eq(s, "lerp", lerp(0.0, 10.0, 0.5), 5.0)
+assert_true(s, "rect overlap", rect_overlaps(rect(0, 0, 10, 10), rect(5, 5, 10, 10)))
+assert_eq(s, "ke", kinetic_energy(2.0, 3.0), 9.0)
+assert_true(s, "pe > 0", potential_energy(2.0, 5.0) > 90.0)
+assert_eq(s, "momentum", momentum(4.0, 2.5), 10.0)
+let q1 = gate_x(qubit_zero())
+assert_eq(s, "gate_x prob1", prob_one(q1), 1.0)
+let qh = gate_h(qubit_zero())
+assert_true(s, "hadamard 50/50", prob_zero(qh) > 0.49 and prob_zero(qh) < 0.51)
+let rng = new_rng(42)
+let u = uuid_v4_from_rng(rng)
+assert_true(s, "uuid valid", is_uuid(u))
+
+if not report(s) {
+    exit(1)
+}

@@ -1,0 +1,33 @@
+// std/game.pn — 2D vectors, interpolation, and AABB collision helpers.
+
+export fn vec2(x: float, y: float) -> any {
+    return {"x": float(x), "y": float(y)}
+}
+
+export fn vec2_add(a: any, b: any) -> any {
+    return vec2(a["x"] + b["x"], a["y"] + b["y"])
+}
+
+export fn vec2_sub(a: any, b: any) -> any {
+    return vec2(a["x"] - b["x"], a["y"] - b["y"])
+}
+
+export fn vec2_scale(a: any, s: float) -> any {
+    return vec2(a["x"] * s, a["y"] * s)
+}
+
+export fn vec2_len(a: any) -> float {
+    return sqrt(a["x"] * a["x"] + a["y"] * a["y"])
+}
+
+export fn lerp(a: float, b: float, t: float) -> float {
+    return a + (b - a) * t
+}
+
+export fn rect(x: float, y: float, w: float, h: float) -> any {
+    return {"x": x, "y": y, "w": w, "h": h}
+}
+
+export fn rect_overlaps(a: any, b: any) -> bool {
+    return a["x"] < b["x"] + b["w"] and a["x"] + a["w"] > b["x"] and a["y"] < b["y"] + b["h"] and a["y"] + a["h"] > b["y"]
+}

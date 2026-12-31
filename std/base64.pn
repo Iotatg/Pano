@@ -1,0 +1,79 @@
+// std/base64.pn — Pure-Pano RFC 4648 Base64 and Base64URL encoding/decoding.
+
+let B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+export fn encode_bytes(data: any) -> string {
+    var out = ""
+    let n = len(data)
+    var i = 0
+    while i < n {
+        let b0 = data[i]
+        var b1 = 0
+        var b2 = 0
+        let has1 = i + 1 < n
+        let has2 = i + 2 < n
+        if has1 { b1 = data[i + 1] }
+        if has2 { b2 = data[i + 2] }
+        let triple = bit_or(bit_or(bit_shl(b0, 16), bit_shl(b1, 8)), b2)
+        out = out + B64_CHARS[bit_and(bit_shr(triple, 18), 63)]
+        out = out + B64_CHARS[bit_and(bit_shr(triple, 12), 63)]
+        if has1 { out = out + B64_CHARS[bit_and(bit_shr(triple, 6), 63)] }
+        else { out = out + "=" }
+        if has2 { out = out + B64_CHARS[bit_and(triple, 63)] }
+        else { out = out + "=" }
+        i = i + 3
+    }
+    return out
+}
+
+export fn encode(text: string) -> string {
+    return encode_bytes(utf8_bytes(text))
+}
+
+export fn decode_bytes(encoded: string) -> any {
+    var s = replace(encoded, "-", "+")
+    s = replace(s, "_", "/")
+    s = replace(s, "=", "")
+    var out = []
+    let n = len(s)
+    var i = 0
+    while i < n {
+        let c0 = index_of(B64_CHARS, s[i])
+        var c1 = 0
+        var c2 = -1
+        var c3 = -1
+        if i + 1 < n { c1 = index_of(B64_CHARS, s[i + 1]) }
+        if i + 2 < n { c2 = index_of(B64_CHARS, s[i + 2]) }
+        if i + 3 < n { c3 = index_of(B64_CHARS, s[i + 3]) }
+        if c0 < 0 or c1 < 0 { break }
+        out.push(bit_and(bit_or(bit_shl(c0, 2), bit_shr(c1, 4)), 255))
+        if c2 >= 0 {
+            out.push(bit_and(bit_or(bit_shl(bit_and(c1, 15), 4), bit_shr(c2, 2)), 255))
+        }
+        if c2 >= 0 and c3 >= 0 {
+            out.push(bit_and(bit_or(bit_shl(bit_and(c2, 3), 6), c3), 255))
+        }
+        i = i + 4
+    }
+    return out
+}
+
+export fn decode(encoded: string) -> string {
+    return utf8_string(decode_bytes(encoded))
+}
+
+export fn url_encode_bytes(data: any) -> string {
+    var s = encode_bytes(data)
+    s = replace(s, "+", "-")
+    s = replace(s, "/", "_")
+    s = replace(s, "=", "")
+    return s
+}
+
+export fn url_encode(text: string) -> string {
+    return url_encode_bytes(utf8_bytes(text))
+}
+
+export fn url_decode(encoded: string) -> string {
+    return decode(encoded)
+}

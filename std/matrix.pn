@@ -1,0 +1,81 @@
+// std/matrix.pn — Dense 2D matrix math in pure Pano.
+
+export fn identity(n: int) -> any {
+    var out = []
+    var i = 0
+    while i < n {
+        var row = []
+        var j = 0
+        while j < n {
+            if i == j { row.push(1.0) }
+            else { row.push(0.0) }
+            j++
+        }
+        out.push(row)
+        i++
+    }
+    return out
+}
+
+export fn transpose(m: any) -> any {
+    let rows = len(m)
+    let cols = len(m[0])
+    var out = []
+    var c = 0
+    while c < cols {
+        var row = []
+        var r = 0
+        while r < rows {
+            row.push(m[r][c])
+            r++
+        }
+        out.push(row)
+        c++
+    }
+    return out
+}
+
+export fn mat_add(a: any, b: any) -> any {
+    var out = []
+    var r = 0
+    while r < len(a) {
+        var row = []
+        var c = 0
+        while c < len(a[0]) {
+            row.push(a[r][c] + b[r][c])
+            c++
+        }
+        out.push(row)
+        r++
+    }
+    return out
+}
+
+export fn mat_mul(a: any, b: any) -> any {
+    let rows = len(a)
+    let inner = len(a[0])
+    let cols = len(b[0])
+    var out = []
+    var r = 0
+    while r < rows {
+        var row = []
+        var c = 0
+        while c < cols {
+            var acc = 0.0
+            var k = 0
+            while k < inner {
+                acc += float(a[r][k]) * float(b[k][c])
+                k++
+            }
+            row.push(acc)
+            c++
+        }
+        out.push(row)
+        r++
+    }
+    return out
+}
+
+export fn det2(m: any) -> float {
+    return float(m[0][0]) * float(m[1][1]) - float(m[0][1]) * float(m[1][0])
+}

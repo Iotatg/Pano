@@ -1,0 +1,24 @@
+// std/physics.pn — Classical mechanics and energy formulas.
+
+export let G = 9.80665
+export let SPEED_OF_LIGHT = 299792458.0
+
+export fn kinetic_energy(mass: float, velocity: float) -> float {
+    return 0.5 * mass * velocity * velocity
+}
+
+export fn potential_energy(mass: float, height: float) -> float {
+    return mass * G * height
+}
+
+export fn momentum(mass: float, velocity: float) -> float {
+    return mass * velocity
+}
+
+export fn displacement(v0: float, accel: float, t: float) -> float {
+    return v0 * t + 0.5 * accel * t * t
+}
+
+export fn spring_force(k: float, stretch: float) -> float {
+    return -k * stretch
+}

@@ -1,0 +1,77 @@
+// std/validate.pn — Common input validators (email, URL, IPv4, hex, Luhn).
+
+fn is_digit_code(c: int) -> bool {
+    return c >= 48 and c <= 57
+}
+
+export fn is_hex(text: string) -> bool {
+    if len(text) == 0 { return false }
+    var i = 0
+    while i < len(text) {
+        let c = ord(text[i])
+        let ok = is_digit_code(c) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
+        if not ok { return false }
+        i++
+    }
+    return true
+}
+
+export fn is_email(text: string) -> bool {
+    let s = trim(text)
+    if index_of(s, " ") >= 0 or index_of(s, "\t") >= 0 or index_of(s, "\r") >= 0 { return false }
+    let parts = s.split("@")
+    if len(parts) != 2 { return false }
+    let local = parts[0]
+    let domain = parts[1]
+    if len(local) == 0 or len(domain) < 3 { return false }
+    if index_of(domain, ".") <= 0 or ends_with(domain, ".") { return false }
+    return true
+}
+
+export fn is_url(text: string) -> bool {
+    return starts_with(text, "https://") or starts_with(text, "http://")
+}
+
+export fn is_ipv4(text: string) -> bool {
+    let parts = text.split(".")
+    if len(parts) != 4 { return false }
+    var i = 0
+    while i < 4 {
+        let p = parts[i]
+        if len(p) == 0 or len(p) > 3 { return false }
+        var j = 0
+        while j < len(p) {
+            if not is_digit_code(ord(p[j])) { return false }
+            j++
+        }
+        let n = int(p)
+        if n < 0 or n > 255 { return false }
+        i++
+    }
+    return true
+}
+
+export fn is_luhn(digits: string) -> bool {
+    var sum = 0
+    var alt = false
+    var i = len(digits) - 1
+    var count = 0
+    while i >= 0 {
+        let c = ord(digits[i])
+        if c == 32 or c == 45 {
+            i--
+            continue
+        }
+        if not is_digit_code(c) { return false }
+        var d = c - 48
+        if alt {
+            d = d * 2
+            if d > 9 { d -= 9 }
+        }
+        sum += d
+        alt = not alt
+        count++
+        i--
+    }
+    return count >= 12 and (sum % 10 == 0)
+}

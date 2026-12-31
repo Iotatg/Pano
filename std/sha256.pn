@@ -1,0 +1,178 @@
+// std/sha256.pn — Pure-Pano RFC 6234 SHA-256 and RFC 2104 HMAC-SHA256.
+
+let SHA_MASK = 4294967295
+let SHA_K = [
+    1116352408, 1899447441, 3049323471, 3921009573,
+    961987163, 1508970993, 2453635748, 2870763221,
+    3624381080, 310598401, 607225278, 1426881987,
+    1925078388, 2162078206, 2614888103, 3248222580,
+    3835390401, 4022224774, 264347078, 604807628,
+    770255983, 1249150122, 1555081692, 1996064986,
+    2554220882, 2821834349, 2952996808, 3210313671,
+    3336571891, 3584528711, 113926993, 338241895,
+    666307205, 773529912, 1294757372, 1396182291,
+    1695183700, 1986661051, 2177026350, 2456956037,
+    2730485921, 2820302411, 3259730800, 3345764771,
+    3516065817, 3600352804, 4094571909, 275423344,
+    430227734, 506948616, 659060556, 883997877,
+    958139571, 1322822218, 1537002063, 1747873779,
+    1955562222, 2024104815, 2227730452, 2361852424,
+    2428436474, 2756734187, 3204031479, 3329325298
+]
+let SHA_HEX = "0123456789abcdef"
+
+fn u32(x: int) -> int {
+    return bit_and(x, SHA_MASK)
+}
+
+fn rotr32(x: int, n: int) -> int {
+    let v = u32(x)
+    return u32(bit_or(bit_shr(v, n), bit_shl(v, 32 - n)))
+}
+
+export fn sha256_bytes(input_bytes: any) -> any {
+    var data = []
+    var i = 0
+    while i < len(input_bytes) {
+        data.push(bit_and(input_bytes[i], 255))
+        i++
+    }
+    let bit_len = len(data) * 8
+    data.push(128)
+    while (len(data) % 64) != 56 {
+        data.push(0)
+    }
+    var bi = 7
+    while bi >= 0 {
+        data.push(bit_and(bit_shr(bit_len, bi * 8), 255))
+        bi--
+    }
+
+    var h0 = 1779033703
+    var h1 = 3144134277
+    var h2 = 1013904242
+    var h3 = 2773480762
+    var h4 = 1359893119
+    var h5 = 2600822924
+    var h6 = 528734635
+    var h7 = 1541459225
+
+    var off = 0
+    while off < len(data) {
+        var w = []
+        var wi = 0
+        while wi < 16 {
+            let p = off + wi * 4
+            let word = bit_or(bit_or(bit_shl(data[p], 24), bit_shl(data[p + 1], 16)), bit_or(bit_shl(data[p + 2], 8), data[p + 3]))
+            w.push(u32(word))
+            wi++
+        }
+        while wi < 64 {
+            let s0 = bit_xor(bit_xor(rotr32(w[wi - 15], 7), rotr32(w[wi - 15], 18)), bit_shr(w[wi - 15], 3))
+            let s1 = bit_xor(bit_xor(rotr32(w[wi - 2], 17), rotr32(w[wi - 2], 19)), bit_shr(w[wi - 2], 10))
+            w.push(u32(w[wi - 16] + s0 + w[wi - 7] + s1))
+            wi++
+        }
+        var a = h0
+        var b = h1
+        var c = h2
+        var d = h3
+        var e = h4
+        var f = h5
+        var g = h6
+        var h = h7
+        var r = 0
+        while r < 64 {
+            let S1 = bit_xor(bit_xor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25))
+            let ch = bit_xor(bit_and(e, f), bit_and(u32(bit_not(e)), g))
+            let t1 = u32(h + S1 + ch + SHA_K[r] + w[r])
+            let S0 = bit_xor(bit_xor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22))
+            let maj = bit_xor(bit_xor(bit_and(a, b), bit_and(a, c)), bit_and(b, c))
+            let t2 = u32(S0 + maj)
+            h = g
+            g = f
+            f = e
+            e = u32(d + t1)
+            d = c
+            c = b
+            b = a
+            a = u32(t1 + t2)
+            r++
+        }
+        h0 = u32(h0 + a)
+        h1 = u32(h1 + b)
+        h2 = u32(h2 + c)
+        h3 = u32(h3 + d)
+        h4 = u32(h4 + e)
+        h5 = u32(h5 + f)
+        h6 = u32(h6 + g)
+        h7 = u32(h7 + h)
+        off += 64
+    }
+
+    let words = [h0, h1, h2, h3, h4, h5, h6, h7]
+    var out = []
+    var j = 0
+    while j < 8 {
+        let val = words[j]
+        out.push(bit_and(bit_shr(val, 24), 255))
+        out.push(bit_and(bit_shr(val, 16), 255))
+        out.push(bit_and(bit_shr(val, 8), 255))
+        out.push(bit_and(val, 255))
+        j++
+    }
+    return out
+}
+
+export fn bytes_to_hex(bytes: any) -> string {
+    var out = ""
+    var i = 0
+    while i < len(bytes) {
+        let b = bit_and(bytes[i], 255)
+        out = out + SHA_HEX[bit_shr(b, 4)] + SHA_HEX[bit_and(b, 15)]
+        i++
+    }
+    return out
+}
+
+export fn sha256_hex(text: string) -> string {
+    return bytes_to_hex(sha256_bytes(utf8_bytes(text)))
+}
+
+export fn hmac_sha256_bytes(key_bytes: any, msg_bytes: any) -> any {
+    var k = []
+    if len(key_bytes) > 64 {
+        k = sha256_bytes(key_bytes)
+    } else {
+        var i = 0
+        while i < len(key_bytes) {
+            k.push(key_bytes[i])
+            i++
+        }
+    }
+    while len(k) < 64 { k.push(0) }
+    var inner = []
+    var outer = []
+    var j = 0
+    while j < 64 {
+        inner.push(bit_xor(k[j], 54))
+        outer.push(bit_xor(k[j], 92))
+        j++
+    }
+    var m = 0
+    while m < len(msg_bytes) {
+        inner.push(msg_bytes[m])
+        m++
+    }
+    let ih = sha256_bytes(inner)
+    var q = 0
+    while q < len(ih) {
+        outer.push(ih[q])
+        q++
+    }
+    return sha256_bytes(outer)
+}
+
+export fn hmac_sha256_hex(key: string, message: string) -> string {
+    return bytes_to_hex(hmac_sha256_bytes(utf8_bytes(key), utf8_bytes(message)))
+}

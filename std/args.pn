@@ -1,0 +1,38 @@
+// std/args.pn — Command-line flag, option, and positional argument parser.
+
+export fn parse_args(argv: any) -> any {
+    var flags = {}
+    var options = {}
+    var positionals = []
+    var i = 0
+    while i < len(argv) {
+        let tok = argv[i]
+        if starts_with(tok, "--") {
+            let body = substring(tok, 2, len(tok))
+            let eq = index_of(body, "=")
+            if eq >= 0 {
+                options[substring(body, 0, eq)] = substring(body, eq + 1, len(body))
+            } else if i + 1 < len(argv) and not starts_with(argv[i + 1], "-") {
+                options[body] = argv[i + 1]
+                i++
+            } else {
+                flags[body] = true
+            }
+        } else if starts_with(tok, "-") and len(tok) > 1 {
+            flags[substring(tok, 1, len(tok))] = true
+        } else {
+            positionals.push(tok)
+        }
+        i++
+    }
+    return {"flags": flags, "options": options, "positionals": positionals}
+}
+
+export fn has_flag(parsed: any, name: string) -> bool {
+    return parsed["flags"].has(name)
+}
+
+export fn get_option(parsed: any, name: string, fallback: string) -> string {
+    if parsed["options"].has(name) { return parsed["options"][name] }
+    return fallback
+}

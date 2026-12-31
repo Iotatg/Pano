@@ -1,0 +1,56 @@
+// std/semver.pn — Semantic Versioning parsing, comparison, and range checks.
+
+export fn parse_version(raw: string) -> any {
+    var s = trim(raw)
+    if starts_with(s, "v") { s = substring(s, 1, len(s)) }
+    let core = s.split("-")[0]
+    let parts = core.split(".")
+    if len(parts) != 3 { throw "invalid semver: " + raw }
+    return {"major": int(parts[0]), "minor": int(parts[1]), "patch": int(parts[2])}
+}
+
+export fn format_version(v: any) -> string {
+    return str(v["major"]) + "." + str(v["minor"]) + "." + str(v["patch"])
+}
+
+export fn compare_version(a: string, b: string) -> int {
+    let va = parse_version(a)
+    let vb = parse_version(b)
+    if va["major"] != vb["major"] {
+        if va["major"] < vb["major"] { return -1 }
+        return 1
+    }
+    if va["minor"] != vb["minor"] {
+        if va["minor"] < vb["minor"] { return -1 }
+        return 1
+    }
+    if va["patch"] != vb["patch"] {
+        if va["patch"] < vb["patch"] { return -1 }
+        return 1
+    }
+    return 0
+}
+
+export fn satisfies(version: string, range_spec: string) -> bool {
+    let r = trim(range_spec)
+    if starts_with(r, "^") {
+        let base = parse_version(substring(r, 1, len(r)))
+        let cur = parse_version(version)
+        return cur["major"] == base["major"] and compare_version(version, format_version(base)) >= 0
+    }
+    if starts_with(r, "~") {
+        let base = parse_version(substring(r, 1, len(r)))
+        let cur = parse_version(version)
+        return cur["major"] == base["major"] and cur["minor"] == base["minor"] and compare_version(version, format_version(base)) >= 0
+    }
+    if starts_with(r, ">=") { return compare_version(version, substring(r, 2, len(r))) >= 0 }
+    if starts_with(r, "<=") { return compare_version(version, substring(r, 2, len(r))) <= 0 }
+    if starts_with(r, ">") { return compare_version(version, substring(r, 1, len(r))) > 0 }
+    if starts_with(r, "<") { return compare_version(version, substring(r, 1, len(r))) < 0 }
+    return compare_version(version, r) == 0
+}
+
+export fn bump_patch(version: string) -> string {
+    let v = parse_version(version)
+    return str(v["major"]) + "." + str(v["minor"]) + "." + str(v["patch"] + 1)
+}

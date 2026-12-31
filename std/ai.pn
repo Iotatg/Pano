@@ -1,0 +1,46 @@
+// std/ai.pn — Tokenization, embeddings, cosine similarity, and loss functions.
+
+import { dot, norm } from "./tensor"
+
+export fn word_tokenizer(text: string) -> any {
+    let words = trim(lower(text)).split(" ")
+    var vocab = {}
+    var ids = []
+    var next_id = 0
+    var i = 0
+    while i < len(words) {
+        let w = words[i]
+        if len(w) > 0 {
+            if not vocab.has(w) {
+                vocab[w] = next_id
+                next_id++
+            }
+            ids.push(vocab[w])
+        }
+        i++
+    }
+    return {"vocab": vocab, "ids": ids, "size": next_id}
+}
+
+export fn cosine_similarity(a: any, b: any) -> float {
+    let na = norm(a)
+    let nb = norm(b)
+    if na == 0.0 or nb == 0.0 { return 0.0 }
+    return dot(a, b) / (na * nb)
+}
+
+export fn mse_loss(pred: any, target: any) -> float {
+    if len(pred) == 0 { return 0.0 }
+    var acc = 0.0
+    var i = 0
+    while i < len(pred) {
+        let diff = float(pred[i]) - float(target[i])
+        acc += diff * diff
+        i++
+    }
+    return acc / float(len(pred))
+}
+
+export fn sigmoid(x: float) -> float {
+    return 1.0 / (1.0 + exp(-x))
+}

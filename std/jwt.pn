@@ -1,0 +1,64 @@
+// std/jwt.pn — 100% pure-Pano HS256 JSON Web Tokens (sign, verify, decode).
+// Rejects non-HS256 algorithms (including alg=none) and verifies in constant time.
+
+import { stringify, parse } from "./json"
+import { url_encode, url_encode_bytes, url_decode } from "./base64"
+import { hmac_sha256_bytes } from "./sha256"
+import { timing_safe_eq } from "./crypto"
+import { ok, err } from "./result"
+
+export fn jwt_sign(payload: any, secret: string) -> string {
+    let header = {"alg": "HS256", "typ": "JWT"}
+    let head_b64 = url_encode(stringify(header))
+    let body_b64 = url_encode(stringify(payload))
+    let signing_input = head_b64 + "." + body_b64
+    let sig_bytes = hmac_sha256_bytes(utf8_bytes(secret), utf8_bytes(signing_input))
+    let sig_b64 = url_encode_bytes(sig_bytes)
+    return signing_input + "." + sig_b64
+}
+
+export fn jwt_decode(token: string) -> any {
+    let parts = token.split(".")
+    if len(parts) != 3 {
+        return err("jwt.decode: expected 3 dot-separated segments")
+    }
+    try {
+        let header = parse(url_decode(parts[0]))
+        let payload = parse(url_decode(parts[1]))
+        return ok({"header": header, "payload": payload})
+    } catch e {
+        return err("jwt.decode: invalid token encoding")
+    }
+}
+
+export fn jwt_verify(token: string, secret: string, now_ts: any) -> any {
+    let parts = token.split(".")
+    if len(parts) != 3 {
+        return err("jwt.verify: expected 3 dot-separated segments")
+    }
+    var header = null
+    var payload = null
+    try {
+        header = parse(url_decode(parts[0]))
+        payload = parse(url_decode(parts[1]))
+    } catch e {
+        return err("jwt.verify: invalid token encoding")
+    }
+    if type_of(header) != "dict" or not header.has("alg") or header["alg"] != "HS256" {
+        return err("jwt.verify: only HS256 tokens are accepted")
+    }
+    let signing_input = parts[0] + "." + parts[1]
+    let expected_sig = url_encode_bytes(hmac_sha256_bytes(utf8_bytes(secret), utf8_bytes(signing_input)))
+    if not timing_safe_eq(expected_sig, parts[2]) {
+        return err("jwt.verify: invalid signature")
+    }
+    if now_ts != null and type_of(payload) == "dict" {
+        if payload.has("exp") and payload["exp"] <= now_ts {
+            return err("jwt.verify: token expired")
+        }
+        if payload.has("nbf") and payload["nbf"] > now_ts {
+            return err("jwt.verify: token not yet valid")
+        }
+    }
+    return ok(payload)
+}

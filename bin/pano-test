@@ -116,9 +116,17 @@ else
     fail "pano doc std/math.pn"
 fi
 
+if "$PANO" syntax | grep -q "div" && "$PANO" doctor | grep -q "Stage-2" \
+    && "$PANO" explain "$ROOT/examples/hello.pn" | grep -q "Fn greet" \
+    && "$PANO" verify "$ROOT/examples/hello.pn" >/dev/null 2>&1; then
+    pass "pano syntax / doctor / explain / verify"
+else
+    fail "pano syntax / doctor / explain / verify"
+fi
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

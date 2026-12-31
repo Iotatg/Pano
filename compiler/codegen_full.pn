@@ -282,6 +282,19 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "make_dir" { return "pn_make_dir(" + ac[0] + ")" }
             if name == "getenv" { return "pn_getenv(" + ac[0] + ")" }
             if name == "getenv_or" { return "pn_getenv_or(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "bit_and" { return "pn_bit_and(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "bit_or" { return "pn_bit_or(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "bit_xor" { return "pn_bit_xor(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "bit_not" { return "pn_bit_not(" + ac[0] + ")" }
+            if name == "bit_shl" { return "pn_bit_shl(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "bit_shr" { return "pn_bit_shr(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "sqrt" { return "pn_sqrt(" + ac[0] + ")" }
+            if name == "sin" { return "pn_sin(" + ac[0] + ")" }
+            if name == "cos" { return "pn_cos(" + ac[0] + ")" }
+            if name == "floor" { return "pn_floor(" + ac[0] + ")" }
+            if name == "ceil" { return "pn_ceil(" + ac[0] + ")" }
+            if name == "exp" { return "pn_exp(" + ac[0] + ")" }
+            if name == "log" { return "pn_log(" + ac[0] + ")" }
             if name == "file_exists" { return "pn_file_exists(" + ac[0] + ")" }
             if name == "args" { return "pn_args()" }
             if name == "now" { return "pn_now()" }

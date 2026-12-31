@@ -1,0 +1,30 @@
+// std/quantum.pn — Single-qubit state vector simulation (X, Z, Hadamard, measure).
+
+export fn qubit_zero() -> any {
+    return {"a": 1.0, "b": 0.0}
+}
+
+export fn qubit_one() -> any {
+    return {"a": 0.0, "b": 1.0}
+}
+
+export fn gate_x(q: any) -> any {
+    return {"a": q["b"], "b": q["a"]}
+}
+
+export fn gate_z(q: any) -> any {
+    return {"a": q["a"], "b": -q["b"]}
+}
+
+export fn gate_h(q: any) -> any {
+    let inv = 1.0 / sqrt(2.0)
+    return {"a": (q["a"] + q["b"]) * inv, "b": (q["a"] - q["b"]) * inv}
+}
+
+export fn prob_zero(q: any) -> float {
+    return q["a"] * q["a"]
+}
+
+export fn prob_one(q: any) -> float {
+    return q["b"] * q["b"]
+}

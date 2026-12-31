@@ -1,0 +1,64 @@
+// std/time.pn — Calendar math and epoch timestamp helpers.
+
+export fn is_leap(year: int) -> bool {
+    return (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0)
+}
+
+export fn days_in_year(year: int) -> int {
+    if is_leap(year) { return 366 }
+    return 365
+}
+
+export fn days_in_month(year: int, month: int) -> int {
+    if month == 2 {
+        if is_leap(year) { return 29 }
+        return 28
+    }
+    if month == 4 or month == 6 or month == 9 or month == 11 {
+        return 30
+    }
+    return 31
+}
+
+fn pad2(n: int) -> string {
+    if n < 10 { return "0" + str(n) }
+    return str(n)
+}
+
+export fn date_from_epoch(epoch_sec: int) -> any {
+    var days = epoch_sec div 86400
+    var rem = epoch_sec % 86400
+    if rem < 0 {
+        rem += 86400
+        days--
+    }
+    let hour = rem div 3600
+    rem = rem % 3600
+    let minute = rem div 60
+    let second = rem % 60
+    var year = 1970
+    while days >= days_in_year(year) {
+        days -= days_in_year(year)
+        year++
+    }
+    var month = 1
+    while month <= 12 and days >= days_in_month(year, month) {
+        days -= days_in_month(year, month)
+        month++
+    }
+    let day = days + 1
+    return {"year": year, "month": month, "day": day, "hour": hour, "minute": minute, "second": second}
+}
+
+export fn format_iso(epoch_sec: int) -> string {
+    let d = date_from_epoch(epoch_sec)
+    return str(d["year"]) + "-" + pad2(d["month"]) + "-" + pad2(d["day"]) + "T" + pad2(d["hour"]) + ":" + pad2(d["minute"]) + ":" + pad2(d["second"]) + "Z"
+}
+
+export fn add_seconds(epoch_sec: int, delta: int) -> int {
+    return epoch_sec + delta
+}
+
+export fn diff_seconds(a: int, b: int) -> int {
+    return a - b
+}

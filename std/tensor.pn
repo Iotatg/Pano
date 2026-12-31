@@ -1,0 +1,82 @@
+// std/tensor.pn — 1D vector and tensor operations (dot, norm, relu, softmax).
+
+export fn zeros(n: int) -> any {
+    var out = []
+    var i = 0
+    while i < n {
+        out.push(0.0)
+        i++
+    }
+    return out
+}
+
+export fn ones(n: int) -> any {
+    var out = []
+    var i = 0
+    while i < n {
+        out.push(1.0)
+        i++
+    }
+    return out
+}
+
+export fn vec_add(a: any, b: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(a) {
+        out.push(float(a[i]) + float(b[i]))
+        i++
+    }
+    return out
+}
+
+export fn dot(a: any, b: any) -> float {
+    var acc = 0.0
+    var i = 0
+    while i < len(a) {
+        acc += float(a[i]) * float(b[i])
+        i++
+    }
+    return acc
+}
+
+export fn norm(a: any) -> float {
+    return sqrt(dot(a, a))
+}
+
+export fn relu(a: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(a) {
+        let v = float(a[i])
+        if v > 0.0 { out.push(v) }
+        else { out.push(0.0) }
+        i++
+    }
+    return out
+}
+
+export fn softmax(a: any) -> any {
+    var m = float(a[0])
+    var i = 1
+    while i < len(a) {
+        if float(a[i]) > m { m = float(a[i]) }
+        i++
+    }
+    var exps = []
+    var total = 0.0
+    i = 0
+    while i < len(a) {
+        let e = exp(float(a[i]) - m)
+        exps.push(e)
+        total += e
+        i++
+    }
+    var out = []
+    i = 0
+    while i < len(exps) {
+        out.push(exps[i] / total)
+        i++
+    }
+    return out
+}
