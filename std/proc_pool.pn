@@ -1,0 +1,83 @@
+// std/proc_pool.pn — Subprocess utilities built on process_run (popen).
+
+export fn pp_shell_quote(arg: string) -> string {
+    return "'" + replace(arg, "'", "'\\''") + "'"
+}
+
+fn pp_is_exec_file(path: string) -> bool {
+    let q = pp_shell_quote(path)
+    let res = process_run("test -f " + q + " && test -x " + q)
+    return res["code"] == 0
+}
+
+export fn pp_which(bin_name: string) -> string {
+    let name = trim(bin_name)
+    if name == "" {
+        return ""
+    }
+    if index_of(name, "/") >= 0 {
+        if pp_is_exec_file(name) {
+            return name
+        }
+        return ""
+    }
+    let res = process_run("command -v " + pp_shell_quote(name) + " 2>/dev/null")
+    if res["code"] != 0 {
+        return ""
+    }
+    let out = trim(res["stdout"])
+    if out == "" {
+        return ""
+    }
+    if starts_with(out, "/") {
+        return out
+    }
+    // Fall back to scanning PATH when `command -v` resolves to a shell builtin.
+    let path_env = getenv_or("PATH", "")
+    let dirs = split(path_env, ":")
+    var i = 0
+    while i < len(dirs) {
+        let dir = dirs[i]
+        if dir != "" {
+            let candidate = dir + "/" + name
+            if pp_is_exec_file(candidate) {
+                return candidate
+            }
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+export fn pp_run_batch(cmds: any) -> any {
+    var results = []
+    var i = 0
+    while i < len(cmds) {
+        let cmd = cmds[i]
+        let res = process_run(cmd)
+        let code = res["code"]
+        results.push({
+            "cmd": cmd,
+            "code": code,
+            "stdout": res["stdout"],
+            "ok": code == 0,
+        })
+        i = i + 1
+    }
+    return results
+}
+
+export fn pp_capture_lines(cmd: string) -> any {
+    let res = process_run(cmd)
+    let raw_lines = split(res["stdout"], "\n")
+    var out = []
+    var i = 0
+    while i < len(raw_lines) {
+        let line = trim(raw_lines[i])
+        if line != "" {
+            out.push(line)
+        }
+        i = i + 1
+    }
+    return out
+}

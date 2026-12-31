@@ -166,9 +166,23 @@ else
     fail "pano lsp (Content-Length framed)" "$lsp_framed_out"
 fi
 
+pkg_tmp="$(mktemp -d /tmp/pano_pkg_XXXXXX)"
+(
+    cd "$pkg_tmp"
+    "$PANO" pkg init demo >/dev/null
+    printf 'print("ok")\n' > main.pn
+    "$PANO" pkg lock . pano.lock.json >/dev/null
+    "$PANO" pkg verify pano.lock.json >/dev/null
+    printf 'print("tampered")\n' > main.pn
+    if "$PANO" pkg verify pano.lock.json >/dev/null 2>&1; then
+        exit 1
+    fi
+) && pass "pano pkg (init/lock/verify + tamper detection)" || fail "pano pkg" "unexpected result"
+rm -rf "$pkg_tmp"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -274,6 +288,18 @@ if command -v gcc >/dev/null 2>&1; then
     else
         fail "examples/pkg_demo.pn" "Stage-2 compile failed"
     fi
+    for demo in "examples/fullstack_service_demo.pn" "examples/cron_scheduler_demo.pn" "examples/search_api_demo.pn"; do
+        if "$PANO" emit-full "$ROOT/$demo" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+            dmout="$("$sb" 2>&1 || true)"
+            if echo "$dmout" | grep -q "all_ok=true"; then
+                pass "$demo (Stage-2 native)"
+            else
+                fail "$demo" "$dmout"
+            fi
+        else
+            fail "$demo" "Stage-2 compile failed"
+        fi
+    done
     rm -f "$sc" "$sb"
 fi
 

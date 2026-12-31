@@ -11,8 +11,9 @@ import { execute } from "./vm"
 import { format_source } from "./fmt"
 import { run_mcp_server } from "./mcp"
 import { run_lsp_server } from "./lsp"
+import { run_pkg_cli } from "./pkg_cli"
 
-let VERSION = "1.1.0"
+let VERSION = "1.2.0"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
@@ -33,6 +34,7 @@ fn print_usage() {
     print("  pano doctor")
     print("  pano mcp")
     print("  pano lsp")
+    print("  pano pkg <init|hash|lock|verify>")
     print("  pano version")
 }
 
@@ -56,6 +58,10 @@ if cmd == "mcp" {
 if cmd == "lsp" {
     run_lsp_server(VERSION)
     exit(0)
+}
+
+if cmd == "pkg" {
+    exit(run_pkg_cli(argv))
 }
 
 if cmd == "syntax" {

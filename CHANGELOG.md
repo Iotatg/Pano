@@ -3,6 +3,24 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-12-31
+
+### Added
+- **Built-in package manager CLI (`compiler/pkg_cli.pn` → `pano pkg`):**
+  `init`, `hash`, `lock`, and `verify` subcommands using real RFC 6234 SHA-256
+  digests (`std/sha256.pn`) and JSON integrity lockfiles (`pano.lock.json`).
+- **Native POSIX OS builtins (`compiler/runtime_c.pn`):** Added
+  `tcp_poll_many(fds, timeout_ms)`, `env_set(key, val)`, `env_unset(key)`,
+  `cwd()`, `chdir(path)`, `getpid()`, and `mono_ns()` (`CLOCK_MONOTONIC`).
+- **Standard library expansion (111 total pure-English `.pn` modules):**
+  Added `eventloop`, `lifecycle`, `proc_pool`, `session`, `sql_mini`, `temp`,
+  `totp`, and `wal`.
+- **Full-stack showcase demos (`examples/`):** Added `fullstack_service_demo.pn`
+  (live loopback HTTP/1.1 service + client roundtrip), `cron_scheduler_demo.pn`,
+  and `search_api_demo.pn`.
+- **Tests:** Added `tests/test_v120.pn`, `pano pkg` tamper-detection smoke test,
+  and all 3 new showcase demos in `bin/pano-test`.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

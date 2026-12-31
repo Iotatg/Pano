@@ -303,6 +303,13 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "tcp_close" { return "pn_tcp_close(" + ac[0] + ")" }
             if name == "tcp_set_timeout" { return "pn_tcp_set_timeout(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_ready" { return "pn_tcp_ready(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_poll_many" { return "pn_tcp_poll_many(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "env_set" { return "pn_env_set(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "env_unset" { return "pn_env_unset(" + ac[0] + ")" }
+            if name == "cwd" { return "pn_cwd()" }
+            if name == "chdir" { return "pn_chdir(" + ac[0] + ")" }
+            if name == "getpid" { return "pn_getpid()" }
+            if name == "mono_ns" { return "pn_mono_ns()" }
             if name == "random_bytes" { return "pn_random_bytes(" + ac[0] + ")" }
             if name == "random_int" { return "pn_random_int(" + ac[0] + ", " + ac[1] + ")" }
             if name == "sleep_ms" { return "pn_sleep_ms(" + ac[0] + ")" }

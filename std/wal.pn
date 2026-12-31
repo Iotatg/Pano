@@ -1,0 +1,98 @@
+// std/wal.pn — Pure-Pano append-only CRC-32 checksummed Write-Ahead Log.
+// Record format: "<8-char-crc32-hex>\t<json-record>\n"
+// Corrupt or tampered lines are rejected by checksum verification without crashing.
+
+import { crc32_hex } from "./crc"
+import { stringify, parse } from "./json"
+
+fn wal_encode_record(key: string, value: any) -> string {
+    let payload = stringify({"k": key, "v": value})
+    let checksum = crc32_hex(payload)
+    return checksum + "\t" + payload + "\n"
+}
+
+fn wal_parse_line(raw_line: string) -> any {
+    var line = raw_line
+    if len(line) > 0 and line[len(line) - 1] == "\r" {
+        line = substring(line, 0, len(line) - 1)
+    }
+    if len(line) == 0 {
+        return {"status": "empty"}
+    }
+    let tab = index_of(line, "\t")
+    if tab != 8 {
+        return {"status": "corrupt"}
+    }
+    let checksum = lower(substring(line, 0, 8))
+    let payload = substring(line, 9, len(line))
+    if len(payload) == 0 {
+        return {"status": "corrupt"}
+    }
+    if crc32_hex(payload) != checksum {
+        return {"status": "corrupt"}
+    }
+    var rec = null
+    try {
+        rec = parse(payload)
+    } catch _err {
+        return {"status": "corrupt"}
+    }
+    if type_of(rec) != "dict" or not rec.has("k") or not rec.has("v") or type_of(rec["k"]) != "string" {
+        return {"status": "corrupt"}
+    }
+    return {"status": "ok", "key": rec["k"], "value": rec["v"]}
+}
+
+export fn wal_append(path: string, key: string, value: any) -> string {
+    let payload = stringify({"k": key, "v": value})
+    let checksum = crc32_hex(payload)
+    append_file(path, checksum + "\t" + payload + "\n")
+    return checksum
+}
+
+export fn wal_replay(path: string) -> any {
+    var entries = {}
+    var valid_records = 0
+    var corrupt_records = 0
+    if not file_exists(path) {
+        return {"entries": entries, "valid_records": valid_records, "corrupt_records": corrupt_records}
+    }
+    let content = read_file(path)
+    let lines = content.split("\n")
+    var i = 0
+    while i < len(lines) {
+        let parsed = wal_parse_line(lines[i])
+        let status = parsed["status"]
+        if status == "ok" {
+            entries[parsed["key"]] = parsed["value"]
+            valid_records = valid_records + 1
+        } else if status == "corrupt" {
+            corrupt_records = corrupt_records + 1
+        }
+        i = i + 1
+    }
+    return {"entries": entries, "valid_records": valid_records, "corrupt_records": corrupt_records}
+}
+
+export fn wal_compact(path: string) -> any {
+    let state = wal_replay(path)
+    let entries = state["entries"]
+    var buf = ""
+    var compacted_records = 0
+    for k in entries {
+        buf = buf + wal_encode_record(str(k), entries[k])
+        compacted_records = compacted_records + 1
+    }
+    // Stage the compacted log in a sibling temp file before replacing path.
+    // (Pano's runtime exposes write_file/fs_remove rather than POSIX rename.)
+    let tmp_path = path + ".tmp"
+    write_file(tmp_path, buf)
+    write_file(path, buf)
+    fs_remove(tmp_path)
+    return {
+        "entries": entries,
+        "valid_records": state["valid_records"],
+        "corrupt_records": state["corrupt_records"],
+        "compacted_records": compacted_records
+    }
+}

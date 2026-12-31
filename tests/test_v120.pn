@@ -1,0 +1,138 @@
+// tests/test_v120.pn — Native Stage-2 tests for v1.2.0 modules and OS builtins.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { evloop_new, evloop_add_fd, evloop_remove_fd, evloop_fds, evloop_add_timer, evloop_due_timers, evloop_pending_count } from "../std/eventloop"
+import { lifecycle_new, lifecycle_set_state, lifecycle_add_hook, lifecycle_request_shutdown, lifecycle_is_shutting_down, lifecycle_health } from "../std/lifecycle"
+import { pp_which, pp_run_batch, pp_capture_lines, pp_shell_quote } from "../std/proc_pool"
+import { temp_token, temp_path, temp_write, temp_cleanup } from "../std/temp"
+import { totp_base32_decode, totp_code_sha256, totp_now_sha256, totp_verify_sha256 } from "../std/totp"
+import { sql_db_new, sql_exec, sql_tables } from "../std/sql_mini"
+import { wal_append, wal_replay, wal_compact } from "../std/wal"
+import { session_csrf_token, session_store_new, session_create, session_verify, session_revoke } from "../std/session"
+
+let s = new_suite("pano-v1.2.0")
+
+// Native OS builtins: env_set, env_unset, cwd, chdir, getpid, mono_ns, tcp_poll_many
+assert_true(s, "env_set ok", env_set("PANO_V12_TEST", "hello_os"))
+assert_eq(s, "getenv reads env_set", getenv("PANO_V12_TEST"), "hello_os")
+assert_true(s, "env_unset ok", env_unset("PANO_V12_TEST"))
+assert_eq(s, "getenv_or after unset", getenv_or("PANO_V12_TEST", "gone"), "gone")
+
+let orig_cwd = cwd()
+assert_true(s, "cwd non-empty", len(orig_cwd) > 0)
+assert_true(s, "chdir /tmp", chdir("/tmp"))
+assert_eq(s, "cwd is /tmp", cwd(), "/tmp")
+assert_true(s, "chdir restore", chdir(orig_cwd))
+
+assert_true(s, "getpid > 0", getpid() > 0)
+let t1 = mono_ns()
+sleep_ms(2)
+let t2 = mono_ns()
+assert_true(s, "mono_ns monotonic", t2 > t1)
+
+let fd1 = tcp_listen("127.0.0.1", 0)
+let fd2 = tcp_listen("127.0.0.1", 0)
+assert_eq(s, "tcp_poll_many timeout", len(tcp_poll_many([fd1, fd2], 5)), 0)
+tcp_close(fd1)
+tcp_close(fd2)
+
+// eventloop
+let lp = evloop_new()
+evloop_add_fd(lp, 10, "http")
+evloop_add_fd(lp, 11, "metrics")
+assert_eq(s, "evloop fd count", len(evloop_fds(lp)), 2)
+evloop_remove_fd(lp, 10)
+assert_eq(s, "evloop fd after rm", len(evloop_fds(lp)), 1)
+evloop_add_timer(lp, "t2", 20.0, "late")
+evloop_add_timer(lp, "t1", 5.0, "early")
+let due = evloop_due_timers(lp, 10.0)
+assert_eq(s, "evloop due len", len(due), 1)
+assert_eq(s, "evloop due id", due[0]["id"], "t1")
+assert_eq(s, "evloop pending", evloop_pending_count(lp), 2)
+
+// lifecycle
+let lc = lifecycle_new("api")
+lifecycle_set_state(lc, "ready")
+lifecycle_add_hook(lc, "flush_wal")
+lifecycle_add_hook(lc, "close_tcp")
+lifecycle_request_shutdown(lc, "sigterm")
+assert_true(s, "lc shutting down", lifecycle_is_shutting_down(lc))
+let lh = lifecycle_health(lc)
+assert_eq(s, "lc hooks lifo", lh["hooks_run"][0], "close_tcp")
+assert_eq(s, "lc reason", lh["reason"], "sigterm")
+
+// proc_pool
+assert_true(s, "pp_which sh", len(pp_which("sh")) > 0)
+assert_eq(s, "pp_which missing", pp_which("definitely_no_such_pano_bin_xyz"), "")
+assert_eq(s, "pp_shell_quote", pp_shell_quote("a'b"), "'a'\\''b'")
+let batch = pp_run_batch(["echo one", "echo two"])
+assert_eq(s, "pp_run_batch len", len(batch), 2)
+assert_true(s, "pp_run_batch ok", batch[0]["ok"])
+let lines = pp_capture_lines("printf 'x\\n\\ny\\n'")
+assert_eq(s, "pp_capture_lines", lines, ["x", "y"])
+
+// temp
+let tok = temp_token(8)
+assert_eq(s, "temp_token len", len(tok), 16)
+let tp = temp_path("panot", "txt")
+assert_true(s, "temp_path ext", ends_with(tp, ".txt"))
+let tw = temp_write("panow", ".log", "hello temp")
+assert_true(s, "temp_write exists", file_exists(tw))
+let removed = temp_cleanup([tw])
+assert_eq(s, "temp_cleanup count", removed, 1)
+assert_eq(s, "temp_cleanup gone", file_exists(tw), false)
+
+// totp (RFC 6238 Appendix B HMAC-SHA256 vector: secret "12345678901234567890123456789012", t=59)
+let sec_b32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA"
+let sec_bytes = totp_base32_decode(sec_b32)
+assert_eq(s, "totp base32 len", len(sec_bytes), 32)
+assert_eq(s, "totp rfc6238 t=59", totp_now_sha256(sec_bytes, 59, 30, 8), "46119246")
+assert_true(s, "totp verify ok", totp_verify_sha256(sec_bytes, "46119246", 59, 30, 1, 8))
+assert_eq(s, "totp verify bad", totp_verify_sha256(sec_bytes, "00000000", 59, 30, 1, 8), false)
+assert_true(s, "totp code len 6", len(totp_code_sha256(sec_bytes, 1, 6)) == 6)
+
+// sql_mini
+let db = sql_db_new()
+sql_exec(db, "CREATE TABLE users (id, name, score);")
+sql_exec(db, "INSERT INTO users (id, name, score) VALUES (1, 'Ada', 95);")
+sql_exec(db, "INSERT INTO users (id, name, score) VALUES (2, 'Lin', 80);")
+sql_exec(db, "INSERT INTO users (id, name, score) VALUES (3, 'Grace', 99);")
+assert_eq(s, "sql tables", sql_tables(db), ["users"])
+let rows = sql_exec(db, "SELECT name, score FROM users WHERE score >= 90 ORDER BY score DESC LIMIT 2;")
+assert_eq(s, "sql select len", len(rows), 2)
+assert_eq(s, "sql select top", rows[0]["name"], "Grace")
+sql_exec(db, "DELETE FROM users WHERE id = 2;")
+let left = sql_exec(db, "SELECT * FROM users;")
+assert_eq(s, "sql after delete", len(left), 2)
+
+// wal
+let wpath = temp_path("panowal", ".log")
+wal_append(wpath, "a", 1)
+wal_append(wpath, "b", "two")
+wal_append(wpath, "a", 42)
+append_file(wpath, "deadbeef\t{\"k\":\"bad\",\"v\":9}\n")
+let rep = wal_replay(wpath)
+assert_eq(s, "wal valid", rep["valid_records"], 3)
+assert_eq(s, "wal corrupt", rep["corrupt_records"], 1)
+assert_eq(s, "wal latest a", rep["entries"]["a"], 42)
+let cmp_res = wal_compact(wpath)
+assert_eq(s, "wal compact count", cmp_res["compacted_records"], 2)
+let rep2 = wal_replay(wpath)
+assert_eq(s, "wal post-compact corrupt", rep2["corrupt_records"], 0)
+temp_cleanup([wpath])
+
+// session
+let csrf = session_csrf_token(16)
+assert_eq(s, "csrf len", len(csrf), 32)
+let st = session_store_new("super-secret-key")
+let stok = session_create(st, "user-42", 60, 1000)
+let sv = session_verify(st, stok, 1030)
+assert_true(s, "session verify ok", sv != null)
+assert_eq(s, "session user_id", sv["user_id"], "user-42")
+assert_eq(s, "session expired", session_verify(st, stok, 1061), null)
+session_revoke(st, stok)
+assert_eq(s, "session revoked", session_verify(st, stok, 1030), null)
+
+if not report(s) {
+    exit(1)
+}

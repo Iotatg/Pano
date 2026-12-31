@@ -1,0 +1,66 @@
+// std/lifecycle.pn — Graceful shutdown coordinator and health/readiness tracker.
+
+fn lifecycle_copy_strings(items: any) -> any {
+    var copy = []
+    var i = 0
+    while i < len(items) {
+        copy.push(items[i])
+        i = i + 1
+    }
+    return copy
+}
+
+export fn lifecycle_new(service_name: string) -> any {
+    return {
+        "service": service_name,
+        "state": "starting",
+        "shutting_down": false,
+        "reason": "",
+        "hooks": [],
+        "hooks_run": [],
+    }
+}
+
+export fn lifecycle_set_state(lc: any, state: string) {
+    lc["state"] = state
+}
+
+export fn lifecycle_add_hook(lc: any, name: string) {
+    let hooks = lc["hooks"]
+    hooks.push(name)
+}
+
+// Transitions the coordinator into shutting_down state and records registered
+// shutdown hooks in reverse registration (LIFO) order. Subsequent calls are
+// idempotent and preserve the original shutdown reason.
+export fn lifecycle_request_shutdown(lc: any, reason: string) -> any {
+    if bool(lc["shutting_down"]) {
+        return lifecycle_copy_strings(lc["hooks_run"])
+    }
+    lc["shutting_down"] = true
+    lc["reason"] = reason
+    lc["state"] = "shutting_down"
+    let hooks = lc["hooks"]
+    var executed = []
+    var i = len(hooks) - 1
+    while i >= 0 {
+        executed.push(hooks[i])
+        i = i - 1
+    }
+    lc["hooks_run"] = executed
+    return lifecycle_copy_strings(executed)
+}
+
+export fn lifecycle_is_shutting_down(lc: any) -> bool {
+    return bool(lc["shutting_down"])
+}
+
+export fn lifecycle_health(lc: any) -> any {
+    return {
+        "service": lc["service"],
+        "state": lc["state"],
+        "shutting_down": lc["shutting_down"],
+        "reason": lc["reason"],
+        "hooks_run": lifecycle_copy_strings(lc["hooks_run"]),
+    }
+}

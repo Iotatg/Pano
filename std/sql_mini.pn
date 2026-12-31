@@ -1,0 +1,533 @@
+// std/sql_mini.pn — Pure-Pano in-memory SQL subset engine.
+// Supports:
+//   CREATE TABLE name (col1, col2, ...)
+//   INSERT INTO name [(col1, col2)] VALUES ('a', 1)
+//   SELECT col1, col2 | * FROM name [WHERE col op val] [ORDER BY col ASC|DESC] [LIMIT n]
+//   DELETE FROM name [WHERE col op val]
+
+fn sql_is_alpha(c: int) -> bool {
+    return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+}
+
+fn sql_is_digit(c: int) -> bool {
+    return c >= 48 and c <= 57
+}
+
+fn sql_is_alnum(c: int) -> bool {
+    return sql_is_alpha(c) or sql_is_digit(c)
+}
+
+fn sql_tokenize(query: string) -> any {
+    var tokens = []
+    let n = len(query)
+    var i = 0
+    while i < n {
+        let ch = query[i]
+        let code = ord(ch)
+        if ch == " " or ch == "\t" or ch == "\r" or ch == "\n" {
+            i = i + 1
+            continue
+        }
+        if ch == "-" and i + 1 < n and query[i + 1] == "-" {
+            while i < n and query[i] != "\n" {
+                i = i + 1
+            }
+            continue
+        }
+        if ch == "'" {
+            i = i + 1
+            var sval = ""
+            var closed = false
+            while i < n {
+                let sc = query[i]
+                if sc == "'" {
+                    if i + 1 < n and query[i + 1] == "'" {
+                        sval = sval + "'"
+                        i = i + 2
+                        continue
+                    }
+                    i = i + 1
+                    closed = true
+                    break
+                }
+                sval = sval + sc
+                i = i + 1
+            }
+            if not closed {
+                throw "sql_exec: unterminated string literal"
+            }
+            tokens.push({"kind": "str", "val": sval, "raw": sval})
+            continue
+        }
+        if sql_is_digit(code) or (ch == "-" and i + 1 < n and sql_is_digit(ord(query[i + 1]))) {
+            let start = i
+            var is_flt = false
+            if ch == "-" { i = i + 1 }
+            while i < n and sql_is_digit(ord(query[i])) {
+                i = i + 1
+            }
+            if i < n and query[i] == "." {
+                is_flt = true
+                i = i + 1
+                while i < n and sql_is_digit(ord(query[i])) {
+                    i = i + 1
+                }
+            }
+            let raw = substring(query, start, i)
+            if is_flt {
+                tokens.push({"kind": "float", "val": float(raw), "raw": raw})
+            } else {
+                tokens.push({"kind": "int", "val": int(raw), "raw": raw})
+            }
+            continue
+        }
+        if sql_is_alpha(code) {
+            let start = i
+            while i < n and sql_is_alnum(ord(query[i])) {
+                i = i + 1
+            }
+            let raw = substring(query, start, i)
+            tokens.push({"kind": "word", "val": lower(raw), "raw": raw})
+            continue
+        }
+        if i + 1 < n {
+            let two = ch + query[i + 1]
+            if two == "!=" or two == "<>" or two == "<=" or two == ">=" {
+                tokens.push({"kind": "sym", "val": two, "raw": two})
+                i = i + 2
+                continue
+            }
+        }
+        if ch == "(" or ch == ")" or ch == "," or ch == ";" or ch == "*" or ch == "=" or ch == "<" or ch == ">" {
+            tokens.push({"kind": "sym", "val": ch, "raw": ch})
+            i = i + 1
+            continue
+        }
+        throw "sql_exec: unexpected character '" + ch + "'"
+    }
+    return tokens
+}
+
+fn sql_peek(p: any) -> any {
+    if p["i"] >= len(p["tokens"]) { return null }
+    return p["tokens"][p["i"]]
+}
+
+fn sql_next(p: any) -> any {
+    let tok = sql_peek(p)
+    if tok == null {
+        throw "sql_exec: unexpected end of query"
+    }
+    p["i"] = p["i"] + 1
+    return tok
+}
+
+fn sql_is_kw(tok: any, kw: string) -> bool {
+    return tok != null and tok["kind"] == "word" and tok["val"] == kw
+}
+
+fn sql_is_sym(tok: any, sym: string) -> bool {
+    return tok != null and tok["kind"] == "sym" and tok["val"] == sym
+}
+
+fn sql_expect_kw(p: any, kw: string) {
+    let tok = sql_next(p)
+    if not sql_is_kw(tok, kw) {
+        throw "sql_exec: expected keyword '" + upper(kw) + "', got '" + tok["raw"] + "'"
+    }
+}
+
+fn sql_expect_sym(p: any, sym: string) {
+    let tok = sql_next(p)
+    if not sql_is_sym(tok, sym) {
+        throw "sql_exec: expected '" + sym + "', got '" + tok["raw"] + "'"
+    }
+}
+
+fn sql_expect_ident(p: any) -> string {
+    let tok = sql_next(p)
+    if tok["kind"] != "word" {
+        throw "sql_exec: expected identifier, got '" + tok["raw"] + "'"
+    }
+    return tok["raw"]
+}
+
+fn sql_parse_literal(p: any) -> any {
+    let tok = sql_next(p)
+    let kind = tok["kind"]
+    if kind == "str" or kind == "int" or kind == "float" {
+        return tok["val"]
+    }
+    if kind == "word" {
+        if tok["val"] == "true" { return true }
+        if tok["val"] == "false" { return false }
+        if tok["val"] == "null" { return null }
+    }
+    throw "sql_exec: expected literal value, got '" + tok["raw"] + "'"
+}
+
+fn sql_resolve_col(tbl: any, name: string) -> string {
+    let cols = tbl["columns"]
+    var i = 0
+    while i < len(cols) {
+        if cols[i] == name { return cols[i] }
+        i = i + 1
+    }
+    let want = lower(name)
+    i = 0
+    while i < len(cols) {
+        if lower(cols[i]) == want { return cols[i] }
+        i = i + 1
+    }
+    throw "sql_exec: unknown column '" + name + "' in table '" + tbl["name"] + "'"
+}
+
+fn sql_get_table(db: any, name: string) -> any {
+    let key = lower(name)
+    let tables = db["tables"]
+    if not tables.has(key) {
+        throw "sql_exec: unknown table '" + name + "'"
+    }
+    return tables[key]
+}
+
+fn sql_cmp_values(a: any, b: any) -> int {
+    let ta = type_of(a)
+    let tb = type_of(b)
+    if ta == "null" and tb == "null" { return 0 }
+    if ta == "null" { return 1 }
+    if tb == "null" { return -1 }
+    if (ta == "int" or ta == "float") and (tb == "int" or tb == "float") {
+        if a < b { return -1 }
+        if a > b { return 1 }
+        return 0
+    }
+    if ta == "bool" and tb == "bool" {
+        var ia = 0
+        var ib = 0
+        if a { ia = 1 }
+        if b { ib = 1 }
+        if ia < ib { return -1 }
+        if ia > ib { return 1 }
+        return 0
+    }
+    let sa = str(a)
+    let sb = str(b)
+    if sa < sb { return -1 }
+    if sa > sb { return 1 }
+    return 0
+}
+
+fn sql_parse_where(p: any, tbl: any) -> any {
+    let col_raw = sql_expect_ident(p)
+    let col = sql_resolve_col(tbl, col_raw)
+    let next_tok = sql_peek(p)
+    if sql_is_kw(next_tok, "is") {
+        p["i"] = p["i"] + 1
+        var negated = false
+        if sql_is_kw(sql_peek(p), "not") {
+            negated = true
+            p["i"] = p["i"] + 1
+        }
+        sql_expect_kw(p, "null")
+        if negated {
+            return {"col": col, "op": "is_not_null", "val": null}
+        }
+        return {"col": col, "op": "is_null", "val": null}
+    }
+    let op_tok = sql_next(p)
+    if op_tok["kind"] != "sym" {
+        throw "sql_exec: expected comparison operator, got '" + op_tok["raw"] + "'"
+    }
+    let op = op_tok["val"]
+    if op != "=" and op != "!=" and op != "<>" and op != "<" and op != "<=" and op != ">" and op != ">=" {
+        throw "sql_exec: unsupported operator '" + op + "'"
+    }
+    let lit = sql_parse_literal(p)
+    return {"col": col, "op": op, "val": lit}
+}
+
+fn sql_row_matches(row: any, cond: any) -> bool {
+    if cond == null { return true }
+    let actual = row[cond["col"]]
+    let op = cond["op"]
+    if op == "is_null" { return actual == null }
+    if op == "is_not_null" { return actual != null }
+    let want = cond["val"]
+    if actual == null or want == null {
+        if op == "=" { return actual == want }
+        if op == "!=" or op == "<>" { return actual != want }
+        return false
+    }
+    if op == "=" { return actual == want }
+    if op == "!=" or op == "<>" { return actual != want }
+    let cmp = sql_cmp_values(actual, want)
+    if op == "<" { return cmp < 0 }
+    if op == "<=" { return cmp <= 0 }
+    if op == ">" { return cmp > 0 }
+    if op == ">=" { return cmp >= 0 }
+    return false
+}
+
+fn sql_sort_rows(rows: any, col: string, desc: bool) {
+    var i = 1
+    while i < len(rows) {
+        let cur = rows[i]
+        let cur_val = cur[col]
+        var j = i - 1
+        while j >= 0 {
+            let cmp = sql_cmp_values(rows[j][col], cur_val)
+            var swap = false
+            if cur_val == null or rows[j][col] == null {
+                swap = rows[j][col] == null and cur_val != null
+            } else if desc {
+                swap = cmp < 0
+            } else {
+                swap = cmp > 0
+            }
+            if not swap { break }
+            rows[j + 1] = rows[j]
+            j = j - 1
+        }
+        rows[j + 1] = cur
+        i = i + 1
+    }
+}
+
+fn sql_exec_create(db: any, p: any) -> any {
+    sql_expect_kw(p, "table")
+    let name = sql_expect_ident(p)
+    let key = lower(name)
+    let tables = db["tables"]
+    if tables.has(key) {
+        throw "sql_exec: table '" + name + "' already exists"
+    }
+    sql_expect_sym(p, "(")
+    var cols = []
+    if sql_is_sym(sql_peek(p), ")") {
+        throw "sql_exec: table must have at least one column"
+    }
+    while true {
+        let col = sql_expect_ident(p)
+        cols.push(col)
+        if sql_is_sym(sql_peek(p), ",") {
+            p["i"] = p["i"] + 1
+            continue
+        }
+        break
+    }
+    sql_expect_sym(p, ")")
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    tables[key] = {"name": name, "columns": cols, "rows": []}
+    return {"ok": true, "table": name, "columns": cols}
+}
+
+fn sql_exec_insert(db: any, p: any) -> any {
+    sql_expect_kw(p, "into")
+    let name = sql_expect_ident(p)
+    let tbl = sql_get_table(db, name)
+    var target_cols = tbl["columns"]
+    if sql_is_sym(sql_peek(p), "(") {
+        p["i"] = p["i"] + 1
+        target_cols = []
+        while true {
+            let cname = sql_expect_ident(p)
+            target_cols.push(sql_resolve_col(tbl, cname))
+            if sql_is_sym(sql_peek(p), ",") {
+                p["i"] = p["i"] + 1
+                continue
+            }
+            break
+        }
+        sql_expect_sym(p, ")")
+    }
+    sql_expect_kw(p, "values")
+    sql_expect_sym(p, "(")
+    var vals = []
+    if not sql_is_sym(sql_peek(p), ")") {
+        while true {
+            vals.push(sql_parse_literal(p))
+            if sql_is_sym(sql_peek(p), ",") {
+                p["i"] = p["i"] + 1
+                continue
+            }
+            break
+        }
+    }
+    sql_expect_sym(p, ")")
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    if len(vals) != len(target_cols) {
+        throw "sql_exec: column count does not match value count"
+    }
+    var row = {}
+    let schema = tbl["columns"]
+    var si = 0
+    while si < len(schema) {
+        row[schema[si]] = null
+        si = si + 1
+    }
+    var ci = 0
+    while ci < len(target_cols) {
+        row[target_cols[ci]] = vals[ci]
+        ci = ci + 1
+    }
+    tbl["rows"].push(row)
+    return {"ok": true, "inserted": 1}
+}
+
+fn sql_exec_select(db: any, p: any) -> any {
+    var select_all = false
+    var req_cols = []
+    if sql_is_sym(sql_peek(p), "*") {
+        select_all = true
+        p["i"] = p["i"] + 1
+    } else {
+        while true {
+            req_cols.push(sql_expect_ident(p))
+            if sql_is_sym(sql_peek(p), ",") {
+                p["i"] = p["i"] + 1
+                continue
+            }
+            break
+        }
+    }
+    sql_expect_kw(p, "from")
+    let name = sql_expect_ident(p)
+    let tbl = sql_get_table(db, name)
+    var proj_cols = tbl["columns"]
+    if not select_all {
+        proj_cols = []
+        var ri = 0
+        while ri < len(req_cols) {
+            proj_cols.push(sql_resolve_col(tbl, req_cols[ri]))
+            ri = ri + 1
+        }
+    }
+    var cond = null
+    if sql_is_kw(sql_peek(p), "where") {
+        p["i"] = p["i"] + 1
+        cond = sql_parse_where(p, tbl)
+    }
+    var order_col = ""
+    var order_desc = false
+    if sql_is_kw(sql_peek(p), "order") {
+        p["i"] = p["i"] + 1
+        sql_expect_kw(p, "by")
+        order_col = sql_resolve_col(tbl, sql_expect_ident(p))
+        if sql_is_kw(sql_peek(p), "asc") {
+            p["i"] = p["i"] + 1
+        } else if sql_is_kw(sql_peek(p), "desc") {
+            order_desc = true
+            p["i"] = p["i"] + 1
+        }
+    }
+    var limit_n = -1
+    if sql_is_kw(sql_peek(p), "limit") {
+        p["i"] = p["i"] + 1
+        let ltok = sql_next(p)
+        if ltok["kind"] != "int" or ltok["val"] < 0 {
+            throw "sql_exec: LIMIT must be a non-negative integer"
+        }
+        limit_n = ltok["val"]
+    }
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    var matched = []
+    let src_rows = tbl["rows"]
+    var i = 0
+    while i < len(src_rows) {
+        if sql_row_matches(src_rows[i], cond) {
+            matched.push(src_rows[i])
+        }
+        i = i + 1
+    }
+    if len(order_col) > 0 {
+        sql_sort_rows(matched, order_col, order_desc)
+    }
+    var count = len(matched)
+    if limit_n >= 0 and limit_n < count {
+        count = limit_n
+    }
+    var result = []
+    var r = 0
+    while r < count {
+        let src = matched[r]
+        var out_row = {}
+        var c = 0
+        while c < len(proj_cols) {
+            let cname = proj_cols[c]
+            out_row[cname] = src[cname]
+            c = c + 1
+        }
+        result.push(out_row)
+        r = r + 1
+    }
+    return result
+}
+
+fn sql_exec_delete(db: any, p: any) -> any {
+    sql_expect_kw(p, "from")
+    let name = sql_expect_ident(p)
+    let tbl = sql_get_table(db, name)
+    var cond = null
+    if sql_is_kw(sql_peek(p), "where") {
+        p["i"] = p["i"] + 1
+        cond = sql_parse_where(p, tbl)
+    }
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    let src_rows = tbl["rows"]
+    var kept = []
+    var deleted = 0
+    var i = 0
+    while i < len(src_rows) {
+        if sql_row_matches(src_rows[i], cond) {
+            deleted = deleted + 1
+        } else {
+            kept.push(src_rows[i])
+        }
+        i = i + 1
+    }
+    tbl["rows"] = kept
+    return {"ok": true, "deleted": deleted}
+}
+
+export fn sql_db_new() -> any {
+    return {"tables": {}}
+}
+
+export fn sql_exec(db: any, query: string) -> any {
+    var tokens = sql_tokenize(query)
+    while len(tokens) > 0 and sql_is_sym(tokens[len(tokens) - 1], ";") {
+        tokens.pop()
+    }
+    if len(tokens) == 0 {
+        throw "sql_exec: empty query"
+    }
+    let p = {"tokens": tokens, "i": 0}
+    let first = sql_next(p)
+    if first["kind"] != "word" {
+        throw "sql_exec: expected SQL statement keyword"
+    }
+    let cmd = first["val"]
+    if cmd == "create" { return sql_exec_create(db, p) }
+    if cmd == "insert" { return sql_exec_insert(db, p) }
+    if cmd == "select" { return sql_exec_select(db, p) }
+    if cmd == "delete" { return sql_exec_delete(db, p) }
+    throw "sql_exec: unsupported statement '" + first["raw"] + "'"
+}
+
+export fn sql_tables(db: any) -> any {
+    var names = []
+    let tables = db["tables"]
+    for k in tables {
+        names.push(tables[k]["name"])
+    }
+    return names
+}

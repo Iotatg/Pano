@@ -1,0 +1,299 @@
+// examples/fullstack_service_demo.pn — End-to-end loopback HTTP/1.1 service and client roundtrip.
+// Combines std/net, std/http, std/http_client, std/middleware, std/schema, std/rate,
+// std/events, std/config, std/json, std/cidr, and std/process.
+
+import { net_addr, net_format_addr, net_is_loopback, net_listen, net_accept, net_connect, net_send, net_recv, net_close } from "../std/net"
+import { build_response, security_headers } from "../std/http"
+import { http_build_request, http_parse_response } from "../std/http_client"
+import { mw_apply_headers, mw_check_body_size, mw_require_bearer, mw_access_log } from "../std/middleware"
+import { schema_validate } from "../std/schema"
+import { bucket_new, bucket_take, bucket_available } from "../std/rate"
+import { events_new, events_subscribe, events_publish, events_log } from "../std/events"
+import { config_merge, config_from_env_overrides, config_get_path } from "../std/config"
+import { stringify, parse } from "../std/json"
+import { cidr_contains, cidr_network } from "../std/cidr"
+import { EXIT_OK, EXIT_ERR, proc_exit } from "../std/process"
+
+fn attach_headers(response: string, extra: any) -> string {
+    let sep = index_of(response, "\r\n\r\n")
+    if sep < 0 {
+        return response
+    }
+    var lines = ""
+    for k in extra {
+        lines = lines + "\r\n" + str(k) + ": " + str(extra[k])
+    }
+    return substring(response, 0, sep) + lines + substring(response, sep, len(response))
+}
+
+fn parse_raw_http_request(raw: string) -> any {
+    let sep = index_of(raw, "\r\n\r\n")
+    var head = raw
+    var body = ""
+    if sep >= 0 {
+        head = substring(raw, 0, sep)
+        body = substring(raw, sep + 4, len(raw))
+    }
+    let lines = head.split("\r\n")
+    var method = ""
+    var path = ""
+    if len(lines) > 0 {
+        let first = lines[0].split(" ")
+        if len(first) >= 1 { method = first[0] }
+        if len(first) >= 2 { path = first[1] }
+    }
+    var headers = {}
+    var i = 1
+    while i < len(lines) {
+        let line = trim(lines[i])
+        let colon = index_of(line, ":")
+        if colon > 0 {
+            let k = trim(substring(line, 0, colon))
+            let v = trim(substring(line, colon + 1, len(line)))
+            headers[k] = v
+        }
+        i = i + 1
+    }
+    return {
+        "method": method,
+        "path": path,
+        "headers": headers,
+        "body": body,
+    }
+}
+
+fn build_json_http_response(status: int, payload: any) -> string {
+    let body = stringify(payload)
+    let base = build_response(status, "application/json", body)
+    let hdrs = mw_apply_headers({"X-Service": "orders-service"}, security_headers())
+    return attach_headers(base, hdrs)
+}
+
+fn handle_order_request(raw_req: string, ctx: any) -> any {
+    let req = parse_raw_http_request(raw_req)
+    let method = req["method"]
+    let path = req["path"]
+    let headers = req["headers"]
+    let body = req["body"]
+
+    if not cidr_contains(ctx["allowed_cidr"], ctx["client_ip"]) {
+        return {
+            "status": 403,
+            "raw": build_json_http_response(403, {"error": "client_ip_blocked"}),
+            "log": mw_access_log(method, path, 403, 1),
+        }
+    }
+
+    if not mw_require_bearer(headers, ctx["expected_token"]) {
+        return {
+            "status": 401,
+            "raw": build_json_http_response(401, {"error": "unauthorized"}),
+            "log": mw_access_log(method, path, 401, 1),
+        }
+    }
+
+    if method != "POST" or path != "/api/orders" {
+        return {
+            "status": 404,
+            "raw": build_json_http_response(404, {"error": "not_found"}),
+            "log": mw_access_log(method, path, 404, 1),
+        }
+    }
+
+    if not bucket_take(ctx["bucket"], 1.0, ctx["now_sec"]) {
+        return {
+            "status": 429,
+            "raw": build_json_http_response(429, {"error": "rate_limited"}),
+            "log": mw_access_log(method, path, 429, 1),
+        }
+    }
+
+    if not mw_check_body_size(body, ctx["max_body_bytes"]) {
+        return {
+            "status": 400,
+            "raw": build_json_http_response(400, {"error": "body_too_large"}),
+            "log": mw_access_log(method, path, 400, 1),
+        }
+    }
+
+    let payload = parse(body)
+    let check = schema_validate(payload, ctx["order_schema"])
+    if not check["ok"] {
+        return {
+            "status": 400,
+            "raw": build_json_http_response(400, {"error": "invalid_schema", "details": check["errors"]}),
+            "log": mw_access_log(method, path, 400, 1),
+        }
+    }
+
+    let total = float(payload["qty"]) * float(payload["unit_price"])
+    let matched = events_publish(ctx["bus"], "orders.created", {
+        "order_id": payload["order_id"],
+        "item": payload["item"],
+        "total": total,
+    })
+
+    let resp_body = {
+        "order_id": payload["order_id"],
+        "schema_ok": true,
+        "total": total,
+        "handlers": matched,
+    }
+    return {
+        "status": 200,
+        "raw": build_json_http_response(200, resp_body),
+        "log": mw_access_log(method, path, 200, 2),
+    }
+}
+
+fn loopback_roundtrip(listener_fd: int, host: string, port: int, headers: any, body_obj: any, ctx: any) -> any {
+    let host_hdr = net_format_addr(net_addr(host, port))
+    let body_json = stringify(body_obj)
+    let raw_request = http_build_request("POST", host_hdr, "/api/orders", headers, body_json)
+
+    // Single-threaded POSIX loopback sequence: connect -> accept -> write -> ready/read/write -> ready/read -> close.
+    let client_fd = net_connect(host, port)
+    let server_fd = net_accept(listener_fd)
+
+    net_send(client_fd, raw_request)
+    let req_ready = tcp_ready(server_fd, 1000)
+    var raw_received = ""
+    if req_ready {
+        raw_received = net_recv(server_fd, 8192)
+    }
+
+    let handled = handle_order_request(raw_received, ctx)
+    net_send(server_fd, handled["raw"])
+    net_close(server_fd)
+
+    let resp_ready = tcp_ready(client_fd, 1000)
+    var raw_response = ""
+    if resp_ready {
+        raw_response = net_recv(client_fd, 8192)
+    }
+    net_close(client_fd)
+
+    let parsed = http_parse_response(raw_response)
+    return {
+        "response": parsed,
+        "json": parse(parsed["body"]),
+        "log": handled["log"],
+    }
+}
+
+fn main() {
+    let base_cfg = {
+        "service": {
+            "name": "orders-api",
+            "host": "127.0.0.1",
+            "port": 19427,
+            "max_body_bytes": 1024,
+        },
+        "security": {
+            "allowed_cidr": "127.0.0.0/8",
+            "token": "default-dev-token",
+        },
+        "rate": {
+            "capacity": 2.0,
+            "refill_per_sec": 1.0,
+        },
+    }
+    let file_overrides = {
+        "service": {"port": 19428},
+    }
+    let env_map = {
+        "APP_SERVICE__NAME": "orders-service",
+        "APP_SECURITY__TOKEN": "pano-secret-token",
+    }
+    let merged = config_merge(base_cfg, file_overrides)
+    let cfg = config_from_env_overrides(merged, env_map, "APP_")
+
+    let service_name = str(config_get_path(cfg, "service.name", "unknown"))
+    let host = str(config_get_path(cfg, "service.host", "127.0.0.1"))
+    let port = int(config_get_path(cfg, "service.port", 19428))
+    let max_body_bytes = int(config_get_path(cfg, "service.max_body_bytes", 1024))
+    let allowed_cidr = str(config_get_path(cfg, "security.allowed_cidr", "127.0.0.0/8"))
+    let token = str(config_get_path(cfg, "security.token", ""))
+    let capacity = float(config_get_path(cfg, "rate.capacity", 2.0))
+    let refill = float(config_get_path(cfg, "rate.refill_per_sec", 1.0))
+
+    let addr = net_addr(host, port)
+    let loopback_ok = net_is_loopback(addr["host"])
+    let cidr_ok = cidr_contains(allowed_cidr, addr["host"]) and cidr_network(allowed_cidr) == "127.0.0.0"
+
+    let bus = events_new()
+    events_subscribe(bus, "orders.*", "audit_sink")
+    let bucket = bucket_new(capacity, refill, 0.0)
+
+    let order_schema = {
+        "type": "dict",
+        "required": ["order_id", "item", "qty", "unit_price"],
+        "fields": {
+            "order_id": {"type": "string", "min_len": 3, "pattern": "^ORD-[0-9]+$"},
+            "item": {"type": "string", "min_len": 1, "max_len": 64},
+            "qty": {"type": "int", "min": 1, "max": 100},
+            "unit_price": {"type": "number", "min": 0.01},
+        },
+    }
+
+    let listener_fd = net_listen(addr["host"], addr["port"])
+    print("service=" + service_name + " listen=" + net_format_addr(addr))
+
+    let bad_auth_headers = {"Authorization": "Bearer wrong-token", "Content-Type": "application/json"}
+    let auth_headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+
+    let invalid_order = {"order_id": "BAD-ID", "item": "keyboard", "qty": 0, "unit_price": 75.0}
+    let valid_order = {"order_id": "ORD-1001", "item": "keyboard", "qty": 2, "unit_price": 75.0}
+
+    let ctx = {
+        "client_ip": host,
+        "expected_token": token,
+        "allowed_cidr": allowed_cidr,
+        "max_body_bytes": max_body_bytes,
+        "bucket": bucket,
+        "now_sec": 0.0,
+        "order_schema": order_schema,
+        "bus": bus,
+    }
+
+    let r1 = loopback_roundtrip(listener_fd, host, port, bad_auth_headers, valid_order, ctx)
+    let r2 = loopback_roundtrip(listener_fd, host, port, auth_headers, invalid_order, ctx)
+    let r3 = loopback_roundtrip(listener_fd, host, port, auth_headers, valid_order, ctx)
+    let r4 = loopback_roundtrip(listener_fd, host, port, auth_headers, valid_order, ctx)
+
+    net_close(listener_fd)
+
+    let tokens_left = bucket_available(bucket, 0.0)
+    let log_entries = events_log(bus)
+    let events_seen = len(log_entries)
+    let auth_rejected = r1["response"]["status"]
+    let schema_rejected = r2["response"]["status"]
+    let ok_status = r3["response"]["status"]
+    let rate_limited = r4["response"]["status"]
+    let schema_ok = r3["json"]["schema_ok"] == true
+    let total_ok = r3["json"]["total"] == 150.0
+    let service_ok = loopback_ok and cidr_ok and ok_status == 200 and r3["response"]["headers"]["x-content-type-options"] == "nosniff"
+    let all_ok = service_ok and auth_rejected == 401 and schema_rejected == 400 and rate_limited == 429 and schema_ok and total_ok and events_seen == 1 and tokens_left == 0.0
+
+    print("log=" + r1["log"])
+    print("log=" + r2["log"])
+    print("log=" + r3["log"])
+    print("log=" + r4["log"])
+    print("service_ok=" + str(service_ok))
+    print("status=" + str(ok_status))
+    print("auth_rejected=" + str(auth_rejected))
+    print("schema_rejected=" + str(schema_rejected))
+    print("rate_limited=" + str(rate_limited))
+    print("schema_ok=" + str(schema_ok))
+    print("order_total=" + str(r3["json"]["total"]))
+    print("events_seen=" + str(events_seen))
+    print("tokens_left=" + str(tokens_left))
+    print("all_ok=" + str(all_ok))
+
+    if not all_ok {
+        proc_exit(EXIT_ERR)
+    }
+    proc_exit(EXIT_OK)
+}
+
+main()

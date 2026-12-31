@@ -1,0 +1,181 @@
+// examples/search_api_demo.pn — Mini documentation search engine combining search, schema,
+// layered config with env overrides, JSON serialization, score statistics, and ASCII tables.
+
+import { search_new, search_index, search_query } from "../std/search"
+import { schema_validate } from "../std/schema"
+import { config_merge, config_from_env_overrides, config_get_path } from "../std/config"
+import { stringify, parse } from "../std/json"
+import { stats_mean, stats_median, stats_min, stats_max, stats_stddev } from "../std/stats"
+import { table_render_ascii } from "../std/table"
+
+fn main() {
+    let base_cfg = {
+        "engine": {
+            "name": "pano-docs-search",
+            "max_results": 3,
+            "min_score": 1,
+        },
+        "api": {
+            "version": "1.0",
+        },
+    }
+    let tuned_cfg = config_merge(base_cfg, {"engine": {"max_results": 5}})
+    let env_map = {
+        "SEARCH_ENGINE__MAX_RESULTS": 4,
+        "SEARCH_ENGINE__MIN_SCORE": 1,
+    }
+    let cfg = config_from_env_overrides(tuned_cfg, env_map, "SEARCH_")
+    let engine_name = str(config_get_path(cfg, "engine.name", "search"))
+    let max_results = int(config_get_path(cfg, "engine.max_results", 3))
+    let min_score = int(config_get_path(cfg, "engine.min_score", 1))
+    let api_version = str(config_get_path(cfg, "api.version", "1.0"))
+
+    let doc_schema = {
+        "type": "dict",
+        "required": ["id", "title", "category", "body"],
+        "fields": {
+            "id": {"type": "string", "min_len": 2},
+            "title": {"type": "string", "min_len": 3},
+            "category": {"type": "string", "enum_values": ["net", "data", "security", "ops"]},
+            "body": {"type": "string", "min_len": 10},
+        },
+    }
+
+    let raw_docs = [
+        {
+            "id": "doc-http",
+            "title": "HTTP Socket Guide",
+            "category": "net",
+            "body": "Build HTTP server and HTTP client over TCP socket loopback using std net and http helpers.",
+        },
+        {
+            "id": "doc-tcp",
+            "title": "TCP Transport Basics",
+            "category": "net",
+            "body": "Low level TCP socket listen accept connect read write and poll ready calls.",
+        },
+        {
+            "id": "doc-search",
+            "title": "Search Index Guide",
+            "category": "data",
+            "body": "Inverted index tokenization and term frequency search ranking for documentation search.",
+        },
+        {
+            "id": "doc-schema",
+            "title": "Schema Validation Guide",
+            "category": "security",
+            "body": "Validate JSON payloads with required fields, numeric bounds, enums, and regex patterns.",
+        },
+        {
+            "id": "doc-invalid",
+            "title": "",
+            "category": "ops",
+            "body": "Malformed doc missing a valid title should be rejected before indexing.",
+        },
+    ]
+
+    let idx = search_new()
+    var docs_by_id = {}
+    var docs_indexed = 0
+    var docs_rejected = 0
+
+    var di = 0
+    while di < len(raw_docs) {
+        let doc = raw_docs[di]
+        let check = schema_validate(doc, doc_schema)
+        if check["ok"] {
+            let doc_id = doc["id"]
+            docs_by_id[doc_id] = doc
+            search_index(idx, doc_id, doc["title"] + " " + doc["body"])
+            docs_indexed = docs_indexed + 1
+        } else {
+            docs_rejected = docs_rejected + 1
+        }
+        di = di + 1
+    }
+
+    let primary_query = "http socket tcp"
+    let raw_hits = search_query(idx, primary_query)
+    var hits = []
+    var scores = []
+    var rows = []
+    var hi = 0
+    while hi < len(raw_hits) and len(hits) < max_results {
+        let hit = raw_hits[hi]
+        let score = int(hit["score"])
+        if score >= min_score {
+            let id = str(hit["id"])
+            let doc = docs_by_id[id]
+            hits.push({
+                "id": id,
+                "title": doc["title"],
+                "category": doc["category"],
+                "score": score,
+            })
+            scores.push(float(score))
+            rows.push([str(len(hits)), id, doc["category"], doc["title"], str(score)])
+        }
+        hi = hi + 1
+    }
+
+    let mean_score = stats_mean(scores)
+    let median_score = stats_median(scores)
+    let min_sc = stats_min(scores)
+    let max_sc = stats_max(scores)
+    let stddev_score = stats_stddev(scores)
+
+    let secondary_hits = search_query(idx, "search index ranking")
+    let tertiary_hits = search_query(idx, "json schema")
+
+    var top_doc = ""
+    if len(hits) > 0 {
+        top_doc = hits[0]["id"]
+    }
+    var secondary_top = ""
+    if len(secondary_hits) > 0 {
+        secondary_top = str(secondary_hits[0]["id"])
+    }
+    var tertiary_top = ""
+    if len(tertiary_hits) > 0 {
+        tertiary_top = str(tertiary_hits[0]["id"])
+    }
+
+    let response_obj = {
+        "engine": engine_name,
+        "version": api_version,
+        "query": primary_query,
+        "hits": hits,
+        "stats": {
+            "mean": mean_score,
+            "median": median_score,
+            "min": min_sc,
+            "max": max_sc,
+            "stddev": stddev_score,
+        },
+    }
+    let response_json = stringify(response_obj)
+    let decoded = parse(response_json)
+    let json_ok = decoded["query"] == primary_query and len(decoded["hits"]) == len(hits) and decoded["hits"][0]["id"] == top_doc
+
+    print("=== Documentation Search Engine ===")
+    print("engine=" + engine_name + " version=" + api_version + " max_results=" + str(max_results))
+    print("query=" + primary_query)
+    print(table_render_ascii(["Rank", "Doc ID", "Category", "Title", "Score"], rows))
+    print("")
+    print("score_mean=" + str(mean_score))
+    print("score_median=" + str(median_score))
+    print("score_min=" + str(min_sc))
+    print("score_max=" + str(max_sc))
+    print("score_stddev=" + str(stddev_score))
+    print("docs_indexed=" + str(docs_indexed))
+    print("docs_rejected=" + str(docs_rejected))
+    print("top_doc=" + top_doc)
+    print("secondary_top=" + secondary_top)
+    print("tertiary_top=" + tertiary_top)
+    print("json_roundtrip_ok=" + str(json_ok))
+
+    let all_ok = docs_indexed == 4 and docs_rejected == 1 and top_doc == "doc-http" and secondary_top == "doc-search" and tertiary_top == "doc-schema" and max_sc >= min_sc and json_ok
+    print("all_ok=" + str(all_ok))
+}
+
+main()

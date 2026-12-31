@@ -1,0 +1,141 @@
+// compiler/pkg_cli.pn — Built-in SHA-256 package manifest & lockfile CLI (`pano pkg`).
+
+import { sha256_hex } from "../std/sha256"
+import { mj_dump, mj_parse } from "./mcp"
+
+fn pkc_join(dir: string, name: string) -> string {
+    if dir == "." or len(dir) == 0 { return name }
+    if ends_with(dir, "/") { return dir + name }
+    return dir + "/" + name
+}
+
+fn pkc_sort_strings(items: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) { out.push(items[i]); i++ }
+    var a = 0
+    while a < len(out) {
+        var b = a + 1
+        while b < len(out) {
+            if out[b] < out[a] {
+                let tmp = out[a]
+                out[a] = out[b]
+                out[b] = tmp
+            }
+            b++
+        }
+        a++
+    }
+    return out
+}
+
+fn pkc_init(argv: any) -> int {
+    var name = "pano-app"
+    if len(argv) >= 3 { name = argv[2] }
+    let manifest_path = "pano.toml"
+    if file_exists(manifest_path) {
+        print("error: " + manifest_path + " already exists")
+        return 1
+    }
+    let content = "[package]\nname = \"" + name + "\"\nversion = \"0.1.0\"\nentry = \"main.pn\"\n\n[dependencies]\n"
+    write_file(manifest_path, content)
+    print("created " + manifest_path + " for package '" + name + "'")
+    return 0
+}
+
+fn pkc_hash(argv: any) -> int {
+    if len(argv) < 3 {
+        print("usage: pano pkg hash <file>")
+        return 2
+    }
+    let fpath = argv[2]
+    if not file_exists(fpath) {
+        print("error: file not found: " + fpath)
+        return 1
+    }
+    let data = read_file(fpath)
+    print(sha256_hex(data) + "  " + fpath)
+    return 0
+}
+
+fn pkc_lock(argv: any) -> int {
+    var target_dir = "."
+    var lock_path = "pano.lock.json"
+    if len(argv) >= 3 { target_dir = argv[2] }
+    if len(argv) >= 4 { lock_path = argv[3] }
+    let entries = pkc_sort_strings(list_dir(target_dir))
+    var files = {}
+    var count = 0
+    var i = 0
+    while i < len(entries) {
+        let entry = entries[i]
+        if ends_with(entry, ".pn") {
+            let full = pkc_join(target_dir, entry)
+            let data = read_file(full)
+            files[full] = {"sha256": sha256_hex(data), "bytes": fs_size(full)}
+            count++
+        }
+        i++
+    }
+    let lock_obj = {"version": 1, "directory": target_dir, "files": files}
+    write_file(lock_path, mj_dump(lock_obj) + "\n")
+    print("wrote " + lock_path + " (" + str(count) + " file(s) locked)")
+    return 0
+}
+
+fn pkc_verify(argv: any) -> int {
+    var lock_path = "pano.lock.json"
+    if len(argv) >= 3 { lock_path = argv[2] }
+    if not file_exists(lock_path) {
+        print("error: lockfile not found: " + lock_path)
+        return 1
+    }
+    let raw = read_file(lock_path)
+    var lock_obj = null
+    try {
+        lock_obj = mj_parse(raw)
+    } catch e {
+        print("error: invalid JSON in " + lock_path)
+        return 1
+    }
+    if type_of(lock_obj) != "dict" or not lock_obj.has("files") {
+        print("error: malformed lockfile: " + lock_path)
+        return 1
+    }
+    let files = lock_obj["files"]
+    var ok_count = 0
+    var bad_count = 0
+    for fpath in files {
+        let meta = files[fpath]
+        if not file_exists(fpath) {
+            print("MISSING " + fpath)
+            bad_count++
+            continue
+        }
+        let actual = sha256_hex(read_file(fpath))
+        if actual == meta["sha256"] {
+            ok_count++
+        } else {
+            print("MISMATCH " + fpath + " (expected " + meta["sha256"] + ", got " + actual + ")")
+            bad_count++
+        }
+    }
+    print("verified " + lock_path + ": " + str(ok_count) + " ok, " + str(bad_count) + " failed")
+    if bad_count > 0 { return 1 }
+    return 0
+}
+
+export fn run_pkg_cli(argv: any) -> int {
+    if len(argv) < 2 {
+        print("usage: pano pkg <init [name] | hash <file> | lock [dir] [lockfile] | verify [lockfile]>")
+        return 2
+    }
+    let sub = argv[1]
+    if sub == "init" { return pkc_init(argv) }
+    if sub == "hash" { return pkc_hash(argv) }
+    if sub == "lock" { return pkc_lock(argv) }
+    if sub == "verify" { return pkc_verify(argv) }
+    print("error: unknown pkg subcommand '" + sub + "'")
+    print("usage: pano pkg <init [name] | hash <file> | lock [dir] [lockfile] | verify [lockfile]>")
+    return 2
+}

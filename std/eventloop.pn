@@ -1,0 +1,129 @@
+// std/eventloop.pn — Pure-Pano multi-fd event loop and timer queue helper.
+//
+// Tracks registered file descriptors and timer deadlines using explicit
+// timestamps (such as `now()`). Because this module is pure state-machine
+// logic, it compiles cleanly both before and after `tcp_poll_many` is promoted.
+//
+// Pairing with socket readiness polling:
+//   // Current runtime (`tcp_ready`):
+//   let entries = evloop_fds(loop)
+//   var ready = []
+//   var i = 0
+//   while i < len(entries) {
+//       if tcp_ready(entries[i]["fd"], 0) {
+//           ready.push(entries[i])
+//       }
+//       i = i + 1
+//   }
+//   let fired = evloop_due_timers(loop, now())
+//
+//   // Future runtime (`tcp_poll_many`):
+//   // Extract fd ints from `evloop_fds(loop)`, pass them to
+//   // `tcp_poll_many(fds, timeout_ms)`, and dispatch matching tags alongside
+//   // `evloop_due_timers(loop, now())`.
+
+fn evloop_sort_timers(items: any) -> any {
+    var sorted = []
+    var i = 0
+    while i < len(items) {
+        sorted.push(items[i])
+        i = i + 1
+    }
+    var j = 1
+    while j < len(sorted) {
+        let current = sorted[j]
+        let cur_time = float(current["fire_at_sec"])
+        var k = j - 1
+        while k >= 0 and float(sorted[k]["fire_at_sec"]) > cur_time {
+            sorted[k + 1] = sorted[k]
+            k = k - 1
+        }
+        sorted[k + 1] = current
+        j = j + 1
+    }
+    return sorted
+}
+
+export fn evloop_new() -> any {
+    return {"fds": [], "timers": []}
+}
+
+export fn evloop_add_fd(loop: any, fd: int, tag: string) {
+    let fds = loop["fds"]
+    var i = 0
+    while i < len(fds) {
+        if fds[i]["fd"] == fd {
+            fds[i]["tag"] = tag
+            return
+        }
+        i = i + 1
+    }
+    fds.push({"fd": fd, "tag": tag})
+}
+
+export fn evloop_remove_fd(loop: any, fd: int) -> bool {
+    let fds = loop["fds"]
+    var next_fds = []
+    var removed = false
+    var i = 0
+    while i < len(fds) {
+        if fds[i]["fd"] == fd {
+            removed = true
+        } else {
+            next_fds.push(fds[i])
+        }
+        i = i + 1
+    }
+    loop["fds"] = next_fds
+    return removed
+}
+
+export fn evloop_fds(loop: any) -> any {
+    let fds = loop["fds"]
+    var copy = []
+    var i = 0
+    while i < len(fds) {
+        let entry = fds[i]
+        copy.push({"fd": entry["fd"], "tag": entry["tag"]})
+        i = i + 1
+    }
+    return copy
+}
+
+export fn evloop_add_timer(loop: any, id: string, fire_at_sec: float, label: string) {
+    let timers = loop["timers"]
+    let deadline = float(fire_at_sec)
+    var i = 0
+    while i < len(timers) {
+        if timers[i]["id"] == id {
+            timers[i]["fire_at_sec"] = deadline
+            timers[i]["label"] = label
+            return
+        }
+        i = i + 1
+    }
+    timers.push({"id": id, "fire_at_sec": deadline, "label": label})
+}
+
+export fn evloop_due_timers(loop: any, now_sec: float) -> any {
+    let cutoff = float(now_sec)
+    let timers = loop["timers"]
+    var due = []
+    var remaining = []
+    var i = 0
+    while i < len(timers) {
+        let timer = timers[i]
+        if float(timer["fire_at_sec"]) <= cutoff {
+            due.push(timer)
+        } else {
+            remaining.push(timer)
+        }
+        i = i + 1
+    }
+    loop["timers"] = remaining
+    return evloop_sort_timers(due)
+}
+
+export fn evloop_pending_count(loop: any) -> int {
+    return len(loop["fds"]) + len(loop["timers"])
+}

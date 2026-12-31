@@ -1,0 +1,145 @@
+// examples/cron_scheduler_demo.pn — Job scheduler simulation combining cron, FSM, events,
+// pipeline aggregations, ASCII table rendering, and Prometheus metrics export.
+
+import { cron_parse, cron_matches } from "../std/cron"
+import { fsm_new, fsm_allow, fsm_can, fsm_send, fsm_state, fsm_history } from "../std/fsm"
+import { events_new, events_subscribe, events_publish, events_log } from "../std/events"
+import { pipe_running_total, pipe_moving_avg, pipe_group_by_key } from "../std/pipeline"
+import { table_render_ascii } from "../std/table"
+import { metrics_new, metrics_inc, metrics_set_gauge, metrics_observe, metrics_export_prom } from "../std/metrics"
+
+fn create_job_fsm() -> any {
+    let m = fsm_new("queued")
+    fsm_allow(m, "queued", "start", "running")
+    fsm_allow(m, "running", "finish", "done")
+    fsm_allow(m, "running", "fail", "failed")
+    return m
+}
+
+fn main() {
+    let jobs = [
+        {"name": "backup_db", "expr": "0 */2 * * *", "duration_ms": 420},
+        {"name": "sync_index", "expr": "*/15 9-17 * * 1-5", "duration_ms": 110},
+        {"name": "weekly_report", "expr": "30 8 * * 1", "duration_ms": 280},
+    ]
+
+    let timestamps = [
+        {"label": "Mon 08:00", "min": 0, "hour": 8, "dom": 6, "month": 1, "dow": 1},
+        {"label": "Mon 08:30", "min": 30, "hour": 8, "dom": 6, "month": 1, "dow": 1},
+        {"label": "Mon 09:15", "min": 15, "hour": 9, "dom": 6, "month": 1, "dow": 1},
+        {"label": "Mon 10:00", "min": 0, "hour": 10, "dom": 6, "month": 1, "dow": 1},
+        {"label": "Sun 10:00", "min": 0, "hour": 10, "dom": 12, "month": 1, "dow": 0},
+    ]
+
+    // Pre-validate all cron expressions via cron_parse.
+    var parsed_ok = true
+    var pi = 0
+    while pi < len(jobs) {
+        let spec = cron_parse(jobs[pi]["expr"])
+        if len(spec["minute"]) == 0 or len(spec["hour"]) == 0 {
+            parsed_ok = false
+        }
+        pi = pi + 1
+    }
+
+    let bus = events_new()
+    events_subscribe(bus, "job.*", "scheduler_audit")
+    let reg = metrics_new()
+
+    var rows = []
+    var run_records = []
+    var run_durations = []
+    var fsm_all_ok = true
+
+    var ti = 0
+    while ti < len(timestamps) {
+        let ts = timestamps[ti]
+        var ji = 0
+        while ji < len(jobs) {
+            let job = jobs[ji]
+            let fired = cron_matches(job["expr"], ts["min"], ts["hour"], ts["dom"], ts["month"], ts["dow"])
+            if fired {
+                let m = create_job_fsm()
+                let can_start = fsm_can(m, "start")
+                let started = fsm_send(m, "start")
+                let finished = fsm_send(m, "finish")
+                let final_state = fsm_state(m)
+                let hist = fsm_history(m)
+                let lifecycle_ok = can_start and started and finished and final_state == "done" and len(hist) == 3
+                if not lifecycle_ok {
+                    fsm_all_ok = false
+                }
+
+                let dur = int(job["duration_ms"])
+                run_durations.push(dur)
+                run_records.push({"job": job["name"], "at": ts["label"], "duration_ms": dur})
+
+                let matched_handlers = events_publish(bus, "job.completed", {
+                    "job": job["name"],
+                    "at": ts["label"],
+                    "state": final_state,
+                    "duration_ms": dur,
+                })
+                if len(matched_handlers) != 1 {
+                    fsm_all_ok = false
+                }
+
+                metrics_inc(reg, "scheduler_jobs_total", 1)
+                metrics_observe(reg, "scheduler_job_duration_ms", dur)
+
+                rows.push([
+                    ts["label"],
+                    job["name"],
+                    job["expr"],
+                    hist.join("->"),
+                    str(dur) + "ms",
+                ])
+            }
+            ji = ji + 1
+        }
+        ti = ti + 1
+    }
+
+    let jobs_triggered = len(run_durations)
+    metrics_set_gauge(reg, "scheduler_last_batch_runs", jobs_triggered)
+
+    let running_totals = pipe_running_total(run_durations)
+    let moving_avgs = pipe_moving_avg(run_durations, 3)
+    let grouped = pipe_group_by_key(run_records, "job")
+    let event_count = len(events_log(bus))
+    let prom = metrics_export_prom(reg)
+
+    var last_total = 0
+    if len(running_totals) > 0 {
+        last_total = running_totals[len(running_totals) - 1]
+    }
+    var last_mavg = 0.0
+    if len(moving_avgs) > 0 {
+        last_mavg = moving_avgs[len(moving_avgs) - 1]
+    }
+
+    print("=== Cron Scheduler Simulation ===")
+    let headers = ["Timestamp", "Job", "Cron", "FSM", "Duration"]
+    print(table_render_ascii(headers, rows))
+    print("")
+    print("=== Prometheus Metrics ===")
+    print(trim(prom))
+    print("")
+
+    let prom_ok = index_of(prom, "scheduler_jobs_total 6.0") >= 0 or index_of(prom, "scheduler_jobs_total 6") >= 0
+    let backup_runs = len(grouped["backup_db"])
+    let sync_runs = len(grouped["sync_index"])
+    let report_runs = len(grouped["weekly_report"])
+    let all_ok = parsed_ok and fsm_all_ok and jobs_triggered == 6 and event_count == 6 and last_total == 1760 and backup_runs == 3 and sync_runs == 2 and report_runs == 1 and prom_ok
+
+    print("jobs_triggered=" + str(jobs_triggered))
+    print("events_published=" + str(event_count))
+    print("total_duration_ms=" + str(last_total))
+    print("moving_avg_last=" + str(last_mavg))
+    print("backup_runs=" + str(backup_runs))
+    print("sync_runs=" + str(sync_runs))
+    print("report_runs=" + str(report_runs))
+    print("all_ok=" + str(all_ok))
+}
+
+main()

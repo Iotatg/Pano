@@ -1,0 +1,68 @@
+// std/temp.pn — Temporary path generation and safe temp file lifecycle helpers.
+
+let TEMP_HEX_DIGITS = "0123456789abcdef"
+
+fn temp_trim_trailing_slash(dir_path: string) -> string {
+    var out = dir_path
+    while len(out) > 1 and ends_with(out, "/") {
+        out = substring(out, 0, len(out) - 1)
+    }
+    return out
+}
+
+fn temp_normalize_ext(ext: string) -> string {
+    if ext == "" {
+        return ""
+    }
+    if starts_with(ext, ".") {
+        return ext
+    }
+    return "." + ext
+}
+
+fn temp_hex_byte(b: int) -> string {
+    let v = bit_and(b, 255)
+    return TEMP_HEX_DIGITS[bit_shr(v, 4)] + TEMP_HEX_DIGITS[bit_and(v, 15)]
+}
+
+export fn temp_token(n_bytes: int) -> string {
+    if n_bytes <= 0 {
+        return ""
+    }
+    let raw = random_bytes(n_bytes)
+    var out = ""
+    var i = 0
+    while i < len(raw) {
+        out = out + temp_hex_byte(raw[i])
+        i = i + 1
+    }
+    return out
+}
+
+export fn temp_path(prefix: string, ext: string) -> string {
+    let base_raw = getenv_or("TMPDIR", "/tmp")
+    var base = temp_trim_trailing_slash(base_raw)
+    if base == "" {
+        base = "/tmp"
+    }
+    return base + "/" + prefix + temp_token(8) + temp_normalize_ext(ext)
+}
+
+export fn temp_write(prefix: string, ext: string, content: string) -> string {
+    let path = temp_path(prefix, ext)
+    write_file(path, content)
+    return path
+}
+
+export fn temp_cleanup(paths: any) -> int {
+    var removed = 0
+    var i = 0
+    while i < len(paths) {
+        let p = paths[i]
+        if file_exists(p) and fs_remove(p) {
+            removed = removed + 1
+        }
+        i = i + 1
+    }
+    return removed
+}

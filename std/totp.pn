@@ -1,0 +1,118 @@
+// std/totp.pn — Pure-Pano RFC 4226 HOTP and RFC 6238 TOTP (HMAC-SHA256 mode).
+// NOTE: Uses HMAC-SHA256 (`hmac_sha256_bytes` from std/sha256.pn) per RFC 6238
+// SHA-256 test vectors, matching Pano's built-in SHA-256 module.
+// For SHA-256 mode, configure authenticator apps/verifiers with algorithm=SHA256.
+
+import { hmac_sha256_bytes } from "./sha256"
+import { timing_safe_eq } from "./crypto"
+
+fn totp_base32_val(ch: string) -> int {
+    let c = ord(ch)
+    if c >= 65 and c <= 90 { return c - 65 }
+    if c >= 50 and c <= 55 { return c - 24 }
+    return -1
+}
+
+fn totp_pow10(n: int) -> int {
+    var result = 1
+    var i = 0
+    while i < n {
+        result = result * 10
+        i = i + 1
+    }
+    return result
+}
+
+fn totp_pad_left_zeros(text: string, width: int) -> string {
+    var out = text
+    while len(out) < width {
+        out = "0" + out
+    }
+    return out
+}
+
+fn totp_counter_bytes(counter: int) -> any {
+    var out = []
+    var shift = 56
+    while shift >= 0 {
+        out.push(bit_and(bit_shr(counter, shift), 255))
+        shift = shift - 8
+    }
+    return out
+}
+
+export fn totp_base32_decode(encoded: string) -> any {
+    let src = upper(encoded)
+    var out = []
+    var buffer = 0
+    var bits = 0
+    var i = 0
+    let n = len(src)
+    while i < n {
+        let ch = src[i]
+        if ch == "=" or ch == " " or ch == "\t" or ch == "\r" or ch == "\n" or ch == "-" {
+            i = i + 1
+            continue
+        }
+        let val = totp_base32_val(ch)
+        if val < 0 {
+            throw "totp_base32_decode: invalid base32 character"
+        }
+        buffer = bit_or(bit_shl(buffer, 5), val)
+        bits = bits + 5
+        if bits >= 8 {
+            bits = bits - 8
+            out.push(bit_and(bit_shr(buffer, bits), 255))
+            buffer = bit_and(buffer, bit_shl(1, bits) - 1)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn totp_code_sha256(secret_bytes: any, counter: int, digits: int) -> string {
+    if digits < 1 or digits > 10 {
+        throw "totp_code_sha256: digits must be between 1 and 10"
+    }
+    let msg = totp_counter_bytes(counter)
+    let mac = hmac_sha256_bytes(secret_bytes, msg)
+    let offset = bit_and(mac[len(mac) - 1], 15)
+    let b0 = bit_shl(bit_and(mac[offset], 127), 24)
+    let b1 = bit_shl(bit_and(mac[offset + 1], 255), 16)
+    let b2 = bit_shl(bit_and(mac[offset + 2], 255), 8)
+    let b3 = bit_and(mac[offset + 3], 255)
+    let bin_code = bit_or(bit_or(b0, b1), bit_or(b2, b3))
+    let modulus = totp_pow10(digits)
+    let value = bin_code % modulus
+    return totp_pad_left_zeros(str(value), digits)
+}
+
+export fn totp_now_sha256(secret_bytes: any, epoch_sec: int, step_sec: int, digits: int) -> string {
+    if step_sec <= 0 {
+        throw "totp_now_sha256: step_sec must be positive"
+    }
+    let counter = epoch_sec div step_sec
+    return totp_code_sha256(secret_bytes, counter, digits)
+}
+
+export fn totp_verify_sha256(secret_bytes: any, code: string, epoch_sec: int, step_sec: int, window: int, digits: int) -> bool {
+    if step_sec <= 0 or digits < 1 or digits > 10 or len(code) != digits {
+        return false
+    }
+    var win = window
+    if win < 0 { win = 0 }
+    let base_counter = epoch_sec div step_sec
+    var matched = false
+    var delta = 0 - win
+    while delta <= win {
+        let candidate_counter = base_counter + delta
+        if candidate_counter >= 0 {
+            let expected = totp_code_sha256(secret_bytes, candidate_counter, digits)
+            if timing_safe_eq(expected, code) {
+                matched = true
+            }
+        }
+        delta = delta + 1
+    }
+    return matched
+}
