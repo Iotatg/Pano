@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.7.0] - 2026-12-31
+
+### Added
+- **`std/bloom.pn`:** adds `bloom_clear`, `bloom_popcount` (Kernighan bit
+  count), `bloom_fill_ratio`, and `bloom_union`.
+- **`std/ordered_map.pn`:** adds `omap_len`, `omap_has`, and `omap_remove`, and
+  simplifies `omap_keys` with slicing (`m["keys"][:]`).
+- **Tests:** `tests/test_v370.pn`.
+
 ## [3.6.0] - 2026-12-31
 
 ### Added

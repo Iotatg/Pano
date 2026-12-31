@@ -1,0 +1,35 @@
+// tests/test_v370.pn — Pano v3.7.0 tests: bloom union/popcount/fill/clear & ordered_map has/remove/len.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { bloom_new, bloom_add, bloom_might_contain, bloom_union, bloom_popcount, bloom_fill_ratio, bloom_clear } from "../std/bloom"
+import { omap_new, omap_set, omap_get, omap_has, omap_remove, omap_len, omap_keys, omap_range } from "../std/ordered_map"
+
+let s = new_suite("pano-v3.7.0")
+
+// 1. Bloom filter union, popcount, fill ratio & clear
+let b1 = bloom_new(256, 3)
+let b2 = bloom_new(256, 3)
+bloom_add(b1, "alpha")
+bloom_add(b2, "beta")
+let bu = bloom_union(b1, b2)
+assert_true(s, "bloom_union has alpha", bloom_might_contain(bu, "alpha"))
+assert_true(s, "bloom_union has beta", bloom_might_contain(bu, "beta"))
+assert_true(s, "bloom_popcount > 0", bloom_popcount(bu) > 0)
+assert_true(s, "bloom_fill_ratio bounded", bloom_fill_ratio(bu) > 0.0 and bloom_fill_ratio(bu) < 1.0)
+bloom_clear(b1)
+assert_eq(s, "bloom_clear popcount 0", bloom_popcount(b1), 0)
+
+// 2. Ordered map has, remove, len & slice keys
+let m = omap_new()
+omap_set(m, 30, "thirty")
+omap_set(m, 10, "ten")
+omap_set(m, 20, "twenty")
+assert_eq(s, "omap_len 3", omap_len(m), 3)
+assert_true(s, "omap_has 20", omap_has(m, 20))
+assert_true(s, "omap_remove 20", omap_remove(m, 20))
+assert_true(s, "omap_remove missing false", not omap_remove(m, 999))
+assert_true(s, "omap_has 20 false", not omap_has(m, 20))
+assert_eq(s, "omap_keys sorted", omap_keys(m).join(","), "10,30")
+assert_eq(s, "omap_range", len(omap_range(m, 10, 30)), 2)
+
+report(s)

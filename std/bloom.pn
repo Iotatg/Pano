@@ -93,3 +93,47 @@ export fn bloom_might_contain(bf: any, item: any) -> bool {
     }
     return true
 }
+
+export fn bloom_clear(bf: any) {
+    let bits = bf["bits"]
+    var i = 0
+    while i < len(bits) {
+        bits[i] = 0
+        i = i + 1
+    }
+}
+
+export fn bloom_popcount(bf: any) -> int {
+    let bits = bf["bits"]
+    var count = 0
+    var i = 0
+    while i < len(bits) {
+        var w = bit_and(bits[i], BLOOM_MASK32)
+        while w != 0 {
+            w = bit_and(w, w - 1)
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+export fn bloom_fill_ratio(bf: any) -> float {
+    return float(bloom_popcount(bf)) / float(bf["size_bits"])
+}
+
+export fn bloom_union(a: any, b: any) -> any {
+    if a["size_bits"] != b["size_bits"] or a["num_hashes"] != b["num_hashes"] {
+        throw "bloom_union: filter parameters must match"
+    }
+    let out = bloom_new(a["size_bits"], a["num_hashes"])
+    let ab = a["bits"]
+    let bb = b["bits"]
+    let ob = out["bits"]
+    var i = 0
+    while i < len(ab) {
+        ob[i] = bit_or(ab[i], bb[i])
+        i = i + 1
+    }
+    return out
+}

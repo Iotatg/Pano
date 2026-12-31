@@ -49,14 +49,29 @@ export fn omap_get(m: any, key: any) -> any {
 }
 
 export fn omap_keys(m: any) -> any {
+    return m["keys"][:]
+}
+
+export fn omap_len(m: any) -> int {
+    return len(m["keys"])
+}
+
+export fn omap_has(m: any, key: any) -> bool {
     let keys = m["keys"]
-    var out = []
-    var i = 0
-    while i < len(keys) {
-        out.push(keys[i])
-        i = i + 1
+    let idx = omap_lower_bound(keys, key)
+    return idx < len(keys) and keys[idx] == key
+}
+
+export fn omap_remove(m: any, key: any) -> bool {
+    let keys = m["keys"]
+    let vals = m["vals"]
+    let idx = omap_lower_bound(keys, key)
+    if idx >= len(keys) or keys[idx] != key {
+        return false
     }
-    return out
+    keys.remove(idx)
+    vals.remove(idx)
+    return true
 }
 
 // Returns sorted list of {"key": k, "val": v} entries with lo <= k <= hi.
