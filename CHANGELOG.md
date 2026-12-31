@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.3.0] - 2026-12-31
+
+### Added
+- **`std/template.pn`:** adds `{{#each items}}...{{/each}}` loops (with
+  `{{this}}`, `{{@index}}`, and dict-field bindings), switches rendering to O(N)
+  chunked joining, and uses native slicing.
+- **`std/url.pn`:** converts `percent_encode` to O(N) chunked joining.
+- **Tests:** `tests/test_v430.pn`.
+
 ## [4.2.0] - 2026-12-31
 
 ### Added

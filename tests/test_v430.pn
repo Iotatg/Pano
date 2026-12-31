@@ -1,0 +1,28 @@
+// tests/test_v430.pn — Pano v4.3.0 tests: template {{#each}} loops (O(N)) & percent_encode O(N).
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { template_render } from "../std/template"
+import { percent_encode, percent_decode } from "../std/url"
+
+let s = new_suite("pano-v4.3.0")
+
+// 1. Template {{#each}} over scalars, dicts, empty list & nested {{#if}}
+let scalars = template_render("{{#each items}}[{{@index}}:{{this}}]{{/each}}", {"items": ["a", "b", "c"]})
+assert_eq(s, "template each scalars", scalars, "[0:a][1:b][2:c]")
+
+let dicts = template_render("{{#each users}}{{name}}{{#if admin}}*{{/if}},{{/each}}", {
+    "users": [
+        {"name": "Ada", "admin": true},
+        {"name": "Bob", "admin": false}
+    ]
+})
+assert_eq(s, "template each dicts + if", dicts, "Ada*,Bob,")
+
+let empty = template_render("pre{{#each items}}{{this}}{{/each}}post", {"items": []})
+assert_eq(s, "template each empty", empty, "prepost")
+
+// 2. O(N) percent_encode roundtrip
+let enc = percent_encode("hello world/a+b=é")
+assert_eq(s, "percent_decode roundtrip", percent_decode(enc), "hello world/a+b=é")
+
+report(s)

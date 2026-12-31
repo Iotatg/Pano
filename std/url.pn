@@ -57,18 +57,20 @@ fn url_find_last(text: string, needle: string) -> int {
 
 export fn percent_encode(text: string) -> string {
     let bytes = utf8_bytes(text)
-    var out = ""
+    var parts = []
     var i = 0
     while i < len(bytes) {
         let b = bytes[i]
         if url_is_unreserved(b) {
-            out = out + chr(b)
+            parts.push(chr(b))
         } else {
-            out = out + "%" + url_hex_digit(bit_shr(b, 4)) + url_hex_digit(b)
+            parts.push("%")
+            parts.push(url_hex_digit(bit_shr(b, 4)))
+            parts.push(url_hex_digit(b))
         }
         i = i + 1
     }
-    return out
+    return parts.join("")
 }
 
 export fn percent_decode(encoded: string) -> string {

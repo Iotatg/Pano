@@ -59,62 +59,92 @@ fn template_find_tag_close(tpl: string, start: int, n: int) -> int {
     return -1
 }
 
-fn template_exec(tpl: string, pos: int, n: int, ctx: any, emit: bool, in_if: bool) -> any {
-    var out = ""
+fn template_exec(tpl: string, pos: int, n: int, ctx: any, emit: bool, mode: string) -> any {
+    var parts = []
     var i = pos
     while i < n {
         if tpl[i] == "{" and i + 1 < n and tpl[i + 1] == "{" {
             let close_pos = template_find_tag_close(tpl, i + 2, n)
             if close_pos < 0 {
                 if emit {
-                    out = out + substring(tpl, i, n)
+                    parts.push(tpl[i:n])
                 }
                 i = n
                 break
             }
-            let raw_tag = trim(substring(tpl, i + 2, close_pos))
+            let raw_tag = trim(tpl[i + 2:close_pos])
             i = close_pos + 2
 
             if starts_with(raw_tag, "#if ") or raw_tag == "#if" {
-                let cond_key = trim(substring(raw_tag, 3, len(raw_tag)))
+                let cond_key = trim(raw_tag[3:])
                 let cond_val = template_lookup(ctx, cond_key)
                 let cond_ok = emit and template_truthy(cond_val)
-                let res = template_exec(tpl, i, n, ctx, cond_ok, true)
+                let res = template_exec(tpl, i, n, ctx, cond_ok, "if")
                 if cond_ok {
-                    out = out + res["out"]
+                    parts.push(res["out"])
                 }
                 i = res["pos"]
                 if res["stopped"] == "else" {
                     let else_ok = emit and not template_truthy(cond_val)
-                    let res2 = template_exec(tpl, i, n, ctx, else_ok, true)
+                    let res2 = template_exec(tpl, i, n, ctx, else_ok, "if")
                     if else_ok {
-                        out = out + res2["out"]
+                        parts.push(res2["out"])
                     }
                     i = res2["pos"]
                 }
-            } else if raw_tag == "else" and in_if {
-                return {"out": out, "pos": i, "stopped": "else"}
-            } else if raw_tag == "/if" and in_if {
-                return {"out": out, "pos": i, "stopped": "endif"}
-            } else if raw_tag == "else" or raw_tag == "/if" {
+            } else if starts_with(raw_tag, "#each ") or raw_tag == "#each" {
+                let list_key = trim(raw_tag[5:])
+                let items = template_lookup(ctx, list_key)
+                let body_start = i
+                var after_each = i
+                if emit and type_of(items) == "array" and len(items) > 0 {
+                    var li = 0
+                    while li < len(items) {
+                        var item_ctx = {}
+                        if type_of(ctx) == "dict" {
+                            for ck in ctx { item_ctx[ck] = ctx[ck] }
+                        }
+                        let elem = items[li]
+                        if type_of(elem) == "dict" {
+                            for ek in elem { item_ctx[ek] = elem[ek] }
+                        }
+                        item_ctx["this"] = elem
+                        item_ctx["@index"] = li
+                        let lr = template_exec(tpl, body_start, n, item_ctx, true, "each")
+                        parts.push(lr["out"])
+                        after_each = lr["pos"]
+                        li = li + 1
+                    }
+                } else {
+                    let skip = template_exec(tpl, body_start, n, ctx, false, "each")
+                    after_each = skip["pos"]
+                }
+                i = after_each
+            } else if raw_tag == "else" and mode == "if" {
+                return {"out": parts.join(""), "pos": i, "stopped": "else"}
+            } else if raw_tag == "/if" and mode == "if" {
+                return {"out": parts.join(""), "pos": i, "stopped": "endif"}
+            } else if raw_tag == "/each" and mode == "each" {
+                return {"out": parts.join(""), "pos": i, "stopped": "endeach"}
+            } else if raw_tag == "else" or raw_tag == "/if" or raw_tag == "/each" {
                 continue
             } else if emit {
                 let val = template_lookup(ctx, raw_tag)
                 if val != null {
-                    out = out + template_to_str(val)
+                    parts.push(template_to_str(val))
                 }
             }
         } else {
             if emit {
-                out = out + tpl[i]
+                parts.push(tpl[i])
             }
             i = i + 1
         }
     }
-    return {"out": out, "pos": i, "stopped": "eof"}
+    return {"out": parts.join(""), "pos": i, "stopped": "eof"}
 }
 
 export fn template_render(tpl: string, ctx: any) -> string {
-    let res = template_exec(tpl, 0, len(tpl), ctx, true, false)
+    let res = template_exec(tpl, 0, len(tpl), ctx, true, "root")
     return res["out"]
 }
