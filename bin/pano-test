@@ -1213,6 +1213,25 @@ EOF
         fail "pano web examples/webgl_solar.pn build" "$(cat /tmp/pano_t_sol.log 2>/dev/null)"
     fi
     rm -f "$sol_html" "$sol_probe" /tmp/pano_t_sol.log /tmp/pano_t_sol_dom.html /tmp/pano_t_sol_chrome.log
+
+    shd_html="/tmp/pano_t_webgl_shadows.html"
+    shd_probe="/tmp/pano_t_webgl_shadows_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_shadows.pn" -o "$shd_html" >/tmp/pano_t_shd.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(1.2,0.016);var err=document.getElementById("pano-error");var fboOk=Boolean(pv_g_sh) ? (pv_g_sh.depth_fb>=0 ? (pv_g_sh.depth_tex>=0) : false) : false;var errOk=err ? (!err.textContent) : true;document.body.dataset.panoShdProbe=(fboOk ? (errOk ? "ok" : "err:"+err.textContent) : "no-fbo");}catch(e){document.body.dataset.panoShdProbe="exc:"+e}</script></body>#' "$shd_html" > "$shd_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$shd_probe" >/tmp/pano_t_shd_dom.html 2>/tmp/pano_t_shd_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_shd_dom.html \
+            && grep -q 'data-pano-shd-probe="ok"' /tmp/pano_t_shd_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_shd_dom.html; then
+            pass "headless Chrome WebGL2 24-bit depth shadow maps + 3x3 PCF (glErr=0)"
+        else
+            fail "headless Chrome WebGL2 shadow maps" "$(grep -oE 'data-pano-shd-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_shd_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_shadows.pn build" "$(cat /tmp/pano_t_shd.log 2>/dev/null)"
+    fi
+    rm -f "$shd_html" "$shd_probe" /tmp/pano_t_shd.log /tmp/pano_t_shd_dom.html /tmp/pano_t_shd_chrome.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

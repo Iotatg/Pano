@@ -3,6 +3,23 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [6.0.0] - 2026-12-31
+
+### Added
+- **Real-time WebGL2 24-bit depth shadow mapping (`runtime/pano_web.js`,
+  `compiler/web_runtime.pn`, `compiler/checker.pn`, `std/gl3d.pn`):**
+  - Added native `webgl_texture_depth(w, h)` (`DEPTH_COMPONENT24` / `UNSIGNED_INT`)
+    and `webgl_framebuffer_depth(tex)` (depth-only FBO with color draw/read disabled).
+  - Added `m4_ortho`, `shadow_depth_vertex_src`, `shadow_depth_fragment_src`,
+    `shadow_lit_vertex_src`, `shadow_lit_fragment_src` (3×3 PCF soft shadows with
+    slope-scaled bias and frustum guard), `shadow_init`, `shadow_begin`,
+    `shadow_cast`, `shadow_end`, and `shadow_draw` in `std/gl3d.pn`.
+- **Showcase (`examples/webgl_shadows.pn`):** sunlit courtyard with sweeping
+  1024×1024 3×3 PCF soft shadows across floor slab, pedestal, pillar, spinning
+  gold torus, cyan sphere, and orbiting green cube.
+- **Tests:** `m4_ortho` assertions in `tests/test_webgl.pn` and headless Chrome
+  WebGL2 shadow-map check (`glErr=0`) in `bin/pano-test`.
+
 ## [5.5.0] - 2026-12-31
 
 ### Added

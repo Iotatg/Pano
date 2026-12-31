@@ -2096,3 +2096,197 @@ export fn pbr_draw(pbr: any, gpu: any, model: array, view: array, proj: array, e
     webgl_draw_elements(GL_TRIANGLES, gpu["count"])
     return null
 }
+
+export fn m4_ortho(left: float, right: float, bottom: float, top: float, near: float, far: float) -> array {
+    let lr = 1.0 / (left - right)
+    let bt = 1.0 / (bottom - top)
+    let nf = 1.0 / (near - far)
+    return [
+        -2.0 * lr, 0.0, 0.0, 0.0,
+        0.0, -2.0 * bt, 0.0, 0.0,
+        0.0, 0.0, 2.0 * nf, 0.0,
+        (left + right) * lr, (top + bottom) * bt, (far + near) * nf, 1.0
+    ]
+}
+
+export fn shadow_depth_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 a_pos;",
+        "uniform mat4 u_model;",
+        "uniform mat4 u_light_vp;",
+        "void main() {",
+        "  gl_Position = u_light_vp * u_model * vec4(a_pos, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn shadow_depth_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "out vec4 frag;",
+        "void main() {",
+        "  frag = vec4(1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn shadow_lit_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 a_pos;",
+        "in vec3 a_norm;",
+        "uniform mat4 u_model;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "uniform mat4 u_light_vp;",
+        "out vec3 v_world;",
+        "out vec3 v_norm;",
+        "out vec4 v_light_pos;",
+        "void main() {",
+        "  vec4 wp = u_model * vec4(a_pos, 1.0);",
+        "  v_world = wp.xyz;",
+        "  mat3 nm = transpose(inverse(mat3(u_model)));",
+        "  v_norm = normalize(nm * a_norm);",
+        "  v_light_pos = u_light_vp * wp;",
+        "  gl_Position = u_proj * u_view * wp;",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn shadow_lit_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_norm;",
+        "in vec4 v_light_pos;",
+        "uniform sampler2D u_shadow_map;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_light_pos;",
+        "uniform vec3 u_light_color;",
+        "uniform vec3 u_albedo;",
+        "uniform float u_ambient;",
+        "uniform float u_texel;",
+        "out vec4 frag;",
+        "float calc_shadow(vec4 lp, vec3 n, vec3 l) {",
+        "  vec3 pc = lp.xyz / max(lp.w, 0.0001);",
+        "  pc = pc * 0.5 + 0.5;",
+        "  if (pc.z > 1.0 || pc.x < 0.0 || pc.x > 1.0 || pc.y < 0.0 || pc.y > 1.0) return 0.0;",
+        "  float bias = max(0.012 * (1.0 - max(dot(n, l), 0.0)), 0.0035);",
+        "  float cur = pc.z - bias;",
+        "  float sh = 0.0;",
+        "  for (int x = -1; x <= 1; x++) {",
+        "    for (int y = -1; y <= 1; y++) {",
+        "      float d = texture(u_shadow_map, pc.xy + vec2(float(x), float(y)) * u_texel).r;",
+        "      sh += (cur > d) ? 1.0 : 0.0;",
+        "    }",
+        "  }",
+        "  return sh / 9.0;",
+        "}",
+        "void main() {",
+        "  vec3 n = normalize(v_norm);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 l = normalize(u_light_pos - v_world);",
+        "  vec3 h = normalize(v + l);",
+        "  float ndl = max(dot(n, l), 0.0);",
+        "  float spec = pow(max(dot(n, h), 0.0), 42.0) * 0.45 * step(0.01, ndl);",
+        "  float shadow = calc_shadow(v_light_pos, n, l);",
+        "  vec3 hemi = mix(vec3(0.08, 0.09, 0.13), vec3(0.24, 0.28, 0.36), n.y * 0.5 + 0.5);",
+        "  vec3 amb = hemi * u_albedo * (0.65 + u_ambient);",
+        "  vec3 direct = u_light_color * (u_albedo * ndl + vec3(spec)) * (1.0 - shadow * 0.82);",
+        "  vec3 col = amb + direct;",
+        "  col = col / (col + vec3(0.95));",
+        "  col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));",
+        "  frag = vec4(col, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn shadow_init(map_size: int) -> any {
+    let sz = map_size
+    let tex = webgl_texture_depth(sz, sz)
+    let fb = webgl_framebuffer_depth(tex)
+    let dvs = webgl_shader(GL_VERTEX_SHADER, shadow_depth_vertex_src())
+    let dfs = webgl_shader(GL_FRAGMENT_SHADER, shadow_depth_fragment_src())
+    let dprog = webgl_program(dvs, dfs)
+    let lvs = webgl_shader(GL_VERTEX_SHADER, shadow_lit_vertex_src())
+    let lfs = webgl_shader(GL_FRAGMENT_SHADER, shadow_lit_fragment_src())
+    let lprog = webgl_program(lvs, lfs)
+    return {
+        "size": sz,
+        "texel": 1.0 / float(sz),
+        "depth_tex": tex,
+        "depth_fb": fb,
+        "d_prog": dprog,
+        "d_pos": webgl_attrib(dprog, "a_pos"),
+        "d_model": webgl_uniform(dprog, "u_model"),
+        "d_lvp": webgl_uniform(dprog, "u_light_vp"),
+        "l_prog": lprog,
+        "l_pos": webgl_attrib(lprog, "a_pos"),
+        "l_norm": webgl_attrib(lprog, "a_norm"),
+        "l_model": webgl_uniform(lprog, "u_model"),
+        "l_view": webgl_uniform(lprog, "u_view"),
+        "l_proj": webgl_uniform(lprog, "u_proj"),
+        "l_lvp": webgl_uniform(lprog, "u_light_vp"),
+        "l_smap": webgl_uniform(lprog, "u_shadow_map"),
+        "l_eye": webgl_uniform(lprog, "u_eye"),
+        "l_lpos": webgl_uniform(lprog, "u_light_pos"),
+        "l_lcol": webgl_uniform(lprog, "u_light_color"),
+        "l_alb": webgl_uniform(lprog, "u_albedo"),
+        "l_amb": webgl_uniform(lprog, "u_ambient"),
+        "l_texel": webgl_uniform(lprog, "u_texel")
+    }
+}
+
+export fn shadow_begin(sh: any) -> any {
+    webgl_bind_framebuffer(sh["depth_fb"])
+    webgl_clear_depth(1.0)
+    webgl_clear(GL_DEPTH_BUFFER_BIT)
+    webgl_enable(GL_DEPTH_TEST)
+    webgl_use_program(sh["d_prog"])
+    return null
+}
+
+export fn shadow_cast(sh: any, gpu: any, model: array, light_vp: array) -> any {
+    webgl_use_program(sh["d_prog"])
+    webgl_uniform_matrix4(sh["d_model"], model)
+    webgl_uniform_matrix4(sh["d_lvp"], light_vp)
+    webgl_bind_attrib(sh["d_pos"], gpu["pos"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    return null
+}
+
+export fn shadow_end(sh: any) -> any {
+    webgl_bind_framebuffer(-1)
+    return null
+}
+
+export fn shadow_draw(sh: any, gpu: any, model: array, view: array, proj: array, light_vp: array, eye: array, light_pos: array, light_color: array, albedo: array, ambient: float) -> any {
+    webgl_use_program(sh["l_prog"])
+    webgl_bind_texture(sh["depth_tex"], 0)
+    webgl_uniform1i(sh["l_smap"], 0)
+    webgl_uniform1f(sh["l_texel"], sh["texel"])
+    webgl_uniform_matrix4(sh["l_model"], model)
+    webgl_uniform_matrix4(sh["l_view"], view)
+    webgl_uniform_matrix4(sh["l_proj"], proj)
+    webgl_uniform_matrix4(sh["l_lvp"], light_vp)
+    webgl_uniform3f(sh["l_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(sh["l_lpos"], light_pos[0], light_pos[1], light_pos[2])
+    webgl_uniform3f(sh["l_lcol"], light_color[0], light_color[1], light_color[2])
+    webgl_uniform3f(sh["l_alb"], albedo[0], albedo[1], albedo[2])
+    webgl_uniform1f(sh["l_amb"], ambient)
+    webgl_bind_attrib(sh["l_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(sh["l_norm"], gpu["norm"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    return null
+}

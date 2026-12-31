@@ -1,0 +1,101 @@
+// examples/webgl_shadows.pn — Real-time WebGL2 24-bit depth shadow mapping with 3x3 PCF soft shadows.
+
+import { GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_CULL_FACE, GL_BACK } from "../std/webgl"
+import {
+    v3, m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y,
+    m4_perspective, m4_ortho, m4_look_at, camera_orbit,
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus,
+    render_init, render_upload, render_begin,
+    sky_init, sky_draw,
+    shadow_init, shadow_begin, shadow_cast, shadow_end, shadow_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D - PCF Shadow Maps", 960, 600)
+var g_sky = null
+var g_sh = null
+var g_floor = null
+var g_cube = null
+var g_torus = null
+var g_sphere = null
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_sh = shadow_init(1024)
+    g_floor = render_upload(g_r, mesh_plane(18.0))
+    g_cube = render_upload(g_r, mesh_cube())
+    g_torus = render_upload(g_r, mesh_torus(1.05, 0.32, 40, 20))
+    g_sphere = render_upload(g_r, mesh_sphere(0.85, 32, 18))
+    webgl_animate("frame")
+}
+
+var yaw = 0.72
+var pitch = 0.48
+var dist = 13.8
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let step = 1.1 * dt
+    if webgl_key_down("a") or webgl_key_down("arrowleft") { yaw = yaw - step }
+    if webgl_key_down("d") or webgl_key_down("arrowright") { yaw = yaw + step }
+    if webgl_key_down("w") or webgl_key_down("arrowup") { pitch = pitch + step }
+    if webgl_key_down("s") or webgl_key_down("arrowdown") { pitch = pitch - step }
+    if webgl_mouse_down() {
+        yaw = yaw - webgl_mouse_dx() * 0.008
+        pitch = pitch + webgl_mouse_dy() * 0.008
+    }
+    let wheel = webgl_wheel()
+    if wheel != 0.0 { dist = dist + wheel * 0.01 }
+    if pitch < 0.14 { pitch = 0.14 }
+    if pitch > 1.32 { pitch = 1.32 }
+    if dist < 5.0 { dist = 5.0 }
+    if dist > 22.0 { dist = 22.0 }
+
+    let sun_a = 0.75 + t * 0.25
+    let light_pos = v3(cos(sun_a) * 9.5, 8.2, sin(sun_a) * 9.5)
+    let light_col = v3(2.45, 2.08, 1.55)
+    let light_view = m4_look_at(light_pos, v3(0.0, 0.8, 0.0), v3(0.0, 1.0, 0.0))
+    let light_proj = m4_ortho(-9.5, 9.5, -9.5, 9.5, 1.0, 28.0)
+    let light_vp = m4_mul(light_proj, light_view)
+
+    let m_floor = m4_identity()
+    let m_pillar = m4_mul(m4_translate(-3.1, 2.0, -1.6), m4_scale(0.65, 2.0, 0.65))
+    let m_pedestal = m4_mul(m4_translate(0.0, 0.3, 0.0), m4_scale(1.45, 0.3, 1.45))
+    let m_torus = m4_mul(m4_translate(0.0, 2.15, 0.0), m4_mul(m4_rotate_y(t * 0.75), m4_rotate_x(0.55 + t * 0.35)))
+    let m_sphere = m4_translate(3.0, 0.85, 0.9)
+    let orb_x = cos(t * 0.9) * 3.5
+    let orb_z = sin(t * 0.9) * 3.5
+    let m_orb = m4_mul(m4_translate(orb_x, 2.85 + sin(t * 1.8) * 0.35, orb_z), m4_mul(m4_rotate_y(t * 1.4), m4_scale(0.42, 0.42, 0.42)))
+
+    // Pass 1: depth-only shadow map from the sun's perspective
+    webgl_enable(GL_CULL_FACE)
+    webgl_cull_face(GL_BACK)
+    shadow_begin(g_sh)
+    shadow_cast(g_sh, g_cube, m_pillar, light_vp)
+    shadow_cast(g_sh, g_cube, m_pedestal, light_vp)
+    shadow_cast(g_sh, g_torus, m_torus, light_vp)
+    shadow_cast(g_sh, g_sphere, m_sphere, light_vp)
+    shadow_cast(g_sh, g_cube, m_orb, light_vp)
+    shadow_end(g_sh)
+
+    // Pass 2: main camera pass with 3x3 PCF soft shadows
+    let w = float(webgl_canvas_width())
+    let h = float(webgl_canvas_height())
+    let aspect = w / h
+    let eye = camera_orbit(v3(0.0, 1.0, 0.0), yaw, pitch, dist)
+    let view = m4_look_at(eye, v3(0.0, 1.0, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.78, aspect, 0.1, 80.0)
+
+    render_begin([0.08, 0.10, 0.15, 1.0], eye, light_pos)
+    sky_draw(g_sky, v3(0.28, 0.44, 0.72), v3(0.84, 0.76, 0.64), v3(0.18, 0.22, 0.28))
+
+    shadow_draw(g_sh, g_floor, m_floor, view, proj, light_vp, eye, light_pos, light_col, v3(0.42, 0.40, 0.37), 0.14)
+    shadow_draw(g_sh, g_cube, m_pillar, view, proj, light_vp, eye, light_pos, light_col, v3(0.66, 0.26, 0.20), 0.16)
+    shadow_draw(g_sh, g_cube, m_pedestal, view, proj, light_vp, eye, light_pos, light_col, v3(0.30, 0.32, 0.36), 0.16)
+    shadow_draw(g_sh, g_torus, m_torus, view, proj, light_vp, eye, light_pos, light_col, v3(0.86, 0.58, 0.14), 0.16)
+    shadow_draw(g_sh, g_sphere, m_sphere, view, proj, light_vp, eye, light_pos, light_col, v3(0.14, 0.46, 0.68), 0.16)
+    shadow_draw(g_sh, g_cube, m_orb, view, proj, light_vp, eye, light_pos, light_col, v3(0.22, 0.64, 0.34), 0.16)
+
+    let err = webgl_gl_error()
+    webgl_log("Pano 3D Shadow Maps (1024x1024 PCF) · glErr=" + str(err))
+    return null
+}

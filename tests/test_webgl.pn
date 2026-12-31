@@ -6,7 +6,7 @@ import {
     clampf, lerpf, smoothstepf,
     q_identity, q_norm, q_from_axis_angle, q_mul, q_slerp, q_to_m4,
     m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z, m4_rotate_axis,
-    m4_perspective, m4_look_at, m4_transpose, m4_mul_point, camera_orbit,
+    m4_perspective, m4_ortho, m4_look_at, m4_transpose, m4_mul_point, camera_orbit,
     mesh_cube, mesh_plane, mesh_sphere, mesh_torus, mesh_cylinder, mesh_cone, mesh_blade,
     mesh_compute_normals, mesh_transform, mesh_merge,
     tex_checker, tex_stone, tex_brushed_metal,
@@ -63,6 +63,11 @@ let origin = m4_mul_point(view, v3(0.0, 0.0, 0.0))
 assert_true(s, "look_at origin", near(origin[0], 0.0) and near(origin[1], 0.0) and near(origin[2], -5.0))
 let proj = m4_perspective(1.0, 1.5, 0.1, 100.0)
 assert_true(s, "perspective finite", near(proj[0] / proj[5], 1.0 / 1.5))
+let ort = m4_ortho(-8.0, 8.0, -4.0, 4.0, 1.0, 21.0)
+let op1 = m4_mul_point(ort, v3(8.0, 4.0, -1.0))
+let op2 = m4_mul_point(ort, v3(-8.0, -4.0, -21.0))
+assert_true(s, "ortho max corner", near(op1[0], 1.0) and near(op1[1], 1.0) and near(op1[2], -1.0))
+assert_true(s, "ortho min corner", near(op2[0], -1.0) and near(op2[1], -1.0) and near(op2[2], 1.0))
 
 // shaders
 let vsrc = phong_vertex_src()

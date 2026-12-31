@@ -635,6 +635,20 @@
     G.textures.push({ tex: tex, width: tw, height: th });
     return G.textures.length - 1;
   }
+  function glTextureDepth(w, h) {
+    var gl = G.gl; if (!gl) return -1;
+    var tw = Math.max(1, Math.floor(num(w)));
+    var th = Math.max(1, Math.floor(num(h)));
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, tw, th, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    G.textures.push({ tex: tex, width: tw, height: th });
+    return G.textures.length - 1;
+  }
   function glTextureParams(texId, minF, magF, wrapS, wrapT) {
     var gl = G.gl; if (!gl) return null;
     var t = G.textures[num(texId)];
@@ -682,6 +696,24 @@
     }
     G.renderbuffers.push(rb);
     G.framebuffers.push({ fb: fb, rb: rb, width: t.width, height: t.height });
+    return G.framebuffers.length - 1;
+  }
+  function glFramebufferDepth(texId) {
+    var gl = G.gl; if (!gl) return -1;
+    var t = G.textures[num(texId)];
+    if (!t || !t.tex) return -1;
+    var fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t.tex, 0);
+    if (typeof gl.drawBuffers === "function") gl.drawBuffers([gl.NONE]);
+    if (typeof gl.readBuffer === "function") gl.readBuffer(gl.NONE);
+    var status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(fb);
+      return -1;
+    }
+    G.framebuffers.push({ fb: fb, rb: null, width: t.width, height: t.height });
     return G.framebuffers.length - 1;
   }
   function glBindFramebuffer(fbId) {
@@ -759,7 +791,7 @@
     if (name === "webgl_mouse_dy") return G.mouseDY;
     if (name === "webgl_wheel") return G.wheelDelta;
     if (!gl) {
-      if (name === "webgl_shader" || name === "webgl_program" || name === "webgl_uniform" || name === "webgl_attrib" || name === "webgl_buffer" || name === "webgl_buffer_dynamic" || name === "webgl_index_buffer" || name === "webgl_texture_rgba" || name === "webgl_texture_empty" || name === "webgl_framebuffer") return -1;
+      if (name === "webgl_shader" || name === "webgl_program" || name === "webgl_uniform" || name === "webgl_attrib" || name === "webgl_buffer" || name === "webgl_buffer_dynamic" || name === "webgl_index_buffer" || name === "webgl_texture_rgba" || name === "webgl_texture_empty" || name === "webgl_texture_depth" || name === "webgl_framebuffer" || name === "webgl_framebuffer_depth") return -1;
       if (name === "webgl_read_pixel") return [0, 0, 0, 0];
       if (name === "webgl_gl_error") return -1;
       return null;
@@ -818,10 +850,12 @@
     if (name === "webgl_delete_program") return glDeleteProgram(args[0]);
     if (name === "webgl_texture_rgba") return glTextureRgba(args[0], args[1], args[2]);
     if (name === "webgl_texture_empty") return glTextureEmpty(args[0], args[1]);
+    if (name === "webgl_texture_depth") return glTextureDepth(args[0], args[1]);
     if (name === "webgl_texture_params") return glTextureParams(args[0], args[1], args[2], args[3], args[4]);
     if (name === "webgl_bind_texture") return glBindTexture(args[0], args[1]);
     if (name === "webgl_delete_texture") return glDeleteTexture(args[0]);
     if (name === "webgl_framebuffer") return glFramebuffer(args[0]);
+    if (name === "webgl_framebuffer_depth") return glFramebufferDepth(args[0]);
     if (name === "webgl_bind_framebuffer") return glBindFramebuffer(args[0]);
     if (name === "webgl_read_pixel") return glReadPixel(args[0], args[1]);
     if (name === "webgl_scissor") { gl.scissor(Math.floor(num(args[0])), Math.floor(num(args[1])), Math.max(0, Math.floor(num(args[2]))), Math.max(0, Math.floor(num(args[3])))); return null; }
