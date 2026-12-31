@@ -35,20 +35,22 @@ export fn parse_csv(source: string) -> any {
             var field = ""
             if i < n and source[i] == "\"" {
                 i = i + 1
+                var fparts = []
                 while i < n {
                     let ch = source[i]
                     if ch == "\"" {
                         if i + 1 < n and source[i + 1] == "\"" {
-                            field = field + "\""
+                            fparts.push("\"")
                             i = i + 2
                             continue
                         }
                         i = i + 1
                         break
                     }
-                    field = field + ch
+                    fparts.push(ch)
                     i = i + 1
                 }
+                field = fparts.join("")
                 while i < n and source[i] != "," and source[i] != "\r" and source[i] != "\n" {
                     i = i + 1
                 }
@@ -109,4 +111,50 @@ export fn stringify_csv(rows: any) -> string {
         r = r + 1
     }
     return lines.join("\n")
+}
+
+export fn parse_csv_dicts(source: string) -> any {
+    let rows = parse_csv(source)
+    if len(rows) == 0 { return [] }
+    let headers = rows[0]
+    var out = []
+    var r = 1
+    while r < len(rows) {
+        let row = rows[r]
+        var item = {}
+        var c = 0
+        while c < len(headers) {
+            if c < len(row) {
+                item[headers[c]] = row[c]
+            } else {
+                item[headers[c]] = ""
+            }
+            c = c + 1
+        }
+        out.push(item)
+        r = r + 1
+    }
+    return out
+}
+
+export fn stringify_csv_dicts(headers: any, items: any) -> string {
+    var rows = [headers]
+    var i = 0
+    while i < len(items) {
+        let item = items[i]
+        var row = []
+        var c = 0
+        while c < len(headers) {
+            let h = headers[c]
+            if item.has(h) {
+                row.push(item[h])
+            } else {
+                row.push("")
+            }
+            c = c + 1
+        }
+        rows.push(row)
+        i = i + 1
+    }
+    return stringify_csv(rows)
 }

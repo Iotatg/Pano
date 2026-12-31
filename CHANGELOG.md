@@ -3,6 +3,16 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.12.0] - 2026-12-31
+
+### Added
+- **`std/csv.pn`:** adds `parse_csv_dicts(source)` and
+  `stringify_csv_dicts(headers, items)`, and converts quoted field parsing to
+  O(N) chunked joining.
+- **`std/interval.pn`:** adds `iv_contains(iv, point)` and
+  `iv_intersect(a, b)`.
+- **Tests:** `tests/test_v2120.pn`.
+
 ## [2.11.0] - 2026-12-31
 
 ### Added

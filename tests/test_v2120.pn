@@ -1,0 +1,32 @@
+// tests/test_v2120.pn — Pano v2.12.0 tests: CSV dict helpers & interval contains/intersect.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { parse_csv_dicts, stringify_csv_dicts } from "../std/csv"
+import { iv_new, iv_contains, iv_intersect } from "../std/interval"
+
+let s = new_suite("pano-v2.12.0")
+
+// 1. CSV dict roundtrip with quotes, commas, and missing trailing columns
+let raw = "name,role,note\nAlice,eng,\"a, b\"\nBob,ops\n"
+let rows = parse_csv_dicts(raw)
+assert_eq(s, "csv dicts len", len(rows), 2)
+assert_eq(s, "csv dict quoted comma", rows[0]["note"], "a, b")
+assert_eq(s, "csv dict missing col empty", rows[1]["note"], "")
+let encoded = stringify_csv_dicts(["name", "note"], rows)
+assert_true(s, "csv dicts stringify header", starts_with(encoded, "name,note\n"))
+let rows2 = parse_csv_dicts(encoded)
+assert_eq(s, "csv dicts roundtrip", rows2[0]["note"], "a, b")
+
+// 2. Interval contains & intersect
+let a = iv_new(2, 10)
+let b = iv_new(6, 15)
+let c = iv_new(11, 20)
+assert_true(s, "iv_contains inside", iv_contains(a, 5))
+assert_true(s, "iv_contains boundary", iv_contains(a, 10))
+assert_true(s, "iv_contains outside", not iv_contains(a, 11))
+let ab = iv_intersect(a, b)
+assert_eq(s, "iv_intersect lo", ab[0], 6)
+assert_eq(s, "iv_intersect hi", ab[1], 10)
+assert_true(s, "iv_intersect disjoint null", iv_intersect(a, c) == null)
+
+report(s)
