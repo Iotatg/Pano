@@ -10,8 +10,9 @@ import { emit_full_bundle } from "./codegen_full"
 import { execute } from "./vm"
 import { format_source } from "./fmt"
 import { run_mcp_server } from "./mcp"
+import { run_lsp_server } from "./lsp"
 
-let VERSION = "1.0.0"
+let VERSION = "1.1.0"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
@@ -31,6 +32,7 @@ fn print_usage() {
     print("  pano syntax")
     print("  pano doctor")
     print("  pano mcp")
+    print("  pano lsp")
     print("  pano version")
 }
 
@@ -48,6 +50,11 @@ if cmd == "version" {
 
 if cmd == "mcp" {
     run_mcp_server(VERSION)
+    exit(0)
+}
+
+if cmd == "lsp" {
+    run_lsp_server(VERSION)
     exit(0)
 }
 

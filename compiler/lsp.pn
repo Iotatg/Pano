@@ -1,0 +1,361 @@
+// compiler/lsp.pn — Native stdio Language Server Protocol (LSP 3.17) server for Pano.
+// Supports both Content-Length framed messages (VS Code, Neovim, Helix) and
+// newline-delimited JSON-RPC 2.0 (CLI pipes and automated tests).
+
+import { make_context } from "./diagnostics"
+import { tokenize } from "./lexer"
+import { parse } from "./parser"
+import { check } from "./checker"
+import { format_source } from "./fmt"
+import { mj_dump, mj_parse } from "./mcp"
+
+fn lsp_send(msg: any, framed: bool) {
+    let body = mj_dump(msg)
+    if framed {
+        stdout_raw("Content-Length: " + str(len(body)) + "\r\n\r\n" + body)
+    } else {
+        print(body)
+    }
+}
+
+fn lsp_reply(id: any, result: any, framed: bool) {
+    lsp_send({"jsonrpc": "2.0", "id": id, "result": result}, framed)
+}
+
+fn lsp_error(id: any, code: int, message: string, framed: bool) {
+    lsp_send({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}, framed)
+}
+
+fn lsp_publish_diagnostics(uri: string, source: string, framed: bool) {
+    let ctx = make_context(uri, source)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    check(ctx, prog)
+    var diags = []
+    let items = ctx["items"]
+    var i = 0
+    while i < len(items) {
+        let d = items[i]
+        var line0 = d["line"] - 1
+        var col0 = d["col"] - 1
+        if line0 < 0 { line0 = 0 }
+        if col0 < 0 { col0 = 0 }
+        var sev = 1
+        if d["severity"] == "warning" { sev = 2 }
+        var message = d["message"]
+        if len(d["help"]) > 0 { message = message + " (help: " + d["help"] + ")" }
+        diags.push({
+            "range": {
+                "start": {"line": line0, "character": col0},
+                "end": {"line": line0, "character": col0 + 1},
+            },
+            "severity": sev,
+            "code": d["code"],
+            "source": "pano",
+            "message": message,
+        })
+        i++
+    }
+    lsp_send({
+        "jsonrpc": "2.0",
+        "method": "textDocument/publishDiagnostics",
+        "params": {"uri": uri, "diagnostics": diags},
+    }, framed)
+}
+
+fn lsp_word_at(source: string, line0: int, col0: int) -> string {
+    let lines = source.split("\n")
+    if line0 < 0 or line0 >= len(lines) { return "" }
+    let line = lines[line0]
+    let n = len(line)
+    if n == 0 { return "" }
+    var pos = col0
+    if pos >= n { pos = n - 1 }
+    if pos < 0 { return "" }
+    var s = pos
+    while s > 0 {
+        let c = ord(line[s - 1])
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 { s-- }
+        else { break }
+    }
+    var e = pos
+    while e < n {
+        let c = ord(line[e])
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 { e++ }
+        else { break }
+    }
+    if e <= s { return "" }
+    return substring(line, s, e)
+}
+
+fn lsp_builtin_docs() -> any {
+    return {
+        "print": "fn print(values...) -> null — Write values to stdout and flush.",
+        "len": "fn len(x) -> int — Return length of string, array, or dict.",
+        "str": "fn str(x) -> string — Convert any value to its string representation.",
+        "int": "fn int(x) -> int — Convert string/float/bool to 64-bit integer.",
+        "float": "fn float(x) -> float — Convert string/int to IEEE 754 float.",
+        "type_of": "fn type_of(x) -> string — Return runtime type tag.",
+        "substring": "fn substring(s: string, start: int, end: int) -> string",
+        "index_of": "fn index_of(s: string, needle: string) -> int",
+        "starts_with": "fn starts_with(s: string, prefix: string) -> bool",
+        "ends_with": "fn ends_with(s: string, suffix: string) -> bool",
+        "trim": "fn trim(s: string) -> string",
+        "read_file": "fn read_file(path: string) -> string",
+        "write_file": "fn write_file(path: string, content: string) -> null",
+        "append_file": "fn append_file(path: string, content: string) -> null",
+        "file_exists": "fn file_exists(path: string) -> bool",
+        "list_dir": "fn list_dir(path: string) -> array",
+        "make_dir": "fn make_dir(path: string) -> bool",
+        "fs_remove": "fn fs_remove(path: string) -> bool",
+        "fs_size": "fn fs_size(path: string) -> int",
+        "tcp_listen": "fn tcp_listen(host: string, port: int) -> int",
+        "tcp_accept": "fn tcp_accept(listen_fd: int) -> int",
+        "tcp_connect": "fn tcp_connect(host: string, port: int) -> int",
+        "tcp_write": "fn tcp_write(fd: int, data: string) -> int",
+        "tcp_read": "fn tcp_read(fd: int, max_bytes: int) -> string",
+        "tcp_ready": "fn tcp_ready(fd: int, timeout_ms: int) -> bool — Poll socket readability.",
+        "tcp_set_timeout": "fn tcp_set_timeout(fd: int, timeout_ms: int) -> null",
+        "tcp_close": "fn tcp_close(fd: int) -> null",
+        "random_bytes": "fn random_bytes(count: int) -> array — CSPRNG bytes from /dev/urandom.",
+        "random_int": "fn random_int(lo: int, hi: int) -> int — CSPRNG integer in [lo, hi].",
+        "sleep_ms": "fn sleep_ms(ms: int) -> null",
+        "process_run": "fn process_run(cmd: string) -> dict — Execute command via popen.",
+        "stdin_line": "fn stdin_line() -> string|null",
+        "stdin_bytes": "fn stdin_bytes(count: int) -> string",
+        "stdout_raw": "fn stdout_raw(data: string) -> null",
+        "now": "fn now() -> float — Monotonic/epoch seconds.",
+        "args": "fn args() -> array — CLI arguments.",
+        "exit": "fn exit(code?: int) -> null",
+    }
+}
+
+fn lsp_hover(source: string, line0: int, col0: int) -> any {
+    let word = lsp_word_at(source, line0, col0)
+    if len(word) == 0 { return null }
+    let docs = lsp_builtin_docs()
+    if docs.has(word) {
+        return {"contents": {"kind": "markdown", "value": "```pano\n" + docs[word] + "\n```"}}
+    }
+    let ctx = make_context("<hover>", source)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    let stmts = prog["stmts"]
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" and s["name"] == word {
+            let sig = "fn " + s["name"] + "(" + str(len(s["params"])) + " params) -> " + s["ret"]
+            return {"contents": {"kind": "markdown", "value": "```pano\n" + sig + "\n```"}}
+        }
+        if s["k"] == "Struct" and s["name"] == word {
+            let sig = "struct " + s["name"] + " (" + str(len(s["fields"])) + " fields)"
+            return {"contents": {"kind": "markdown", "value": "```pano\n" + sig + "\n```"}}
+        }
+        i++
+    }
+    return null
+}
+
+fn lsp_completions(source: string) -> any {
+    var items = []
+    let kws = ["fn", "let", "var", "const", "return", "if", "else", "while", "for", "in", "break", "continue", "import", "export", "from", "struct", "try", "catch", "throw", "and", "or", "not", "div", "true", "false", "null"]
+    var i = 0
+    while i < len(kws) {
+        items.push({"label": kws[i], "kind": 14})
+        i++
+    }
+    let docs = lsp_builtin_docs()
+    for b in docs {
+        items.push({"label": b, "kind": 3, "detail": docs[b]})
+    }
+    let ctx = make_context("<complete>", source)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    let stmts = prog["stmts"]
+    var j = 0
+    while j < len(stmts) {
+        let s = stmts[j]
+        if s["k"] == "Fn" {
+            items.push({"label": s["name"], "kind": 3, "detail": "-> " + s["ret"]})
+        } else if s["k"] == "Struct" {
+            items.push({"label": s["name"], "kind": 22})
+        } else if s["k"] == "Let" {
+            items.push({"label": s["name"], "kind": 6})
+        }
+        j++
+    }
+    return items
+}
+
+fn lsp_symbols(source: string) -> any {
+    var syms = []
+    let ctx = make_context("<symbols>", source)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    let stmts = prog["stmts"]
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        let k = s["k"]
+        if k == "Fn" or k == "Struct" or k == "Let" {
+            var line0 = 0
+            if s.has("line") and s["line"] > 0 { line0 = s["line"] - 1 }
+            var skind = 12
+            if k == "Struct" { skind = 23 }
+            else if k == "Let" { skind = 13 }
+            syms.push({
+                "name": s["name"],
+                "kind": skind,
+                "range": {"start": {"line": line0, "character": 0}, "end": {"line": line0, "character": 1}},
+                "selectionRange": {"start": {"line": line0, "character": 0}, "end": {"line": line0, "character": 1}},
+            })
+        }
+        i++
+    }
+    return syms
+}
+
+fn lsp_read_message() -> any {
+    while true {
+        let line = stdin_line()
+        if line == null { return null }
+        let tr = trim(line)
+        if len(tr) == 0 { continue }
+        if starts_with(tr, "Content-Length:") {
+            let cl_str = trim(substring(tr, 15, len(tr)))
+            let cl = int(cl_str)
+            while true {
+                let hdr = stdin_line()
+                if hdr == null { return null }
+                if len(trim(hdr)) == 0 { break }
+            }
+            let body = stdin_bytes(cl)
+            return {"body": body, "framed": true}
+        }
+        return {"body": tr, "framed": false}
+    }
+    return null
+}
+
+export fn run_lsp_server(version: string) {
+    var docs = {}
+    var shutdown_seen = false
+    while true {
+        let msg = lsp_read_message()
+        if msg == null { break }
+        let framed = msg["framed"]
+        var req = null
+        try {
+            req = mj_parse(msg["body"])
+        } catch e {
+            lsp_error(null, -32700, "parse error", framed)
+            continue
+        }
+        if type_of(req) != "dict" or not req.has("method") {
+            lsp_error(null, -32600, "invalid request", framed)
+            continue
+        }
+        let method = req["method"]
+        var id = null
+        let has_id = req.has("id")
+        if has_id { id = req["id"] }
+        if method == "initialize" {
+            lsp_reply(id, {
+                "capabilities": {
+                    "textDocumentSync": 1,
+                    "hoverProvider": true,
+                    "completionProvider": {"triggerCharacters": [".", ":"]},
+                    "documentFormattingProvider": true,
+                    "documentSymbolProvider": true,
+                },
+                "serverInfo": {"name": "pano-lsp", "version": version},
+            }, framed)
+            continue
+        }
+        if method == "initialized" { continue }
+        if method == "shutdown" {
+            shutdown_seen = true
+            lsp_reply(id, null, framed)
+            continue
+        }
+        if method == "exit" {
+            if shutdown_seen { exit(0) }
+            exit(1)
+        }
+        if not req.has("params") or type_of(req["params"]) != "dict" {
+            if has_id { lsp_error(id, -32602, "missing params", framed) }
+            continue
+        }
+        let params = req["params"]
+        if method == "textDocument/didOpen" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            let text = td["text"]
+            docs[uri] = text
+            lsp_publish_diagnostics(uri, text, framed)
+            continue
+        }
+        if method == "textDocument/didChange" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            let changes = params["contentChanges"]
+            if len(changes) > 0 {
+                let text = changes[0]["text"]
+                docs[uri] = text
+                lsp_publish_diagnostics(uri, text, framed)
+            }
+            continue
+        }
+        if method == "textDocument/didClose" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            docs[uri] = ""
+            lsp_send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": []}}, framed)
+            continue
+        }
+        if method == "textDocument/hover" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            let pos = params["position"]
+            var src = ""
+            if docs.has(uri) { src = docs[uri] }
+            lsp_reply(id, lsp_hover(src, pos["line"], pos["character"]), framed)
+            continue
+        }
+        if method == "textDocument/completion" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            var src = ""
+            if docs.has(uri) { src = docs[uri] }
+            lsp_reply(id, lsp_completions(src), framed)
+            continue
+        }
+        if method == "textDocument/formatting" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            var src = ""
+            if docs.has(uri) { src = docs[uri] }
+            let formatted = format_source(src)
+            let lines = src.split("\n")
+            var last_line = len(lines)
+            if last_line > 0 { last_line = last_line - 1 }
+            lsp_reply(id, [{
+                "range": {"start": {"line": 0, "character": 0}, "end": {"line": last_line + 1, "character": 0}},
+                "newText": formatted,
+            }], framed)
+            continue
+        }
+        if method == "textDocument/documentSymbol" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            var src = ""
+            if docs.has(uri) { src = docs[uri] }
+            lsp_reply(id, lsp_symbols(src), framed)
+            continue
+        }
+        if has_id {
+            lsp_error(id, -32601, "method not found: " + str(method), framed)
+        }
+    }
+}

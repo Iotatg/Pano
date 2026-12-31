@@ -4,13 +4,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Pano (`.pn`) is a self-hosted programming language written in pure Pano with
-87+ pure-English standard library modules, pre-compile static error checking,
+103 pure-English standard library modules, pre-compile static error checking,
 and compact native C11 builds — zero Python runtime required.
 
 ## Layout
 
 ```text
-compiler/   Self-hosted Pano compiler (13 pure .pn modules)
+compiler/   Self-hosted Pano compiler (14 pure .pn modules)
   token.pn        Token types and keyword table
   diagnostics.pn  Structured errors/warnings, JSON output, typo suggestions
   lexer.pn        Single-pass O(n) byte-array tokenizer (UTF-8 safe)
@@ -23,10 +23,11 @@ compiler/   Self-hosted Pano compiler (13 pure .pn modules)
   vm.pn           Direct AST evaluator for instant `pano run`
   fmt.pn          Idempotent source formatter
   mcp.pn          Native stdio JSON-RPC 2.0 MCP server (`pano mcp`)
+  lsp.pn          Native stdio LSP 3.17 server (`pano lsp`)
   main.pn         Unified CLI entrypoint
 
 bootstrap/  Verified Stage-2 C11 snapshot (`pano.c`) for zero-Python fresh builds
-std/        87+ pure-English standard library modules (100% .pn)
+std/        103 pure-English standard library modules (100% .pn)
 examples/   Runnable .pn programs (`hello.pn`, `fib.pn`, `kv_store_demo.pn`, `query_engine_demo.pn`, `http_server_demo.pn`, `task_cli_demo.pn`, `observability_demo.pn`, ...)
 tests/      Pure-Pano test suites & benchmarks
 docs/       Language spec, compiler architecture, and stdlib reference
@@ -57,8 +58,9 @@ make selfhost
 ./bin/pano fmt examples/hello.pn
 ./bin/pano doc std/math.pn
 
-# Run native stdio JSON-RPC 2.0 MCP server (pano_check, pano_ast, pano_fmt, pano_version)
+# Run native stdio JSON-RPC 2.0 MCP server or LSP 3.17 language server
 ./bin/pano mcp
+./bin/pano lsp
 
 # Run test suite and honest microbenchmark vs rustc
 make test
@@ -76,21 +78,25 @@ make bench
   `i++`/`i--`, synchronous filesystem helpers (`read_bytes`/`write_bytes`/
   `list_dir`/`make_dir`/`fs_remove`/`fs_size`), line input and sleep
   (`stdin_line`/`sleep_ms`), **real POSIX IPv4 TCP sockets** (`tcp_listen`,
-  `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_set_timeout`,
-  `tcp_close` exposed via [`std/net.pn`](std/net.pn)), and **`process_run`**
-  (`popen` wrapper exposed via [`std/process.pn`](std/process.pn)).
-- **87+ pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
-  `graph`, `lru`, `ordered_map`, `trie`, `bloom`, `cache`), text/formats (`json`,
-  `toml`, `base64`, `semver`, `diff`, `hex`, `markdown`, `table`, `regex`,
-  `template`), security/crypto (`sha1`, `sha256`, `pbkdf2`, `jwt`, `guard`,
-  `safety`), web/networking (`http`, `net`, `web`, `cookie`, `dns`, `mime`),
-  concurrency/resilience (`backoff`, `policy`, `concurrency`, `sync`),
-  systems/OS (`fs`, `io`, `env`, `process`, `path`, `time`, `date`, `color`,
-  `metrics`, `pkg`), math/science/AI (`math`, `bigint`, `decimal`, `matrix`,
-  `tensor`, `ai`, `physics`, `quantum`), and testing/benchmarking.
-- **Native MCP server:** `pano mcp` ([`compiler/mcp.pn`](compiler/mcp.pn))
-  speaks stdio JSON-RPC 2.0 and exposes `pano_check`, `pano_ast`, `pano_fmt`,
-  and `pano_version` directly from the compiled native binary.
+  `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_ready` (`poll()`),
+  `tcp_set_timeout`, `tcp_close` exposed via [`std/net.pn`](std/net.pn)),
+  CSPRNG `/dev/urandom` (`random_bytes`, `random_int`), raw stdio (`stdin_bytes`,
+  `stdout_raw`), and **`process_run`** (`popen` wrapper exposed via [`std/process.pn`](std/process.pn)).
+- **103 pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
+  `graph`, `lru`, `ordered_map`, `trie`, `bloom`, `cache`, `events`, `fsm`),
+  text/formats (`json`, `jsonrpc`, `yaml`, `xml`, `envfile`, `toml`, `base64`,
+  `semver`, `diff`, `hex`, `markdown`, `table`, `regex`, `template`, `schema`,
+  `search`), security/crypto (`sha1`, `sha256`, `pbkdf2`, `jwt`, `guard`,
+  `safety`), web/networking (`http`, `http_client`, `middleware`, `cidr`, `rate`,
+  `net`, `web`, `cookie`, `dns`, `mime`), concurrency/resilience (`backoff`,
+  `policy`, `concurrency`, `sync`), systems/OS (`fs`, `io`, `env`, `config`,
+  `cron`, `pipeline`, `process`, `path`, `time`, `date`, `color`, `metrics`,
+  `pkg`), math/science/AI (`math`, `bigint`, `decimal`, `matrix`, `tensor`,
+  `ai`, `physics`, `quantum`), and testing/benchmarking (`assert`, `test`, `bench`).
+- **Native MCP & LSP servers:** `pano mcp` ([`compiler/mcp.pn`](compiler/mcp.pn))
+  speaks stdio JSON-RPC 2.0 (`pano_check`, `pano_ast`, `pano_fmt`, `pano_version`),
+  and `pano lsp` ([`compiler/lsp.pn`](compiler/lsp.pn)) speaks LSP 3.17 with both
+  `Content-Length` framing and newline-delimited JSON-RPC.
 - **Runnable end-to-end demos:** [`examples/kv_store_demo.pn`](examples/kv_store_demo.pn)
   (append-only WAL key-value store with replay and compaction),
   [`examples/query_engine_demo.pn`](examples/query_engine_demo.pn) (in-memory
@@ -106,10 +112,10 @@ make bench
 
 ## Documentation
 
-- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.0.0`
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.1.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
-- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 87+ pure-English `std/*.pn` modules
+- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 103 pure-English `std/*.pn` modules
 
 ## License
 

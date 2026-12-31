@@ -1,0 +1,46 @@
+// std/middleware.pn — HTTP response helpers and guard middleware.
+
+import { timing_safe_eq } from "./crypto"
+
+export fn mw_apply_headers(headers: any, extras: any) -> any {
+    var out = {}
+    if headers != null and type_of(headers) == "dict" {
+        for k in headers {
+            out[k] = headers[k]
+        }
+    }
+    if extras != null and type_of(extras) == "dict" {
+        for k in extras {
+            out[k] = extras[k]
+        }
+    }
+    return out
+}
+
+export fn mw_check_body_size(body: string, max_bytes: int) -> bool {
+    if max_bytes < 0 { return false }
+    return len(utf8_bytes(body)) <= max_bytes
+}
+
+export fn mw_require_bearer(headers: any, expected_token: string) -> bool {
+    if len(expected_token) == 0 { return false }
+    if headers == null or type_of(headers) != "dict" { return false }
+    var auth = ""
+    var found = false
+    for k in headers {
+        if lower(trim(str(k))) == "authorization" {
+            auth = trim(str(headers[k]))
+            found = true
+            break
+        }
+    }
+    if not found or len(auth) < 8 { return false }
+    if lower(substring(auth, 0, 7)) != "bearer " { return false }
+    let token = trim(substring(auth, 7, len(auth)))
+    if len(token) == 0 { return false }
+    return timing_safe_eq(token, expected_token)
+}
+
+export fn mw_access_log(method: string, path: string, status: int, ms: any) -> string {
+    return upper(trim(method)) + " " + path + " " + str(status) + " " + str(ms) + "ms"
+}

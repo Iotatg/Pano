@@ -3,6 +3,23 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - 2026-12-31
+
+### Added
+- **Native Language Server (`compiler/lsp.pn` → `pano lsp`):** Supports both
+  standard LSP `Content-Length` framing and newline-delimited JSON-RPC 2.0 with
+  `initialize`, `shutdown`/`exit`, `didOpen`/`didChange`/`didClose`, live
+  `publishDiagnostics`, `hover`, `completion`, `formatting`, and `documentSymbol`.
+- **Native OS & I/O builtins (`compiler/runtime_c.pn`):** Added `tcp_ready(fd, timeout_ms)`
+  (`poll()`), `random_bytes(count)` and `random_int(lo, hi)` (`/dev/urandom`),
+  `stdin_bytes(count)`, `stdout_raw(data)`, and stdout flushing on `print()`.
+- **Standard library expansion (103 total pure-English `.pn` modules):**
+  - *Sprint 4 (91):* `envfile`, `jsonrpc`, `xml`, `yaml`.
+  - *v1.1.0 (103):* `assert`, `cidr`, `config`, `cron`, `events`, `fsm`,
+    `http_client`, `middleware`, `pipeline`, `rate`, `schema`, `search`.
+- **Tests:** Added `tests/test_v110.pn` and live `pano lsp` smoke tests (both
+  line-delimited and `Content-Length` framed) in `bin/pano-test`.
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

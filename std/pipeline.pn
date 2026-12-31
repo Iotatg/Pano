@@ -1,0 +1,76 @@
+// std/pipeline.pn — Data pipeline helpers for chunking, prefix sums, moving averages, and grouping.
+
+export fn pipe_chunk_sum(nums: any, size: int) -> any {
+    if size <= 0 {
+        throw "pipe_chunk_sum: size must be > 0"
+    }
+    let n = len(nums)
+    var out = []
+    var i = 0
+    while i < n {
+        var acc = 0
+        var j = 0
+        while j < size and i + j < n {
+            acc = acc + nums[i + j]
+            j = j + 1
+        }
+        out.push(acc)
+        i = i + size
+    }
+    return out
+}
+
+export fn pipe_running_total(nums: any) -> any {
+    let n = len(nums)
+    var out = []
+    var total = 0
+    var i = 0
+    while i < n {
+        total = total + nums[i]
+        out.push(total)
+        i = i + 1
+    }
+    return out
+}
+
+export fn pipe_moving_avg(nums: any, window: int) -> any {
+    if window <= 0 {
+        throw "pipe_moving_avg: window must be > 0"
+    }
+    let n = len(nums)
+    if n < window {
+        return []
+    }
+    var out = []
+    var i = 0
+    while i <= n - window {
+        var acc = 0.0
+        var j = 0
+        while j < window {
+            acc = acc + float(nums[i + j])
+            j = j + 1
+        }
+        out.push(acc / float(window))
+        i = i + 1
+    }
+    return out
+}
+
+export fn pipe_group_by_key(records: any, key: string) -> any {
+    var groups = {}
+    let n = len(records)
+    var i = 0
+    while i < n {
+        let rec = records[i]
+        if type_of(rec) == "dict" and rec.has(key) {
+            let group_key = str(rec[key])
+            if not groups.has(group_key) {
+                groups[group_key] = []
+            }
+            let bucket = groups[group_key]
+            bucket.push(rec)
+        }
+        i = i + 1
+    }
+    return groups
+}

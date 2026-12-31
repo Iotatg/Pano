@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **87** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **103** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -11,7 +11,7 @@ Every module and exported symbol uses plain English names.
 
 ---
 
-## Core (20 modules)
+## Core (22 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -24,6 +24,8 @@ Every module and exported symbol uses plain English names.
 | [`std/convert.pn`](../std/convert.pn) | Safe string, integer, bool, and byte conversions | `conv_int_or`, `conv_bool_or`, `conv_str_to_bytes`, `conv_bytes_to_str` |
 | [`std/default.pn`](../std/default.pn) | Default values by type name | `default_for` |
 | [`std/error.pn`](../std/error.pn) | Structured error chains and context wrappers | `error_new`, `error_wrap`, `error_format`, `error_depth` |
+| [`std/events.pn`](../std/events.pn) | Wildcard topic pub/sub event bus with dispatch log | `events_new`, `events_subscribe`, `events_publish`, `events_log` |
+| [`std/fsm.pn`](../std/fsm.pn) | Deterministic finite state machine with transition history | `fsm_new`, `fsm_allow`, `fsm_send`, `fsm_state`, `fsm_can`, `fsm_history` |
 | [`std/graph.pn`](../std/graph.pn) | Directed and undirected adjacency-list graphs | `graph_new`, `graph_add_edge`, `graph_bfs`, `graph_shortest_path`, `graph_topo_sort` |
 | [`std/heap.pn`](../std/heap.pn) | Min-heap, deque, and hash set containers | `heap_new`, `heap_push`, `heap_pop`, `deque_new`, `deque_push_back`, `deque_push_front`, `deque_pop_front`, `set_new`, `set_add`, `set_has`, `set_len`, `set_union`, `set_intersect` |
 | [`std/iter.pn`](../std/iter.pn) | Composable iteration helpers | `iter_new`, `iter_next`, `iter_enumerate`, `iter_zip`, `iter_take`, `iter_skip`, `iter_chain` |
@@ -36,7 +38,7 @@ Every module and exported symbol uses plain English names.
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
 | [`std/trie.pn`](../std/trie.pn) | Prefix trie with sorted autocomplete | `trie_new`, `trie_insert`, `trie_has`, `trie_starts_with`, `trie_autocomplete` |
 
-## Text & Formats (19 modules)
+## Text & Formats (24 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -46,19 +48,25 @@ Every module and exported symbol uses plain English names.
 | [`std/compress.pn`](../std/compress.pn) | Lossless byte-level Run-Length Encoding (RLE) | `rle_encode_bytes`, `rle_decode_bytes`, `rle_encode_text`, `rle_decode_text` |
 | [`std/csv.pn`](../std/csv.pn) | Pure-Pano RFC 4180 CSV parser and serializer | `parse_csv`, `stringify_csv` |
 | [`std/diff.pn`](../std/diff.pn) | Line-by-line LCS diff and unified diff formatter | `diff_lines`, `diff_unified` |
+| [`std/envfile.pn`](../std/envfile.pn) | Pure-Pano `.env` parser and serializer | `envfile_parse`, `envfile_stringify` |
 | [`std/fmt.pn`](../std/fmt.pn) | Number radix and structured value formatting | `fmt_int_base`, `fmt_hex`, `fmt_bin`, `fmt_oct`, `fmt_kv`, `fmt_debug` |
 | [`std/glob.pn`](../std/glob.pn) | Glob matcher supporting `*`, `?`, `[abc]`, and `^`/`$` anchors | `glob_match` |
 | [`std/hex.pn`](../std/hex.pn) | Pure-Pano hexadecimal codec and `xxd`-style hexdump formatter | `hex_encode`, `hex_decode`, `hex_to_ascii_safe`, `hexdump_bytes` |
 | [`std/ini.pn`](../std/ini.pn) | Pure-Pano INI configuration parser and serializer | `parse_ini`, `stringify_ini` |
-| [`std/json.pn`](../std/json.pn) | Pure-Pano JSON serializer and recursive-descent parser | `stringify`, `parse` |
+| [`std/json.pn`](../std/json.pn) | Pure-Pano JSON serializer and recursive-descent parser | `stringify`, `parse`, `parse_json` |
+| [`std/jsonrpc.pn`](../std/jsonrpc.pn) | JSON-RPC 2.0 request/response/error codec | `jrpc_request`, `jrpc_result`, `jrpc_error`, `jrpc_parse` |
 | [`std/markdown.pn`](../std/markdown.pn) | Markdown subset to HTML converter (headings, lists, code, bold) | `md_to_html` |
 | [`std/regex.pn`](../std/regex.pn) | Backtracking regex matcher (`.`, `*`, `+`, `?`, `^`, `$`, `[a-z]`, `[^...]`, `\d`, `\w`, `\s`) | `regex_match`, `regex_find`, `regex_replace_all` |
+| [`std/schema.pn`](../std/schema.pn) | Declarative runtime schema validator (type, range, regex, nested fields) | `schema_validate` |
+| [`std/search.pn`](../std/search.pn) | In-memory inverted index and TF-ranked full-text search | `search_new`, `search_index`, `search_query` |
 | [`std/semver.pn`](../std/semver.pn) | Semantic Versioning parsing, comparison, and range checks | `parse_version`, `format_version`, `compare_version`, `satisfies`, `bump_patch` |
 | [`std/table.pn`](../std/table.pn) | Pure-Pano ASCII and Markdown table renderers | `table_render_ascii`, `table_render_md` |
 | [`std/template.pn`](../std/template.pn) | Text template engine (`{{key}}`, `{{nested.key}}`, `{{#if}}...{{else}}...{{/if}}`) | `template_render` |
 | [`std/text.pn`](../std/text.pn) | String manipulation and casing transforms | `repeat_text`, `pad_left`, `pad_right`, `reverse_text`, `contains_text`, `words`, `snake_case`, `camel_case`, `slugify` |
 | [`std/toml.pn`](../std/toml.pn) | TOML configuration subset parser | `parse_toml` |
 | [`std/validate.pn`](../std/validate.pn) | Common input validators (hex, email, URL, IPv4, Luhn) | `is_hex`, `is_email`, `is_url`, `is_ipv4`, `is_luhn` |
+| [`std/xml.pn`](../std/xml.pn) | XML entity escaping and tag builder | `xml_escape`, `xml_unescape`, `xml_tag` |
+| [`std/yaml.pn`](../std/yaml.pn) | Pure-Pano YAML subset parser | `yaml_parse` |
 
 ## Security & Crypto (10 modules)
 
@@ -75,15 +83,19 @@ Every module and exported symbol uses plain English names.
 | [`std/sha256.pn`](../std/sha256.pn) | RFC 6234 SHA-256 and RFC 2104 HMAC-SHA256 | `sha256_bytes`, `bytes_to_hex`, `sha256_hex`, `hmac_sha256_bytes`, `hmac_sha256_hex` |
 | [`std/uuid.pn`](../std/uuid.pn) | Deterministic RFC 4122 v4 UUID generation and validation | `new_rng`, `uuid_v4_from_rng`, `is_uuid` |
 
-## Web & Networking (7 modules)
+## Web & Networking (11 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
+| [`std/cidr.pn`](../std/cidr.pn) | IPv4 CIDR parsing, subnet math, and containment checks | `cidr_parse`, `cidr_contains`, `cidr_network`, `cidr_broadcast`, `cidr_host_count` |
 | [`std/cookie.pn`](../std/cookie.pn) | Pure-Pano RFC 6265 `Set-Cookie` header builder | `cookie_format_set` |
 | [`std/dns.pn`](../std/dns.pn) | RFC 1035 DNS wire name codec, query builder, and `/etc/hosts` parser | `dns_encode_name`, `dns_decode_name`, `dns_build_query`, `dns_parse_hosts` |
 | [`std/http.pn`](../std/http.pn) | HTTP/1.1 status reasons, query parsing, responses, SSE, security headers | `status_reason`, `parse_query`, `build_response`, `sse_event`, `security_headers` |
+| [`std/http_client.pn`](../std/http_client.pn) | HTTP/1.1 client over POSIX TCP sockets with chunked decoding | `http_parse_response`, `http_build_request`, `http_request` |
+| [`std/middleware.pn`](../std/middleware.pn) | HTTP middleware helpers (headers, body limit, Bearer auth, access logs) | `mw_apply_headers`, `mw_check_body_size`, `mw_require_bearer`, `mw_access_log` |
 | [`std/mime.pn`](../std/mime.pn) | Pure-Pano `multipart/form-data` encoder and decoder | `multipart_encode`, `multipart_parse` |
 | [`std/net.pn`](../std/net.pn) | IPv4 address helpers and real OS POSIX TCP sockets (`PVal` runtime) | `net_addr`, `net_format_addr`, `net_is_loopback`, `net_listen`, `net_accept`, `net_connect`, `net_send`, `net_recv`, `net_close` |
+| [`std/rate.pn`](../std/rate.pn) | Monotonic token-bucket rate limiter | `bucket_new`, `bucket_take`, `bucket_available` |
 | [`std/url.pn`](../std/url.pn) | Pure-Pano RFC 3986 URL parser, builder, and percent-encoding | `percent_encode`, `percent_decode`, `parse_url`, `build_url` |
 | [`std/web.pn`](../std/web.pn) | Routing, CORS headers, cookies, MIME lookup, and rate limiting | `new_router`, `add_route`, `match_route`, `cors_headers`, `parse_cookies`, `mime_from_path`, `new_rate_limiter`, `rate_allow` |
 
@@ -96,12 +108,14 @@ Every module and exported symbol uses plain English names.
 | [`std/policy.pn`](../std/policy.pn) | Circuit breakers, deadlines, and retry policies | `new_circuit_breaker`, `breaker_allow`, `breaker_record_success`, `breaker_record_failure`, `new_deadline`, `deadline_expired`, `new_retry_policy` |
 | [`std/sync.pn`](../std/sync.pn) | `OnceCell`, `RwLock`, `Semaphore`, and atomic counter state models | `once_new`, `once_set`, `once_get`, `rwlock_new`, `rwlock_read_lock`, `rwlock_write_lock`, `rwlock_unlock`, `sem_new`, `sem_acquire`, `sem_release`, `atomic_new`, `atomic_fetch_add` |
 
-## Systems & OS (14 modules)
+## Systems & OS (17 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/args.pn`](../std/args.pn) | Command-line flag, option, and positional argument parser | `parse_args`, `has_flag`, `get_option` |
 | [`std/color.pn`](../std/color.pn) | ANSI terminal color styling and escape-sequence stripping | `color_wrap`, `color_red`, `color_green`, `color_yellow`, `color_cyan`, `color_bold`, `color_dim`, `color_strip` |
+| [`std/config.pn`](../std/config.pn) | Deep config merge, env-prefix overrides, and dotted-path lookup | `config_merge`, `config_from_env_overrides`, `config_get_path` |
+| [`std/cron.pn`](../std/cron.pn) | 5-field cron schedule parser and matcher | `cron_parse`, `cron_matches` |
 | [`std/date.pn`](../std/date.pn) | Proleptic Gregorian calendar date parsing and arithmetic | `date_parse_iso`, `date_weekday_name`, `date_diff_days`, `date_add_days` |
 | [`std/env.pn`](../std/env.pn) | Process environment variables, CLI args, and temp dir lookup | `env_var`, `env_var_or`, `env_is_set`, `env_args`, `env_temp_dir` |
 | [`std/fs.pn`](../std/fs.pn) | Synchronous text, binary, and directory filesystem helpers | `read_text`, `write_text`, `append_text`, `exists`, `read_all_bytes`, `write_all_bytes`, `list_entries`, `create_dir` |
@@ -110,6 +124,7 @@ Every module and exported symbol uses plain English names.
 | [`std/metrics.pn`](../std/metrics.pn) | Metrics registry (counters, gauges, observation summaries) with Prometheus text export | `metrics_new`, `metrics_inc`, `metrics_set_gauge`, `metrics_observe`, `metrics_export_prom` |
 | [`std/os.pn`](../std/os.pn) | Deterministic userspace microkernel model (pages, VFS, scheduler, IPC, shell; not a bare-metal bootloader) | `create_kernel`, `alloc_page`, `free_page`, `free_page_count`, `vfs_write`, `vfs_read`, `vfs_exists`, `spawn_process`, `tick_scheduler`, `ipc_send`, `ipc_recv`, `shell_exec` |
 | [`std/path.pn`](../std/path.pn) | POSIX path manipulation | `SEP`, `is_absolute`, `normalize`, `join_path`, `basename`, `dirname`, `extname` |
+| [`std/pipeline.pn`](../std/pipeline.pn) | Stream/slice aggregation helpers (chunk sum, running total, moving avg, group by) | `pipe_chunk_sum`, `pipe_running_total`, `pipe_moving_avg`, `pipe_group_by_key` |
 | [`std/pkg.pn`](../std/pkg.pn) | Package manifest, SHA-256 lockfile integrity, and topological dependency resolution | `pkg_manifest_new`, `pkg_lock_build`, `pkg_verify_lock`, `pkg_resolve_deps` |
 | [`std/process.pn`](../std/process.pn) | Subprocess execution (via `process_run`/`popen`) and exit helpers | `EXIT_OK`, `EXIT_ERR`, `proc_exec`, `proc_stdout`, `proc_ok`, `proc_exit` |
 | [`std/sys.pn`](../std/sys.pn) | Little-endian binary encoding, checksums, and ELF64 magic bytes | `write_u16_le`, `read_u16_le`, `write_u32_le`, `read_u32_le`, `checksum16`, `xor_checksum`, `elf64_magic` |
@@ -131,10 +146,11 @@ Every module and exported symbol uses plain English names.
 | [`std/stats.pn`](../std/stats.pn) | Descriptive statistics and ordinary least squares linear regression | `stats_mean`, `stats_median`, `stats_variance`, `stats_stddev`, `stats_min`, `stats_max`, `stats_percentile`, `stats_linear_regression` |
 | [`std/tensor.pn`](../std/tensor.pn) | 1D vector and tensor operations (`dot`, `norm`, `relu`, `softmax`) | `zeros`, `ones`, `vec_add`, `dot`, `norm`, `relu`, `softmax` |
 
-## Testing & Benchmarking (2 modules)
+## Testing & Benchmarking (3 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
+| [`std/assert.pn`](../std/assert.pn) | Throwing numeric, approximate, and membership assertion helpers | `check_gt`, `check_lt`, `check_approx`, `check_contains` |
 | [`std/bench.pn`](../std/bench.pn) | Timing and millisecond duration formatting (wraps `now()` / `CLOCK_REALTIME`) | `instant_now`, `elapsed_ms`, `format_duration_ms` |
 | [`std/test.pn`](../std/test.pn) | Lightweight assertion suite and pass/fail reporter | `new_suite`, `assert_true`, `assert_eq`, `report` |
 

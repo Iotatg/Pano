@@ -1,0 +1,147 @@
+// tests/test_v110.pn — Native Stage-2 tests for v1.1.0 modules and runtime builtins.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { cron_parse, cron_matches } from "../std/cron"
+import { cidr_parse, cidr_contains, cidr_network, cidr_broadcast, cidr_host_count } from "../std/cidr"
+import { bucket_new, bucket_take, bucket_available } from "../std/rate"
+import { fsm_new, fsm_allow, fsm_send, fsm_state, fsm_can, fsm_history } from "../std/fsm"
+import { events_new, events_subscribe, events_publish, events_log } from "../std/events"
+import { schema_validate } from "../std/schema"
+import { search_new, search_index, search_query } from "../std/search"
+import { pipe_chunk_sum, pipe_running_total, pipe_moving_avg, pipe_group_by_key } from "../std/pipeline"
+import { http_parse_response, http_build_request } from "../std/http_client"
+import { mw_apply_headers, mw_check_body_size, mw_require_bearer, mw_access_log } from "../std/middleware"
+import { config_merge, config_from_env_overrides, config_get_path } from "../std/config"
+import { check_gt, check_lt, check_approx, check_contains } from "../std/assert"
+
+let s = new_suite("pano-v1.1.0")
+
+// Native runtime builtins: random_bytes, random_int, tcp_ready
+let rb1 = random_bytes(16)
+let rb2 = random_bytes(16)
+assert_eq(s, "random_bytes len", len(rb1), 16)
+assert_true(s, "random_bytes range", rb1[0] >= 0 and rb1[0] <= 255)
+var same_bytes = true
+var ri = 0
+while ri < 16 {
+    if rb1[ri] != rb2[ri] { same_bytes = false }
+    ri++
+}
+assert_true(s, "random_bytes distinct", not same_bytes)
+let rint = random_int(10, 20)
+assert_true(s, "random_int bounds", rint >= 10 and rint <= 20)
+assert_eq(s, "random_int single", random_int(42, 42), 42)
+
+let srv_fd = tcp_listen("127.0.0.1", 0)
+assert_true(s, "tcp_listen ok", srv_fd >= 0)
+assert_eq(s, "tcp_ready timeout", tcp_ready(srv_fd, 5), false)
+tcp_close(srv_fd)
+
+// cron
+let cp = cron_parse("*/15 9-17 * * 1-5")
+assert_eq(s, "cron minutes", len(cp["minute"]), 4)
+assert_true(s, "cron match hit", cron_matches("*/15 9-17 * * 1-5", 30, 10, 15, 6, 3))
+assert_eq(s, "cron match miss", cron_matches("*/15 9-17 * * 1-5", 10, 10, 15, 6, 3), false)
+
+// cidr
+let net = cidr_parse("10.0.1.5/24")
+assert_eq(s, "cidr network", cidr_network("10.0.1.5/24"), "10.0.1.0")
+assert_eq(s, "cidr broadcast", cidr_broadcast("10.0.1.5/24"), "10.0.1.255")
+assert_eq(s, "cidr hosts", cidr_host_count("10.0.1.5/24"), 254)
+assert_true(s, "cidr contains yes", cidr_contains("10.0.1.5/24", "10.0.1.99"))
+assert_eq(s, "cidr contains no", cidr_contains("10.0.1.5/24", "10.0.2.1"), false)
+assert_eq(s, "cidr prefix", net["prefix"], 24)
+
+// rate
+let bk = bucket_new(5.0, 2.0, 10.0)
+assert_true(s, "rate take 3", bucket_take(bk, 3.0, 10.0))
+assert_eq(s, "rate avail 2", bucket_available(bk, 10.0), 2.0)
+assert_eq(s, "rate take 4 fail", bucket_take(bk, 4.0, 10.0), false)
+assert_true(s, "rate refill ok", bucket_take(bk, 4.0, 11.0))
+
+// fsm
+let fm = fsm_new("idle")
+fsm_allow(fm, "idle", "start", "running")
+fsm_allow(fm, "running", "stop", "done")
+assert_true(s, "fsm can start", fsm_can(fm, "start"))
+assert_true(s, "fsm send start", fsm_send(fm, "start"))
+assert_eq(s, "fsm state", fsm_state(fm), "running")
+assert_eq(s, "fsm bad event", fsm_send(fm, "reset"), false)
+assert_true(s, "fsm send stop", fsm_send(fm, "stop"))
+assert_eq(s, "fsm history len", len(fsm_history(fm)), 3)
+
+// events
+let bus = events_new()
+events_subscribe(bus, "user.*", "on_user")
+events_subscribe(bus, "order.created", "on_order")
+let matched = events_publish(bus, "user.login", {"id": 7})
+assert_eq(s, "events matched", len(matched), 1)
+assert_eq(s, "events log len", len(events_log(bus)), 1)
+
+// schema
+let rule = {"type": "dict", "required": ["name", "age"], "fields": {"name": {"type": "string", "min_len": 2}, "age": {"type": "int", "min": 0, "max": 120}}}
+let okv = schema_validate({"name": "Ada", "age": 36}, rule)
+assert_true(s, "schema valid", okv["ok"])
+let badv = schema_validate({"name": "A", "age": -1}, rule)
+assert_eq(s, "schema invalid", badv["ok"], false)
+assert_true(s, "schema error count", len(badv["errors"]) >= 2)
+
+// search
+let idx = search_new()
+search_index(idx, "d1", "fast pano compiler native speed")
+search_index(idx, "d2", "pano stdlib fast fast modules")
+let sr = search_query(idx, "fast pano")
+assert_eq(s, "search hits", len(sr), 2)
+assert_eq(s, "search top", sr[0]["id"], "d2")
+
+// pipeline
+assert_eq(s, "pipe chunk_sum", pipe_chunk_sum([1, 2, 3, 4, 5], 2), [3, 7, 5])
+assert_eq(s, "pipe running_total", pipe_running_total([1, 2, 3]), [1, 3, 6])
+assert_eq(s, "pipe moving_avg", pipe_moving_avg([2, 4, 6], 2), [3.0, 5.0])
+let grp = pipe_group_by_key([{"k": "a", "v": 1}, {"k": "b", "v": 2}, {"k": "a", "v": 3}], "k")
+assert_eq(s, "pipe group len", len(grp["a"]), 2)
+
+// http_client
+let req_txt = http_build_request("POST", "127.0.0.1", "/api", {"Content-Type": "application/json"}, "{\"ok\":true}")
+assert_true(s, "http_client req line", starts_with(req_txt, "POST /api HTTP/1.1\r\n"))
+let resp = http_parse_response("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello")
+assert_eq(s, "http_client status", resp["status"], 200)
+assert_eq(s, "http_client body", resp["body"], "hello")
+assert_eq(s, "http_client header", resp["headers"]["content-type"], "text/plain")
+
+// middleware
+let mh = mw_apply_headers({"X-A": "1"}, {"X-B": "2"})
+assert_eq(s, "mw header merge", mh["X-B"], "2")
+assert_true(s, "mw body ok", mw_check_body_size("hello", 10))
+assert_eq(s, "mw body too big", mw_check_body_size("hello", 2), false)
+assert_true(s, "mw bearer ok", mw_require_bearer({"Authorization": "Bearer secret123"}, "secret123"))
+assert_eq(s, "mw bearer bad", mw_require_bearer({"Authorization": "Bearer wrong"}, "secret123"), false)
+assert_true(s, "mw access log", index_of(mw_access_log("GET", "/ok", 200, 3), "200") >= 0)
+
+// config
+let base_cfg = {"host": "0.0.0.0", "db": {"port": 5432, "ssl": false}}
+let merged = config_merge(base_cfg, {"db": {"port": 6432}})
+assert_eq(s, "config merge port", merged["db"]["port"], 6432)
+assert_eq(s, "config merge keep ssl", merged["db"]["ssl"], false)
+let env_cfg = config_from_env_overrides(merged, {"PANO_DB__PORT": "7432", "OTHER_KEY": "x"}, "PANO_")
+assert_eq(s, "config env path", config_get_path(env_cfg, "db.port", "0"), "7432")
+assert_eq(s, "config fallback", config_get_path(env_cfg, "missing.key", "def"), "def")
+
+// assert
+check_gt(5, 3, "gt")
+check_lt(2, 9, "lt")
+check_approx(3.1415, 3.1416, 0.001, "approx")
+check_contains("hello pano", "pano", "contains str")
+assert_true(s, "assert helpers ok", true)
+
+var failed_throw = false
+try {
+    check_gt(1, 5, "should fail")
+} catch e {
+    failed_throw = true
+}
+assert_true(s, "assert throws on fail", failed_throw)
+
+if not report(s) {
+    exit(1)
+}

@@ -1,0 +1,329 @@
+// std/http_client.pn — Pure-Pano HTTP/1.1 client over real POSIX TCP sockets.
+
+import { net_connect, net_send, net_recv, net_close } from "./net"
+import { parse_url } from "./url"
+
+fn http_cli_is_digits(text: string) -> bool {
+    if len(text) == 0 { return false }
+    var i = 0
+    while i < len(text) {
+        let c = ord(text[i])
+        if c < 48 or c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn http_cli_hex_value(b: int) -> int {
+    if b >= 48 and b <= 57 { return b - 48 }
+    if b >= 65 and b <= 70 { return b - 55 }
+    if b >= 97 and b <= 102 { return b - 87 }
+    return -1
+}
+
+fn http_cli_parse_hex(bytes: any, start: int, end_pos: int) -> int {
+    var val = 0
+    var seen = false
+    var i = start
+    while i < end_pos {
+        let b = bytes[i]
+        if b == 59 { break }
+        if b == 32 or b == 9 {
+            if seen { break }
+            i = i + 1
+            continue
+        }
+        let d = http_cli_hex_value(b)
+        if d < 0 { return -1 }
+        val = val * 16 + d
+        seen = true
+        i = i + 1
+    }
+    if not seen { return -1 }
+    return val
+}
+
+fn http_cli_find_header_end(raw: string) -> any {
+    let crlf = index_of(raw, "\r\n\r\n")
+    if crlf >= 0 {
+        return {"pos": crlf, "sep_len": 4}
+    }
+    let lf = index_of(raw, "\n\n")
+    if lf >= 0 {
+        return {"pos": lf, "sep_len": 2}
+    }
+    return {"pos": -1, "sep_len": 0}
+}
+
+fn http_cli_decode_chunked(body: string) -> string {
+    let bytes = utf8_bytes(body)
+    let n = len(bytes)
+    var out = []
+    var pos = 0
+
+    while pos < n {
+        var line_end = -1
+        var sep = 0
+        var i = pos
+        while i < n {
+            if bytes[i] == 13 and i + 1 < n and bytes[i + 1] == 10 {
+                line_end = i
+                sep = 2
+                break
+            }
+            if bytes[i] == 10 {
+                line_end = i
+                sep = 1
+                break
+            }
+            i = i + 1
+        }
+        if line_end < 0 {
+            throw "http_parse_response: malformed chunk size line"
+        }
+        let size = http_cli_parse_hex(bytes, pos, line_end)
+        if size < 0 {
+            throw "http_parse_response: invalid chunk size"
+        }
+        pos = line_end + sep
+        if size == 0 {
+            break
+        }
+        if pos + size > n {
+            throw "http_parse_response: truncated chunk body"
+        }
+        var j = 0
+        while j < size {
+            out.push(bytes[pos + j])
+            j = j + 1
+        }
+        pos = pos + size
+        if pos + 1 < n and bytes[pos] == 13 and bytes[pos + 1] == 10 {
+            pos = pos + 2
+        } else if pos < n and bytes[pos] == 10 {
+            pos = pos + 1
+        }
+    }
+    return utf8_string(out)
+}
+
+fn http_cli_header_lookup(headers: any, target_lower: string) -> any {
+    if headers == null or type_of(headers) != "dict" { return null }
+    for k in headers {
+        if lower(trim(str(k))) == target_lower {
+            return headers[k]
+        }
+    }
+    return null
+}
+
+fn http_cli_response_complete(raw: string) -> bool {
+    let boundary = http_cli_find_header_end(raw)
+    if boundary["pos"] < 0 { return false }
+    let head = substring(raw, 0, boundary["pos"])
+    let body = substring(raw, boundary["pos"] + boundary["sep_len"], len(raw))
+
+    let lines = head.split("\n")
+    var te = ""
+    var cl = -1
+    var i = 1
+    while i < len(lines) {
+        let line = trim(lines[i])
+        let colon = index_of(line, ":")
+        if colon > 0 {
+            let k = lower(trim(substring(line, 0, colon)))
+            let v = trim(substring(line, colon + 1, len(line)))
+            if k == "transfer-encoding" { te = lower(v) }
+            if k == "content-length" and http_cli_is_digits(v) { cl = int(v) }
+        }
+        i = i + 1
+    }
+
+    if index_of(te, "chunked") >= 0 {
+        return index_of(body, "\r\n0\r\n\r\n") >= 0 or starts_with(body, "0\r\n\r\n") or index_of(body, "\n0\n\n") >= 0 or starts_with(body, "0\n\n")
+    }
+    if cl >= 0 {
+        return len(utf8_bytes(body)) >= cl
+    }
+    return false
+}
+
+fn http_cli_send_all(fd: int, payload: string) {
+    let bytes = utf8_bytes(payload)
+    let total = len(bytes)
+    if total == 0 { return }
+    var sent = net_send(fd, payload)
+    if sent <= 0 {
+        throw "http_request: failed to send request"
+    }
+    while sent < total {
+        var rem = []
+        var i = sent
+        while i < total {
+            rem.push(bytes[i])
+            i = i + 1
+        }
+        let n = net_send(fd, utf8_string(rem))
+        if n <= 0 {
+            throw "http_request: failed to send request"
+        }
+        sent = sent + n
+    }
+}
+
+export fn http_parse_response(raw: string) -> any {
+    if len(raw) == 0 {
+        throw "http_parse_response: empty response"
+    }
+    let boundary = http_cli_find_header_end(raw)
+    if boundary["pos"] < 0 {
+        throw "http_parse_response: missing header terminator"
+    }
+    let head = substring(raw, 0, boundary["pos"])
+    var body = substring(raw, boundary["pos"] + boundary["sep_len"], len(raw))
+
+    let lines = head.split("\n")
+    if len(lines) == 0 {
+        throw "http_parse_response: missing status line"
+    }
+    let status_line = trim(lines[0])
+    let sp1 = index_of(status_line, " ")
+    if sp1 < 0 {
+        throw "http_parse_response: malformed status line"
+    }
+    let after_ver = trim(substring(status_line, sp1 + 1, len(status_line)))
+    let sp2 = index_of(after_ver, " ")
+    var code_str = after_ver
+    var reason = ""
+    if sp2 >= 0 {
+        code_str = substring(after_ver, 0, sp2)
+        reason = trim(substring(after_ver, sp2 + 1, len(after_ver)))
+    }
+    if not http_cli_is_digits(code_str) {
+        throw "http_parse_response: invalid status code"
+    }
+    let status = int(code_str)
+
+    var headers = {}
+    var i = 1
+    while i < len(lines) {
+        let line = trim(lines[i])
+        if len(line) > 0 {
+            let colon = index_of(line, ":")
+            if colon > 0 {
+                let k = lower(trim(substring(line, 0, colon)))
+                let v = trim(substring(line, colon + 1, len(line)))
+                headers[k] = v
+            }
+        }
+        i = i + 1
+    }
+
+    if headers.has("transfer-encoding") and index_of(lower(headers["transfer-encoding"]), "chunked") >= 0 {
+        body = http_cli_decode_chunked(body)
+    }
+
+    return {
+        "status": status,
+        "reason": reason,
+        "headers": headers,
+        "body": body,
+    }
+}
+
+export fn http_build_request(method: string, host: string, path: string, headers: any, body: any) -> string {
+    let m = upper(trim(method))
+    if len(m) == 0 {
+        throw "http_build_request: empty method"
+    }
+    var p = path
+    if len(p) == 0 {
+        p = "/"
+    } else if not starts_with(p, "/") {
+        p = "/" + p
+    }
+    var b = ""
+    if body != null {
+        b = str(body)
+    }
+
+    var req = m + " " + p + " HTTP/1.1\r\n"
+    let has_host = http_cli_header_lookup(headers, "host") != null
+    let has_cl = http_cli_header_lookup(headers, "content-length") != null
+    let has_conn = http_cli_header_lookup(headers, "connection") != null
+
+    if not has_host {
+        req = req + "Host: " + host + "\r\n"
+    }
+    if headers != null and type_of(headers) == "dict" {
+        for k in headers {
+            req = req + str(k) + ": " + str(headers[k]) + "\r\n"
+        }
+    }
+    let body_len = len(utf8_bytes(b))
+    if not has_cl and (body_len > 0 or m == "POST" or m == "PUT" or m == "PATCH") {
+        req = req + "Content-Length: " + str(body_len) + "\r\n"
+    }
+    if not has_conn {
+        req = req + "Connection: close\r\n"
+    }
+    req = req + "\r\n" + b
+    return req
+}
+
+export fn http_request(method: string, url_str: string, headers: any, body: any) -> any {
+    let parts = parse_url(url_str)
+    let scheme = parts["scheme"]
+    if scheme == "https" {
+        throw "http_request: https is not supported over raw TCP"
+    }
+    if len(scheme) > 0 and scheme != "http" {
+        throw "http_request: unsupported scheme: " + scheme
+    }
+    let host = parts["host"]
+    if len(host) == 0 {
+        throw "http_request: missing host in url"
+    }
+    var port = parts["port"]
+    if port <= 0 {
+        port = 80
+    }
+    var host_hdr = host
+    if port != 80 {
+        host_hdr = host + ":" + str(port)
+    }
+    var req_path = parts["path"]
+    if len(req_path) == 0 {
+        req_path = "/"
+    }
+    if len(parts["query"]) > 0 {
+        req_path = req_path + "?" + parts["query"]
+    }
+
+    var connect_host = host
+    if host == "localhost" {
+        connect_host = "127.0.0.1"
+    }
+
+    let raw_req = http_build_request(method, host_hdr, req_path, headers, body)
+    let fd = net_connect(connect_host, port)
+    var raw_resp = ""
+    try {
+        http_cli_send_all(fd, raw_req)
+        while true {
+            let chunk = net_recv(fd, 65536)
+            if len(chunk) == 0 {
+                break
+            }
+            raw_resp = raw_resp + chunk
+            if http_cli_response_complete(raw_resp) {
+                break
+            }
+        }
+    } catch e {
+        net_close(fd)
+        throw e
+    }
+    net_close(fd)
+    return http_parse_response(raw_resp)
+}

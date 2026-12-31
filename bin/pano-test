@@ -137,9 +137,38 @@ else
     fail "pano mcp" "$mcp_out"
 fi
 
+lsp_out="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///a.pn","text":"let x: int = \"bad\"\nfn greet(name: string) -> string { return name }\n"}}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///a.pn"},"position":{"line":1,"character":4}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":"file:///a.pn"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"shutdown"}' \
+    '{"jsonrpc":"2.0","method":"exit"}' \
+    | "$PANO" lsp 2>&1 || true)"
+if echo "$lsp_out" | grep -q '"name":"pano-lsp"' \
+    && echo "$lsp_out" | grep -q 'textDocument/publishDiagnostics' \
+    && echo "$lsp_out" | grep -q 'E304' \
+    && echo "$lsp_out" | grep -q 'fn greet'; then
+    pass "pano lsp (line-delimited JSON-RPC)"
+else
+    fail "pano lsp (line-delimited)" "$lsp_out"
+fi
+
+lsp_m1='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+lsp_m2='{"jsonrpc":"2.0","id":2,"method":"shutdown"}'
+lsp_m3='{"jsonrpc":"2.0","method":"exit"}'
+lsp_framed_out="$(printf 'Content-Length: %d\r\n\r\n%sContent-Length: %d\r\n\r\n%sContent-Length: %d\r\n\r\n%s' \
+    "${#lsp_m1}" "$lsp_m1" "${#lsp_m2}" "$lsp_m2" "${#lsp_m3}" "$lsp_m3" \
+    | "$PANO" lsp 2>&1 || true)"
+if echo "$lsp_framed_out" | grep -q 'Content-Length:' && echo "$lsp_framed_out" | grep -q '"name":"pano-lsp"'; then
+    pass "pano lsp (Content-Length framed)"
+else
+    fail "pano lsp (Content-Length framed)" "$lsp_framed_out"
+fi
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

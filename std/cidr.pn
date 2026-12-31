@@ -1,0 +1,107 @@
+// std/cidr.pn — Pure-Pano IPv4 CIDR subnet math.
+
+fn cidr_parse_uint(s: string) -> int {
+    let n = len(s)
+    if n == 0 { return -1 }
+    var val = 0
+    var i = 0
+    while i < n {
+        let code = ord(s[i])
+        if code < 48 or code > 57 { return -1 }
+        val = val * 10 + (code - 48)
+        if val > 2147483647 { return -1 }
+        i = i + 1
+    }
+    return val
+}
+
+fn cidr_ip_to_int(ip: string) -> int {
+    let s = trim(ip)
+    let parts = s.split(".")
+    if len(parts) != 4 {
+        throw "cidr: invalid IPv4 address: " + ip
+    }
+    var out = 0
+    var i = 0
+    while i < 4 {
+        let oct = cidr_parse_uint(parts[i])
+        if oct < 0 or oct > 255 {
+            throw "cidr: invalid IPv4 octet in address: " + ip
+        }
+        out = bit_or(bit_shl(out, 8), oct)
+        i = i + 1
+    }
+    return bit_and(out, 4294967295)
+}
+
+fn cidr_int_to_ip(val: int) -> string {
+    let v = bit_and(val, 4294967295)
+    let a = bit_and(bit_shr(v, 24), 255)
+    let b = bit_and(bit_shr(v, 16), 255)
+    let c = bit_and(bit_shr(v, 8), 255)
+    let d = bit_and(v, 255)
+    return str(a) + "." + str(b) + "." + str(c) + "." + str(d)
+}
+
+fn cidr_prefix_mask(prefix: int) -> int {
+    if prefix == 0 { return 0 }
+    if prefix == 32 { return 4294967295 }
+    return bit_and(bit_shl(4294967295, 32 - prefix), 4294967295)
+}
+
+export fn cidr_parse(spec: string) -> any {
+    let s = trim(spec)
+    let parts = s.split("/")
+    if len(parts) != 2 {
+        throw "cidr_parse: expected IPv4/prefix, got: " + spec
+    }
+    let ip_str = trim(parts[0])
+    let ip_int = cidr_ip_to_int(ip_str)
+    let prefix = cidr_parse_uint(trim(parts[1]))
+    if prefix < 0 or prefix > 32 {
+        throw "cidr_parse: prefix must be 0..32, got: " + parts[1]
+    }
+    let mask = cidr_prefix_mask(prefix)
+    let network_int = bit_and(ip_int, mask)
+    let wildcard = bit_and(bit_not(mask), 4294967295)
+    let broadcast_int = bit_or(network_int, wildcard)
+    let total_count = bit_shl(1, 32 - prefix)
+    var host_count = total_count
+    if prefix <= 30 {
+        host_count = total_count - 2
+    }
+    return {
+        "ip": ip_str,
+        "ip_int": ip_int,
+        "prefix": prefix,
+        "mask": mask,
+        "mask_str": cidr_int_to_ip(mask),
+        "network": cidr_int_to_ip(network_int),
+        "network_int": network_int,
+        "broadcast": cidr_int_to_ip(broadcast_int),
+        "broadcast_int": broadcast_int,
+        "total_count": total_count,
+        "host_count": host_count,
+    }
+}
+
+export fn cidr_contains(spec: string, ip: string) -> bool {
+    let parsed = cidr_parse(spec)
+    let addr = cidr_ip_to_int(ip)
+    return bit_and(addr, parsed["mask"]) == parsed["network_int"]
+}
+
+export fn cidr_network(spec: string) -> string {
+    let parsed = cidr_parse(spec)
+    return parsed["network"]
+}
+
+export fn cidr_broadcast(spec: string) -> string {
+    let parsed = cidr_parse(spec)
+    return parsed["broadcast"]
+}
+
+export fn cidr_host_count(spec: string) -> int {
+    let parsed = cidr_parse(spec)
+    return parsed["host_count"]
+}

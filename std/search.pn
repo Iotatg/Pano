@@ -1,0 +1,162 @@
+// std/search.pn — In-memory inverted full-text search index with term-frequency ranking.
+
+fn search_is_token_char(ch: string) -> bool {
+    let c = ord(ch)
+    if c >= 48 and c <= 57 { return true }
+    if c >= 65 and c <= 90 { return true }
+    if c >= 97 and c <= 122 { return true }
+    if c >= 128 { return true }
+    return false
+}
+
+fn search_tokenize(text: string) -> any {
+    let s = lower(text)
+    let n = len(s)
+    var tokens = []
+    var cur = ""
+    var i = 0
+    while i < n {
+        let ch = s[i]
+        if search_is_token_char(ch) {
+            cur = cur + ch
+        } else {
+            if len(cur) > 0 {
+                tokens.push(cur)
+                cur = ""
+            }
+        }
+        i = i + 1
+    }
+    if len(cur) > 0 {
+        tokens.push(cur)
+    }
+    return tokens
+}
+
+fn search_remove_doc(idx: any, id_key: string) {
+    let docs = idx["docs"]
+    if not docs.has(id_key) {
+        return
+    }
+    let inv = idx["index"]
+    let prev = docs[id_key]
+    let prev_terms = prev["terms"]
+    for term in prev_terms {
+        if inv.has(term) {
+            let postings = inv[term]
+            if postings.has(id_key) {
+                var rebuilt = {}
+                for k in postings {
+                    if k != id_key {
+                        rebuilt[k] = postings[k]
+                    }
+                }
+                inv[term] = rebuilt
+            }
+        }
+    }
+}
+
+fn search_sort_results(results: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(results) {
+        out.push(results[i])
+        i = i + 1
+    }
+    i = 1
+    while i < len(out) {
+        let cur = out[i]
+        let cur_score = cur["score"]
+        let cur_id = str(cur["id"])
+        var j = i - 1
+        while j >= 0 {
+            let prev = out[j]
+            let prev_score = prev["score"]
+            let prev_id = str(prev["id"])
+            if prev_score < cur_score or (prev_score == cur_score and prev_id > cur_id) {
+                out[j + 1] = prev
+                j = j - 1
+            } else {
+                break
+            }
+        }
+        out[j + 1] = cur
+        i = i + 1
+    }
+    return out
+}
+
+export fn search_new() -> any {
+    return {"docs": {}, "index": {}}
+}
+
+export fn search_index(idx: any, doc_id: any, text: string) {
+    let id_key = str(doc_id)
+    search_remove_doc(idx, id_key)
+
+    let tokens = search_tokenize(text)
+    var term_counts = {}
+    var i = 0
+    while i < len(tokens) {
+        let tok = tokens[i]
+        if term_counts.has(tok) {
+            term_counts[tok] = term_counts[tok] + 1
+        } else {
+            term_counts[tok] = 1
+        }
+        i = i + 1
+    }
+
+    let docs = idx["docs"]
+    docs[id_key] = {"id": doc_id, "text": text, "terms": term_counts}
+
+    let inv = idx["index"]
+    for term in term_counts {
+        if not inv.has(term) {
+            inv[term] = {}
+        }
+        let postings = inv[term]
+        postings[id_key] = term_counts[term]
+    }
+}
+
+export fn search_query(idx: any, query: string) -> any {
+    let tokens = search_tokenize(query)
+    if len(tokens) == 0 {
+        return []
+    }
+    var seen_terms = {}
+    var scores = {}
+    let inv = idx["index"]
+    let docs = idx["docs"]
+
+    var i = 0
+    while i < len(tokens) {
+        let tok = tokens[i]
+        if seen_terms.has(tok) {
+            i = i + 1
+            continue
+        }
+        seen_terms[tok] = true
+        if inv.has(tok) {
+            let postings = inv[tok]
+            for id_key in postings {
+                let tf = postings[id_key]
+                if scores.has(id_key) {
+                    scores[id_key] = scores[id_key] + tf
+                } else {
+                    scores[id_key] = tf
+                }
+            }
+        }
+        i = i + 1
+    }
+
+    var results = []
+    for id_key in scores {
+        let doc = docs[id_key]
+        results.push({"id": doc["id"], "score": scores[id_key]})
+    }
+    return search_sort_results(results)
+}

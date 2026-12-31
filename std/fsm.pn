@@ -1,0 +1,57 @@
+// std/fsm.pn — Finite state machine with transition table and history log.
+
+export fn fsm_new(initial_state: string) -> any {
+    return {
+        "state": initial_state,
+        "transitions": {},
+        "history": [initial_state],
+    }
+}
+
+export fn fsm_allow(m: any, from_state: string, event: string, to_state: string) {
+    let transitions = m["transitions"]
+    if not transitions.has(from_state) {
+        transitions[from_state] = {}
+    }
+    transitions[from_state][event] = to_state
+}
+
+export fn fsm_can(m: any, event: string) -> bool {
+    let transitions = m["transitions"]
+    let cur = m["state"]
+    if not transitions.has(cur) {
+        return false
+    }
+    return transitions[cur].has(event)
+}
+
+export fn fsm_send(m: any, event: string) -> bool {
+    let transitions = m["transitions"]
+    let cur = m["state"]
+    if not transitions.has(cur) {
+        return false
+    }
+    let table = transitions[cur]
+    if not table.has(event) {
+        return false
+    }
+    let next_state = table[event]
+    m["state"] = next_state
+    m["history"].push(next_state)
+    return true
+}
+
+export fn fsm_state(m: any) -> string {
+    return m["state"]
+}
+
+export fn fsm_history(m: any) -> any {
+    let hist = m["history"]
+    var copy = []
+    var i = 0
+    while i < len(hist) {
+        copy.push(hist[i])
+        i = i + 1
+    }
+    return copy
+}

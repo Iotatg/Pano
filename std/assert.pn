@@ -1,0 +1,48 @@
+// std/assert.pn — Expressive standalone assertion helpers.
+
+export fn check_gt(a: any, b: any, msg: string) {
+    if not (a > b) {
+        throw "assert failed: " + msg + " (expected " + str(a) + " > " + str(b) + ")"
+    }
+}
+
+export fn check_lt(a: any, b: any, msg: string) {
+    if not (a < b) {
+        throw "assert failed: " + msg + " (expected " + str(a) + " < " + str(b) + ")"
+    }
+}
+
+export fn check_approx(a: any, b: any, eps: any, msg: string) {
+    let diff = abs(float(a) - float(b))
+    let tol = float(eps)
+    if diff > tol {
+        throw "assert failed: " + msg + " (expected |" + str(a) + " - " + str(b) + "| <= " + str(tol) + ", got " + str(diff) + ")"
+    }
+}
+
+export fn check_contains(hay: any, needle: any, msg: string) {
+    let ht = type_of(hay)
+    if ht == "string" {
+        if index_of(hay, str(needle)) >= 0 {
+            return
+        }
+        throw "assert failed: " + msg + " (string does not contain " + str(needle) + ")"
+    }
+    if ht == "array" {
+        var i = 0
+        while i < len(hay) {
+            if hay[i] == needle {
+                return
+            }
+            i = i + 1
+        }
+        throw "assert failed: " + msg + " (array does not contain " + str(needle) + ")"
+    }
+    if ht == "dict" {
+        if hay.has(needle) {
+            return
+        }
+        throw "assert failed: " + msg + " (dict does not contain key " + str(needle) + ")"
+    }
+    throw "assert failed: " + msg + " (unsupported haystack type: " + ht + ")"
+}

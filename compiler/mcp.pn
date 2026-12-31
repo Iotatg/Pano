@@ -24,7 +24,7 @@ fn mj_esc(text: string) -> string {
     return out
 }
 
-fn mj_dump(v: any) -> string {
+export fn mj_dump(v: any) -> string {
     let t = type_of(v)
     if t == "null" { return "null" }
     if t == "bool" { if v { return "true" } return "false" }
@@ -129,7 +129,7 @@ fn mj_val(p: any) -> any {
     return int(substring(s, start, p["i"]))
 }
 
-fn mj_parse(text: string) -> any {
+export fn mj_parse(text: string) -> any {
     return mj_val({"s": text, "n": len(text), "i": 0})
 }
 

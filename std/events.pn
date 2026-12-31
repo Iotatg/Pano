@@ -1,0 +1,32 @@
+// std/events.pn — Pure-Pano pub/sub event bus with glob topic matching.
+
+import { glob_match } from "./glob"
+
+export fn events_new() -> any {
+    return {"subs": [], "log": []}
+}
+
+export fn events_subscribe(bus: any, pattern: string, handler_name: string) {
+    let subs = bus["subs"]
+    subs.push({"pattern": pattern, "handler": handler_name})
+}
+
+export fn events_publish(bus: any, topic: string, payload: any) -> any {
+    var matched = []
+    let subs = bus["subs"]
+    var i = 0
+    while i < len(subs) {
+        let sub = subs[i]
+        if glob_match(sub["pattern"], topic) {
+            matched.push(sub["handler"])
+        }
+        i = i + 1
+    }
+    let log_entries = bus["log"]
+    log_entries.push({"topic": topic, "payload": payload, "handlers": matched})
+    return matched
+}
+
+export fn events_log(bus: any) -> any {
+    return bus["log"]
+}

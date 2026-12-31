@@ -1,0 +1,169 @@
+// std/cron.pn — 5-field cron expression parser and matcher.
+// Supports '*', exact numbers, comma lists, ranges 'a-b', and steps '*/n' and 'a-b/n'.
+
+fn cron_split_fields(expr: string) -> any {
+    var out = []
+    let n = len(expr)
+    var i = 0
+    while i < n {
+        while i < n and (expr[i] == " " or expr[i] == "\t") {
+            i = i + 1
+        }
+        if i >= n { break }
+        let start = i
+        while i < n and expr[i] != " " and expr[i] != "\t" {
+            i = i + 1
+        }
+        out.push(substring(expr, start, i))
+    }
+    return out
+}
+
+fn cron_parse_uint(s: string) -> int {
+    let n = len(s)
+    if n == 0 { return -1 }
+    var val = 0
+    var i = 0
+    while i < n {
+        let ch = s[i]
+        let code = ord(ch)
+        if code < 48 or code > 57 { return -1 }
+        val = val * 10 + (code - 48)
+        i = i + 1
+    }
+    return val
+}
+
+fn cron_parse_field(field: string, lo: int, hi: int, name: string, wrap_sunday: bool) -> any {
+    let f = trim(field)
+    if len(f) == 0 {
+        throw "cron_parse: empty " + name + " field"
+    }
+
+    let max_in = hi
+    var eff_hi = hi
+    if wrap_sunday { eff_hi = 7 }
+
+    var flags = []
+    var idx = 0
+    while idx <= max_in {
+        flags.push(false)
+        idx = idx + 1
+    }
+
+    let parts = f.split(",")
+    var p = 0
+    while p < len(parts) {
+        let part = trim(parts[p])
+        if len(part) == 0 {
+            throw "cron_parse: empty item in " + name + " field"
+        }
+
+        let step_parts = part.split("/")
+        if len(step_parts) > 2 {
+            throw "cron_parse: invalid step in " + name + " field: " + part
+        }
+
+        let base = step_parts[0]
+        var step = 1
+        if len(step_parts) == 2 {
+            step = cron_parse_uint(step_parts[1])
+            if step <= 0 {
+                throw "cron_parse: invalid step value in " + name + " field: " + part
+            }
+        }
+
+        var start = lo
+        var end = eff_hi
+        if base == "*" {
+            start = lo
+            end = eff_hi
+            if wrap_sunday { end = 6 }
+        } else {
+            let dash_idx = index_of(base, "-")
+            if dash_idx >= 0 {
+                let range_parts = base.split("-")
+                if len(range_parts) != 2 {
+                    throw "cron_parse: invalid range in " + name + " field: " + part
+                }
+                start = cron_parse_uint(range_parts[0])
+                end = cron_parse_uint(range_parts[1])
+                if start < lo or end < lo or start > eff_hi or end > eff_hi or start > end {
+                    throw "cron_parse: range out of bounds in " + name + " field: " + part
+                }
+            } else {
+                if len(step_parts) == 2 {
+                    throw "cron_parse: step requires '*' or range in " + name + " field: " + part
+                }
+                let exact = cron_parse_uint(base)
+                if exact < lo or exact > eff_hi {
+                    throw "cron_parse: value out of bounds in " + name + " field: " + part
+                }
+                start = exact
+                end = exact
+            }
+        }
+
+        var v = start
+        while v <= end {
+            var norm = v
+            if wrap_sunday and norm == 7 {
+                norm = 0
+            }
+            flags[norm] = true
+            v = v + step
+        }
+
+        p = p + 1
+    }
+
+    var values = []
+    var k = lo
+    while k <= max_in {
+        if flags[k] {
+            values.push(k)
+        }
+        k = k + 1
+    }
+    return values
+}
+
+fn cron_contains_int(values: any, target: int) -> bool {
+    var i = 0
+    while i < len(values) {
+        if values[i] == target { return true }
+        i = i + 1
+    }
+    return false
+}
+
+export fn cron_parse(expr: string) -> any {
+    let fields = cron_split_fields(trim(expr))
+    if len(fields) != 5 {
+        throw "cron_parse: expected 5 fields, got " + str(len(fields))
+    }
+    return {
+        "minute": cron_parse_field(fields[0], 0, 59, "minute", false),
+        "hour": cron_parse_field(fields[1], 0, 23, "hour", false),
+        "dom": cron_parse_field(fields[2], 1, 31, "dom", false),
+        "month": cron_parse_field(fields[3], 1, 12, "month", false),
+        "dow": cron_parse_field(fields[4], 0, 6, "dow", true),
+    }
+}
+
+export fn cron_matches(expr: string, minute: int, hour: int, dom: int, month: int, dow: int) -> bool {
+    if minute < 0 or minute > 59 { return false }
+    if hour < 0 or hour > 23 { return false }
+    if dom < 1 or dom > 31 { return false }
+    if month < 1 or month > 12 { return false }
+    if dow < 0 or dow > 7 { return false }
+    var norm_dow = dow
+    if norm_dow == 7 { norm_dow = 0 }
+
+    let spec = cron_parse(expr)
+    return cron_contains_int(spec["minute"], minute)
+        and cron_contains_int(spec["hour"], hour)
+        and cron_contains_int(spec["dom"], dom)
+        and cron_contains_int(spec["month"], month)
+        and cron_contains_int(spec["dow"], norm_dow)
+}

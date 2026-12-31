@@ -1,0 +1,125 @@
+// std/schema.pn — Declarative dict/value validator with regex and nested field rules.
+
+import { regex_match } from "./regex"
+
+fn schema_format_err(path: string, message: string) -> string {
+    if path == "" {
+        return message
+    }
+    return path + ": " + message
+}
+
+fn schema_join_path(path: string, field: string) -> string {
+    if path == "" {
+        return field
+    }
+    return path + "." + field
+}
+
+fn schema_type_matches(actual: string, wanted: string) -> bool {
+    if actual == wanted {
+        return true
+    }
+    if wanted == "float" and actual == "int" {
+        return true
+    }
+    if wanted == "number" and (actual == "int" or actual == "float") {
+        return true
+    }
+    return false
+}
+
+fn schema_validate_at(value: any, rule: any, path: string, errors: any) {
+    if type_of(rule) != "dict" {
+        errors.push(schema_format_err(path, "schema rule must be a dict"))
+        return
+    }
+    let actual = type_of(value)
+
+    if rule.has("type") {
+        let wanted = rule["type"]
+        if not schema_type_matches(actual, wanted) {
+            errors.push(schema_format_err(path, "expected type " + wanted + ", got " + actual))
+        }
+    }
+
+    if rule.has("required") and type_of(rule["required"]) == "array" and actual == "dict" {
+        let reqs = rule["required"]
+        var ri = 0
+        while ri < len(reqs) {
+            let req_key = reqs[ri]
+            if not value.has(req_key) {
+                errors.push(schema_format_err(schema_join_path(path, req_key), "missing required field"))
+            }
+            ri = ri + 1
+        }
+    }
+
+    if rule.has("min") and (actual == "int" or actual == "float") {
+        if value < rule["min"] {
+            errors.push(schema_format_err(path, "value " + str(value) + " is below min " + str(rule["min"])))
+        }
+    }
+
+    if rule.has("max") and (actual == "int" or actual == "float") {
+        if value > rule["max"] {
+            errors.push(schema_format_err(path, "value " + str(value) + " exceeds max " + str(rule["max"])))
+        }
+    }
+
+    if rule.has("min_len") and (actual == "string" or actual == "array" or actual == "dict") {
+        if len(value) < rule["min_len"] {
+            errors.push(schema_format_err(path, "length " + str(len(value)) + " is below min_len " + str(rule["min_len"])))
+        }
+    }
+
+    if rule.has("max_len") and (actual == "string" or actual == "array" or actual == "dict") {
+        if len(value) > rule["max_len"] {
+            errors.push(schema_format_err(path, "length " + str(len(value)) + " exceeds max_len " + str(rule["max_len"])))
+        }
+    }
+
+    if rule.has("enum_values") and type_of(rule["enum_values"]) == "array" {
+        let allowed = rule["enum_values"]
+        var found = false
+        var ei = 0
+        while ei < len(allowed) {
+            if value == allowed[ei] {
+                found = true
+                break
+            }
+            ei = ei + 1
+        }
+        if not found {
+            errors.push(schema_format_err(path, "value " + str(value) + " is not in enum_values"))
+        }
+    }
+
+    if rule.has("pattern") and actual == "string" {
+        let pat = rule["pattern"]
+        if not regex_match(pat, value) {
+            errors.push(schema_format_err(path, "value does not match pattern " + pat))
+        }
+    }
+
+    if rule.has("fields") and type_of(rule["fields"]) == "dict" and actual == "dict" {
+        let fields = rule["fields"]
+        for k in fields {
+            let field_rule = fields[k]
+            let field_path = schema_join_path(path, k)
+            if not value.has(k) {
+                if type_of(field_rule) == "dict" and field_rule.has("required") and type_of(field_rule["required"]) == "bool" and field_rule["required"] {
+                    errors.push(schema_format_err(field_path, "missing required field"))
+                }
+            } else {
+                schema_validate_at(value[k], field_rule, field_path, errors)
+            }
+        }
+    }
+}
+
+export fn schema_validate(value: any, rule: any) -> any {
+    var errors = []
+    schema_validate_at(value, rule, "", errors)
+    return {"ok": len(errors) == 0, "errors": errors}
+}

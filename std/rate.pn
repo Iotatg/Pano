@@ -1,0 +1,54 @@
+// std/rate.pn — Token-bucket rate limiter with explicit timestamp clock.
+
+fn bucket_refill(bucket: any, now_sec: float) {
+    let now_f = float(now_sec)
+    let last_f = float(bucket["last_sec"])
+    let elapsed = now_f - last_f
+    if elapsed <= 0.0 {
+        return
+    }
+    let cap = float(bucket["capacity"])
+    let rate = float(bucket["refill_per_sec"])
+    var next_tokens = float(bucket["tokens"]) + elapsed * rate
+    if next_tokens > cap {
+        next_tokens = cap
+    }
+    bucket["tokens"] = next_tokens
+    bucket["last_sec"] = now_f
+}
+
+export fn bucket_new(capacity: float, refill_per_sec: float, now_sec: float) -> any {
+    let cap = float(capacity)
+    let rate = float(refill_per_sec)
+    if cap < 0.0 {
+        throw "bucket_new: capacity must be non-negative"
+    }
+    if rate < 0.0 {
+        throw "bucket_new: refill_per_sec must be non-negative"
+    }
+    return {
+        "capacity": cap,
+        "tokens": cap,
+        "refill_per_sec": rate,
+        "last_sec": float(now_sec),
+    }
+}
+
+export fn bucket_available(bucket: any, now_sec: float) -> float {
+    bucket_refill(bucket, now_sec)
+    return float(bucket["tokens"])
+}
+
+export fn bucket_take(bucket: any, tokens: float, now_sec: float) -> bool {
+    let need = float(tokens)
+    if need < 0.0 {
+        throw "bucket_take: tokens must be non-negative"
+    }
+    bucket_refill(bucket, now_sec)
+    let avail = float(bucket["tokens"])
+    if avail >= need {
+        bucket["tokens"] = avail - need
+        return true
+    }
+    return false
+}

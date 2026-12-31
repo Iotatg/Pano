@@ -1,0 +1,109 @@
+// std/config.pn — Layered configuration merger with environment overrides and dotted lookup.
+
+fn config_deep_copy(value: any) -> any {
+    if type_of(value) != "dict" {
+        return value
+    }
+    var out = {}
+    for k in value {
+        out[k] = config_deep_copy(value[k])
+    }
+    return out
+}
+
+fn config_set_nested(cfg: any, segments: any, value: any) {
+    var cur = cfg
+    var i = 0
+    let last = len(segments) - 1
+    while i < last {
+        let seg = segments[i]
+        if not cur.has(seg) or type_of(cur[seg]) != "dict" {
+            cur[seg] = {}
+        }
+        cur = cur[seg]
+        i = i + 1
+    }
+    cur[segments[last]] = value
+}
+
+export fn config_merge(base: any, overrides: any) -> any {
+    let base_is_dict = base != null and type_of(base) == "dict"
+    let ov_is_dict = overrides != null and type_of(overrides) == "dict"
+    if not base_is_dict and not ov_is_dict {
+        return {}
+    }
+    if not base_is_dict {
+        return config_deep_copy(overrides)
+    }
+    var out = config_deep_copy(base)
+    if not ov_is_dict {
+        return out
+    }
+    for k in overrides {
+        let ov_val = overrides[k]
+        if out.has(k) and type_of(out[k]) == "dict" and type_of(ov_val) == "dict" {
+            out[k] = config_merge(out[k], ov_val)
+        } else {
+            out[k] = config_deep_copy(ov_val)
+        }
+    }
+    return out
+}
+
+export fn config_from_env_overrides(base: any, env_map: any, prefix: string) -> any {
+    var out = config_merge(base, {})
+    if env_map == null or type_of(env_map) != "dict" {
+        return out
+    }
+    let plen = len(prefix)
+    for k in env_map {
+        let key_str = str(k)
+        if plen > 0 and not starts_with(key_str, prefix) {
+            continue
+        }
+        let suffix = lower(substring(key_str, plen, len(key_str)))
+        if len(suffix) == 0 {
+            continue
+        }
+        let parts = suffix.split("__")
+        var segments = []
+        var i = 0
+        var valid = true
+        while i < len(parts) {
+            if len(parts[i]) == 0 {
+                valid = false
+                break
+            }
+            segments.push(parts[i])
+            i = i + 1
+        }
+        if valid and len(segments) > 0 {
+            config_set_nested(out, segments, env_map[k])
+        }
+    }
+    return out
+}
+
+export fn config_get_path(cfg: any, dotted_key: string, fallback: any) -> any {
+    if cfg == null or type_of(cfg) != "dict" {
+        return fallback
+    }
+    if len(dotted_key) == 0 {
+        return fallback
+    }
+    let parts = dotted_key.split(".")
+    var cur = cfg
+    var i = 0
+    while i < len(parts) {
+        let seg = parts[i]
+        if len(seg) == 0 or type_of(cur) != "dict" or not cur.has(seg) {
+            return fallback
+        }
+        cur = cur[seg]
+        i = i + 1
+    }
+    if cur == null {
+        return fallback
+    }
+    return cur
+}
