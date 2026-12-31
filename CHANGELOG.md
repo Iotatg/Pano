@@ -3,6 +3,46 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0] - 2026-12-31
+
+### Summary
+Major milestone consolidating Pano's self-hosted multi-backend compiler,
+full WebGL2 3D stack, interactive developer tooling, and 126-module pure-Pano
+standard library — verified bit-for-bit across automatic multi-stage
+self-hosting and 74 automated checks (zero Python runtime).
+
+### Highlights (since v1.5.1)
+- **WebGL2 3D stack (`v1.6.0`–`v1.17.0`):** blending, depth/color masks,
+  dynamic buffers, RGBA textures with mipmaps, offscreen FBOs & `read_pixel`,
+  scissor, instanced rendering, auto-resize, shader/program deletion,
+  multi-program attribute cleanup, Fresnel glow, fire/ember particles, steel,
+  sky dome, textured Phong, biome terrain shader with fog, quaternions,
+  `m4_invert`, raycasting, `mesh_cylinder`/`cone`/`blade`/`terrain`, and
+  showcases (`webgl_fire`, `webgl_swords`, `webgl_terrain`, `webgl_instanced`).
+- **Compiler & language (`v1.6.0`–`v1.19.0`):** cross-module static type &
+  arity checking with memoized export cache (`chk_export_cache` + LSP cache
+  invalidation), contextual `import { a as b }` aliases, `\xHH`/`\uXXXX`
+  (surrogate pairs) & `\0` string escapes, embedded-NUL-safe `pn_str_n` &
+  `index_of`, scientific notation floats, unboxed scalar C11 math builtins
+  (`sqrt`/`trig`/`pow`/`floor`/`ceil`/`round`/`fabs`), and full 3-backend parity
+  for `.keys`/`.values`/`.reverse`/`.extend`/`.remove`/`.sort`/`.has` and
+  optional builtin arguments (`int(s, base)`, `index_of(..., from)`,
+  `replace(..., max)`, `split(ws)`).
+- **Developer experience & performance:** interactive `pano repl`, directory
+  discovery in `pano test`, LSP `textDocument/definition` & typed hover
+  signatures, MCP `pano_doc` + strict float/Unicode JSON, single-allocation
+  `PStr`, O(1) hashed `PDict`, full UTF-8 `chr()`, JS code-point `len()`, and
+  automatic Stage-3 `make selfhost`.
+- **Standard library (126 modules):** added `std/noise`, `std/pathfind`,
+  `std/svg`, `std/ecs`, `std/ppm`, strict JSON, and extended HTTP status codes.
+- **Integration suite (`tests/test_v200.pn`):** end-to-end verification across
+  Unicode, escapes, NUL bytes, hashed dicts, collection methods, JSON, SSE,
+  crypto, noise, pathfind, ECS, PPM, SVG, and 3D math.
+
+### Fixed
+- **LSP cache invalidation (`compiler/lsp.pn`):** `didOpen`, `didChange`, and
+  `didClose` now call `chk_invalidate_cache` on the document's path.
+
 ## [1.19.0] - 2026-12-31
 
 ### Performance

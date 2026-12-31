@@ -5,7 +5,7 @@
 import { make_context } from "./diagnostics"
 import { tokenize } from "./lexer"
 import { parse } from "./parser"
-import { check } from "./checker"
+import { check, chk_invalidate_cache } from "./checker"
 import { format_source } from "./fmt"
 import { mj_dump, mj_parse } from "./mcp"
 
@@ -24,6 +24,13 @@ fn lsp_reply(id: any, result: any, framed: bool) {
 
 fn lsp_error(id: any, code: int, message: string, framed: bool) {
     lsp_send({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}, framed)
+}
+
+fn lsp_uri_to_path(uri: string) -> string {
+    if starts_with(uri, "file://") {
+        return substring(uri, 7, len(uri))
+    }
+    return uri
 }
 
 fn lsp_publish_diagnostics(uri: string, source: string, framed: bool) {
@@ -368,6 +375,7 @@ export fn run_lsp_server(version: string) {
             let uri = td["uri"]
             let text = td["text"]
             docs[uri] = text
+            chk_invalidate_cache(lsp_uri_to_path(uri))
             lsp_publish_diagnostics(uri, text, framed)
             continue
         }
@@ -378,6 +386,7 @@ export fn run_lsp_server(version: string) {
             if len(changes) > 0 {
                 let text = changes[0]["text"]
                 docs[uri] = text
+                chk_invalidate_cache(lsp_uri_to_path(uri))
                 lsp_publish_diagnostics(uri, text, framed)
             }
             continue
@@ -386,6 +395,7 @@ export fn run_lsp_server(version: string) {
             let td = params["textDocument"]
             let uri = td["uri"]
             docs[uri] = ""
+            chk_invalidate_cache(lsp_uri_to_path(uri))
             lsp_send({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": []}}, framed)
             continue
         }

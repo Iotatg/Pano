@@ -74,6 +74,7 @@ make selfhost
 ./bin/pano web examples/webgl_fire.pn -o /tmp/webgl_fire.html
 ./bin/pano web examples/webgl_swords.pn -o /tmp/webgl_swords.html
 ./bin/pano web examples/webgl_terrain.pn -o /tmp/webgl_terrain.html
+./bin/pano web examples/webgl_instanced.pn -o /tmp/webgl_instanced.html
 ./bin/pano emit-js examples/webgl_cube.pn -o /tmp/webgl_cube.js
 
 # Built-in SHA-256 package manifest & lockfile CLI
@@ -137,7 +138,7 @@ make bench
 
 ## Documentation
 
-- [`CHANGELOG.md`](CHANGELOG.md) — Release notes through `v1.15.0`
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes through `v2.0.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
 - [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 126 pure-English `std/*.pn` modules

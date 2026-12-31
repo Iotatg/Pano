@@ -1,0 +1,113 @@
+// tests/test_v200.pn — Comprehensive Pano v2.0.0 integration, edge-case & stress suite.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { parse_json as jp, stringify as js_enc } from "../std/json"
+import { sse_format_event, sse_parse_stream } from "../std/sse"
+import { sha256_hex, hmac_sha256_hex } from "../std/sha256"
+import { value_noise2d, fbm2d, noise_heightmap } from "../std/noise"
+import { astar_grid, dijkstra_grid } from "../std/pathfind"
+import { ecs_new, ecs_spawn, ecs_set, ecs_get, ecs_query, ecs_destroy } from "../std/ecs"
+import { ppm_new, ppm_set, ppm_encode_p3, ppm_decode_p3, ppm_get } from "../std/ppm"
+import { svg_bar_chart } from "../std/svg"
+import { v3, v3_len, q_from_axis_angle, q_slerp, q_to_m4, m4_mul, m4_mul_point, m4_translate, m4_invert, ray_intersect_sphere, mesh_blade, mesh_terrain } from "../std/gl3d"
+import { status_reason } from "../std/http"
+
+let s = new_suite("pano-v2.0.0")
+
+// 1. Unicode, escapes, embedded NUL & byte lengths
+let nul_s = "a\0b"
+assert_eq(s, "embedded NUL len", len(nul_s), 3)
+assert_eq(s, "index_of embedded NUL", index_of(nul_s, "\0"), 1)
+assert_eq(s, "index_of missing NUL", index_of("42", "\0"), -1)
+assert_eq(s, "hex escape", "\x41\x42\x43", "ABC")
+assert_eq(s, "unicode BMP len", len("\u03b1\u2014"), 2)
+assert_eq(s, "unicode astral emoji len", len("\uD83D\uDE00"), 1)
+assert_eq(s, "unicode astral UTF-8 bytes", len(utf8_bytes("\uD83D\uDE00")), 4)
+
+// 2. Numeric, scientific notation, floor div/mod
+assert_true(s, "sci float positive exp", 1.5e2 == 150.0)
+assert_true(s, "sci float negative exp", 1e-3 > 0.0009 and 1e-3 < 0.0011)
+assert_eq(s, "floor div negative", (-7) div 2, -4)
+assert_eq(s, "floor mod negative", (-7) % 2, 1)
+assert_eq(s, "int base 16", int("ff", 16), 255)
+assert_eq(s, "int base 2", int("10110", 2), 22)
+assert_eq(s, "index_of from offset", index_of("ababa", "ba", 2), 3)
+assert_eq(s, "replace max count", replace("aaaa", "a", "x", 2), "xxaa")
+assert_eq(s, "split whitespace", split("  one\ttwo\nthree  ").join("|"), "one|two|three")
+
+// 3. Hashed PDict resize, remove, re-insert & int/float key equivalence
+var m = {}
+var i = 0
+while i < 120 {
+    m["item_" + str(i)] = i * i
+    i = i + 1
+}
+assert_eq(s, "dict len 120", len(m), 120)
+assert_eq(s, "dict remove mid", m.remove("item_42"), 1764)
+assert_true(s, "dict removed missing", not m.has("item_42"))
+m["item_42"] = 999
+assert_eq(s, "dict reinsert", m["item_42"], 999)
+m[7] = "seven"
+assert_eq(s, "dict int/float eq", m[7.0], "seven")
+assert_eq(s, "dict keys count", len(m.keys()), 121)
+assert_true(s, "dict values has 999", m.values().has(999))
+assert_true(s, "string has", "pano v2.0.0".has("v2.0"))
+
+// 4. Collection sort/reverse/extend
+var arr = [4, 1, 3]
+arr.extend([2, 5])
+arr.sort()
+assert_eq(s, "sort ascending", arr.join(","), "1,2,3,4,5")
+arr.reverse()
+assert_eq(s, "reverse descending", arr.join(","), "5,4,3,2,1")
+
+// 5. Strict JSON with import aliases + unicode + scientific floats
+let decoded = jp("{\"msg\":\"\\u0048i\\n\\u03b1\",\"x\":2.5e1,\"arr\":[1,true,null]}")
+assert_eq(s, "json decoded msg", decoded["msg"], "Hi\n\u03b1")
+assert_true(s, "json decoded sci", decoded["x"] == 25.0)
+assert_eq(s, "json encode", js_enc({"a": 1}), "{\"a\":1}")
+
+// 6. SSE, crypto & HTTP
+let ev_raw = sse_format_event("tick", "hello", "99")
+let evs = sse_parse_stream(ev_raw)
+assert_eq(s, "sse id preserved", evs[0]["id"], "99")
+assert_eq(s, "sha256 known", sha256_hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+assert_eq(s, "hmac sha256 len", len(hmac_sha256_hex("key", "msg")), 64)
+assert_eq(s, "http 422", status_reason(422), "Unprocessable Entity")
+
+// 7. Noise, pathfind, ECS, PPM, SVG
+let hm = noise_heightmap(8, 6, 0.2, 5, 3)
+assert_eq(s, "noise hm dims", len(hm) * 10 + len(hm[0]), 68)
+assert_true(s, "fbm bounded", fbm2d(0.5, 0.5, 1, 3, 2.0, 0.5) >= 0.0 and value_noise2d(1.0, 2.0, 3) <= 1.0)
+let g = [[0, 0, 0], [0, 1, 0], [0, 0, 0]]
+assert_eq(s, "astar == dijkstra", len(astar_grid(g, 0, 0, 2, 2, false)), len(dijkstra_grid(g, 0, 0, 2, 2)))
+let w = ecs_new()
+let e = ecs_spawn(w)
+ecs_set(w, e, "pos", [1, 2])
+assert_eq(s, "ecs query", len(ecs_query(w, ["pos"])), 1)
+assert_eq(s, "ecs get", ecs_get(w, e, "pos")[1], 2)
+ecs_destroy(w, e)
+assert_eq(s, "ecs destroyed empty", len(ecs_query(w, ["pos"])), 0)
+let img = ppm_new(4, 3, [0, 0, 0])
+ppm_set(img, 1, 1, [12, 34, 56])
+let img2 = ppm_decode_p3(ppm_encode_p3(img))
+assert_eq(s, "ppm roundtrip g", ppm_get(img2, 1, 1)[1], 34)
+assert_true(s, "svg chart", index_of(svg_bar_chart([1.0, 2.0], ["x", "y"], 120, 80, "#58a6ff"), "<svg") == 0)
+
+// 8. 3D math, blade & terrain
+let qa = q_from_axis_angle(v3(0.0, 1.0, 0.0), 0.0)
+let qb = q_from_axis_angle(v3(0.0, 1.0, 0.0), 1.5707963267948966)
+let qm = q_slerp(qa, qb, 1.0)
+let pt = m4_mul_point(q_to_m4(qm), v3(1.0, 0.0, 0.0))
+assert_true(s, "quat slerp endpoint", abs(pt[2] + 1.0) < 0.001)
+let tr = m4_translate(3.0, 4.0, 5.0)
+let prod = m4_mul(tr, m4_invert(tr))
+assert_true(s, "m4_invert translate", abs(prod[12]) < 0.001 and abs(prod[0] - 1.0) < 0.001)
+assert_true(s, "ray sphere hit", ray_intersect_sphere(v3(0.0, 0.0, 4.0), v3(0.0, 0.0, -1.0), v3(0.0, 0.0, 0.0), 1.0) == 3.0)
+assert_true(s, "v3_len", v3_len(v3(3.0, 4.0, 0.0)) == 5.0)
+assert_true(s, "mesh_blade non-empty", mesh_blade(2.5, 0.3, 0.08, 0.2, 0.2, 8)["count"] > 0)
+assert_true(s, "mesh_terrain non-empty", mesh_terrain(hm, 0.5, 2.0)["count"] > 0)
+
+if not report(s) {
+    exit(1)
+}
