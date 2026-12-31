@@ -157,3 +157,23 @@ export fn ws_decode_frame(frame_bytes: any) -> any {
         "frame_len": pos + plen,
     }
 }
+
+export fn ws_text_frame(text: string, mask_key: any) -> any {
+    return ws_encode_frame(1, utf8_bytes(text), mask_key)
+}
+
+export fn ws_close_frame(code: int, reason: string, mask_key: any) -> any {
+    var payload = []
+    ws_push_u16_be(payload, code)
+    let rbytes = utf8_bytes(reason)
+    var i = 0
+    while i < len(rbytes) {
+        payload.push(rbytes[i])
+        i = i + 1
+    }
+    return ws_encode_frame(8, payload, mask_key)
+}
+
+export fn ws_decode_text(frame: any) -> string {
+    return utf8_string(frame["payload"])
+}

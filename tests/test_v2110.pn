@@ -1,0 +1,48 @@
+// tests/test_v2110.pn — Pano v2.11.0 tests: FFT twiddle/helpers, WebSocket framing, DataFrame stats/sort.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { fft_real, fft_inverse, fft_power_spectrum } from "../std/fft"
+import { ws_text_frame, ws_close_frame, ws_decode_frame, ws_decode_text } from "../std/websocket"
+import { df_new, df_add_row, df_col, df_min, df_max, df_sort_by } from "../std/dataframe"
+
+let s = new_suite("pano-v2.11.0")
+
+// 1. FFT real + power spectrum + inverse roundtrip
+let spec = fft_real([1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0])
+let pwr = fft_power_spectrum(spec)
+assert_true(s, "fft dc power", abs(pwr[0] - 16.0) < 0.001)
+assert_true(s, "fft nyquist power", abs(pwr[4] - 16.0) < 0.001)
+let back = fft_inverse(spec)
+assert_true(s, "fft inverse roundtrip 0", abs(back[0][0] - 1.0) < 0.001)
+assert_true(s, "fft inverse roundtrip 1", abs(back[1][0]) < 0.001)
+
+// 2. WebSocket text & close frame helpers (masked & unmasked)
+let tf = ws_text_frame("Hello Pano!", [1, 2, 3, 4])
+let td = ws_decode_frame(tf)
+assert_eq(s, "ws text opcode", td["opcode"], 1)
+assert_true(s, "ws text masked", td["masked"])
+assert_eq(s, "ws text roundtrip", ws_decode_text(td), "Hello Pano!")
+
+let cf = ws_close_frame(1000, "bye", null)
+let cd = ws_decode_frame(cf)
+assert_eq(s, "ws close opcode", cd["opcode"], 8)
+assert_true(s, "ws close unmasked", not cd["masked"])
+assert_eq(s, "ws close code hi", cd["payload"][0], 3)
+assert_eq(s, "ws close code lo", cd["payload"][1], 232)
+
+// 3. DataFrame min, max, sort_by (with null handling)
+var df = df_new(["name", "score"])
+df_add_row(df, {"name": "Cara", "score": null})
+df_add_row(df, {"name": "Bob", "score": 70})
+df_add_row(df, {"name": "Alice", "score": 95})
+df_add_row(df, {"name": "Dan", "score": 82})
+assert_eq(s, "df_min ignores null", df_min(df, "score"), 70)
+assert_eq(s, "df_max ignores null", df_max(df, "score"), 95)
+let asc = df_sort_by(df, "score", false)
+assert_eq(s, "df_sort_by asc first", df_col(asc, "name")[0], "Bob")
+assert_eq(s, "df_sort_by asc null last", df_col(asc, "name")[3], "Cara")
+let desc = df_sort_by(df, "score", true)
+assert_eq(s, "df_sort_by desc first", df_col(desc, "name")[0], "Alice")
+assert_eq(s, "df_sort_by desc null last", df_col(desc, "name")[3], "Cara")
+
+report(s)

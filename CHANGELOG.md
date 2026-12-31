@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.11.0] - 2026-12-31
+
+### Added
+- **`std/fft.pn`:** precomputes per-stage twiddle factor tables (`O(N)` trig
+  calls instead of `O(N log N)`) and adds `fft_real(values)` and
+  `fft_power_spectrum(spectrum)`.
+- **`std/websocket.pn`:** adds `ws_text_frame(text, mask_key)`,
+  `ws_close_frame(code, reason, mask_key)`, and `ws_decode_text(frame)`.
+- **`std/dataframe.pn`:** adds null-safe `df_min(df, col)`, `df_max(df, col)`,
+  and `df_sort_by(df, col, desc)` (nulls sorted last).
+- **Tests:** `tests/test_v2110.pn`.
+
 ## [2.10.0] - 2026-12-31
 
 ### Changed

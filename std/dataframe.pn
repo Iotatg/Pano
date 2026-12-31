@@ -141,3 +141,89 @@ export fn df_select(df: any, columns: any) -> any {
     out["row_count"] = df["row_count"]
     return out
 }
+
+export fn df_min(df: any, col: string) -> any {
+    let values = df_require_col(df, col, "df_min")
+    var best = null
+    var has_best = false
+    var i = 0
+    while i < len(values) {
+        let v = values[i]
+        if v != null {
+            if (not has_best) or v < best {
+                best = v
+                has_best = true
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+export fn df_max(df: any, col: string) -> any {
+    let values = df_require_col(df, col, "df_max")
+    var best = null
+    var has_best = false
+    var i = 0
+    while i < len(values) {
+        let v = values[i]
+        if v != null {
+            if (not has_best) or v > best {
+                best = v
+                has_best = true
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+export fn df_sort_by(df: any, col: string, desc: bool) -> any {
+    let key_vals = df_require_col(df, col, "df_sort_by")
+    let n = df["row_count"]
+    var order = []
+    var i = 0
+    while i < n {
+        order.push(i)
+        i = i + 1
+    }
+    i = 1
+    while i < n {
+        let cur = order[i]
+        let cv = key_vals[cur]
+        var j = i - 1
+        while j >= 0 {
+            let pv = key_vals[order[j]]
+            var swap = false
+            if cv == null or pv == null {
+                swap = pv == null and cv != null
+            } else if desc {
+                swap = pv < cv
+            } else {
+                swap = pv > cv
+            }
+            if not swap { break }
+            order[j + 1] = order[j]
+            j = j - 1
+        }
+        order[j + 1] = cur
+        i = i + 1
+    }
+    let cols = df["columns"]
+    let data = df["data"]
+    let out = df_new(cols)
+    let out_data = out["data"]
+    var r = 0
+    while r < n {
+        let idx = order[r]
+        var c = 0
+        while c < len(cols) {
+            let cname = cols[c]
+            out_data[cname].push(data[cname][idx])
+            c = c + 1
+        }
+        r = r + 1
+    }
+    out["row_count"] = n
+    return out
+}

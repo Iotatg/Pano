@@ -63,13 +63,21 @@ fn fft_transform(samples: any, inverse: bool) -> any {
     while size <= n {
         let half = size div 2
         let angle_step = sign * 2.0 * PI / float(size)
+        var wr_tab = []
+        var wi_tab = []
+        var tk = 0
+        while tk < half {
+            let angle = angle_step * float(tk)
+            wr_tab.push(cos(angle))
+            wi_tab.push(sin(angle))
+            tk = tk + 1
+        }
         var start = 0
         while start < n {
             var k = 0
             while k < half {
-                let angle = angle_step * float(k)
-                let wr = cos(angle)
-                let wi = sin(angle)
+                let wr = wr_tab[k]
+                let wi = wi_tab[k]
                 let i0 = start + k
                 let i1 = i0 + half
                 let u_re = a[i0][0]
@@ -119,4 +127,32 @@ export fn fft_magnitudes(spectrum: any) -> any {
         i = i + 1
     }
     return mags
+}
+
+export fn fft_real(values: any) -> any {
+    if type_of(values) != "array" {
+        throw "fft_real: input must be an array of numbers"
+    }
+    var complex_in = []
+    var i = 0
+    while i < len(values) {
+        complex_in.push([float(values[i]), 0.0])
+        i = i + 1
+    }
+    return fft_transform(complex_in, false)
+}
+
+export fn fft_power_spectrum(spectrum: any) -> any {
+    if type_of(spectrum) != "array" {
+        throw "fft_power_spectrum: input must be an array of [re, im] pairs"
+    }
+    var out = []
+    var i = 0
+    while i < len(spectrum) {
+        let re = float(spectrum[i][0])
+        let im = float(spectrum[i][1])
+        out.push(re * re + im * im)
+        i = i + 1
+    }
+    return out
 }
