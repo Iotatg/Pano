@@ -21,6 +21,7 @@ fn print_usage() {
     print("  pano emit-c <file.pn> [-o out.c]")
     print("  pano emit-full <file.pn> [-o out.c]")
     print("  pano ast <file.pn>")
+    print("  pano doc <file.pn>")
     print("  pano fmt <file.pn> [--write]")
     print("  pano lex <file.pn>")
     print("  pano version")
@@ -104,6 +105,23 @@ while i < len(argv) {
 }
 
 let source = read_file(path)
+
+if cmd == "doc" {
+    let lines = source.split("\n")
+    print("# " + path)
+    var li = 0
+    while li < len(lines) {
+        let tr = trim(lines[li])
+        if starts_with(tr, "export fn ") or starts_with(tr, "export let ") {
+            var sig = tr
+            let brace = index_of(sig, "{")
+            if brace > 0 { sig = trim(substring(sig, 0, brace)) }
+            print("  " + sig)
+        }
+        li = li + 1
+    }
+    exit(0)
+}
 
 if cmd == "fmt" {
     let formatted = format_source(source)

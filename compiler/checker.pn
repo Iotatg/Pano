@@ -40,6 +40,8 @@ fn builtin_signatures() -> any {
         "write_bytes": {"min": 2, "max": 2, "ret": "int"},
         "list_dir": {"min": 1, "max": 1, "ret": "array"},
         "make_dir": {"min": 1, "max": 1, "ret": "null"},
+        "getenv": {"min": 1, "max": 1, "ret": "any"},
+        "getenv_or": {"min": 2, "max": 2, "ret": "string"},
         "args": {"min": 0, "max": 0, "ret": "array"},
         "now": {"min": 0, "max": 0, "ret": "float"},
         "exit": {"min": 0, "max": 1, "ret": "null"},
@@ -292,6 +294,18 @@ fn check_stmt(c: any, s: any) {
         check_stmts(c, s["body"])
         pop_scope(c)
         c["loop_depth"] = c["loop_depth"] - 1
+        return
+    }
+    if k == "Try" {
+        push_scope(c)
+        check_stmts(c, s["body"])
+        pop_scope(c)
+        if len(s["catch"]) > 0 {
+            push_scope(c)
+            define_var(c, s["err"], "any", false, "param", s["line"], s["col"])
+            check_stmts(c, s["catch"])
+            pop_scope(c)
+        }
         return
     }
     if k == "Throw" or k == "Assert" {

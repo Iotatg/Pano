@@ -1,0 +1,73 @@
+// tests/test_runtime.pn — Tests try/catch/throw, i++/i--, std/fs, and getenv_or.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { write_text, append_text, read_text, exists, write_all_bytes, read_all_bytes, create_dir, list_entries } from "../std/fs"
+
+let s = new_suite("pano-runtime")
+
+// 1. i++ / i-- statements
+var count = 0
+count++
+count++
+count++
+count--
+assert_eq(s, "inc/dec", count, 2)
+
+// 2. try / catch / throw
+var caught = ""
+try {
+    throw "boom"
+    caught = "unreachable"
+} catch err {
+    caught = err
+}
+assert_eq(s, "catch thrown string", caught, "boom")
+
+// 3. Catching runtime div-by-zero cleanly
+var div_err = ""
+try {
+    let z = 0
+    let _x = 10 div z
+} catch e {
+    div_err = e
+}
+assert_eq(s, "catch div by zero", div_err, "division by zero")
+
+// 4. return inside try pops try frame safely
+fn safe_ok() -> int {
+    try {
+        return 42
+    } catch e {
+        return -1
+    }
+    return 0
+}
+assert_eq(s, "return inside try", safe_ok(), 42)
+var after_ret = ""
+try {
+    throw "after"
+} catch e2 {
+    after_ret = e2
+}
+assert_eq(s, "try stack intact", after_ret, "after")
+
+// 5. std/fs native operations
+let dir = "/tmp/pano_rt_fs_test"
+create_dir(dir)
+let tfile = dir + "/note.txt"
+write_text(tfile, "hello")
+append_text(tfile, " pano")
+assert_true(s, "fs exists", exists(tfile))
+assert_eq(s, "fs read", read_text(tfile), "hello pano")
+let bfile = dir + "/raw.bin"
+let written = write_all_bytes(bfile, [0, 127, 255])
+assert_eq(s, "fs write_bytes", written, 3)
+assert_eq(s, "fs read_bytes", read_all_bytes(bfile), [0, 127, 255])
+assert_true(s, "fs list_dir", len(list_entries(dir)) >= 2)
+
+// 6. getenv_or
+assert_eq(s, "getenv_or missing", getenv_or("PANO_DEFINITELY_UNSET_VAR_123", "fallback"), "fallback")
+
+if not report(s) {
+    exit(1)
+}

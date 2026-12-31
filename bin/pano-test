@@ -103,16 +103,22 @@ if command -v gcc >/dev/null 2>&1; then
 fi
 rm -f "$fibfile"
 
-# 5. fmt
+# 5. fmt & doc
 if "$PANO" fmt "$ROOT/examples/hello.pn" | grep -q "Hello"; then
     pass "pano fmt"
 else
     fail "pano fmt"
 fi
 
+if "$PANO" doc "$ROOT/std/math.pn" | grep -q "export fn is_prime"; then
+    pass "pano doc std/math.pn"
+else
+    fail "pano doc std/math.pn"
+fi
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

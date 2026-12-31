@@ -275,6 +275,13 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "range" { return "pn_range((PVal[]){" + ac.join(", ") + "}, " + str(len(ac)) + ")" }
             if name == "read_file" { return "pn_read_file(" + ac[0] + ")" }
             if name == "write_file" { return "pn_write_file(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "append_file" { return "pn_append_file(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "read_bytes" { return "pn_read_bytes(" + ac[0] + ")" }
+            if name == "write_bytes" { return "pn_write_bytes(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "list_dir" { return "pn_list_dir(" + ac[0] + ")" }
+            if name == "make_dir" { return "pn_make_dir(" + ac[0] + ")" }
+            if name == "getenv" { return "pn_getenv(" + ac[0] + ")" }
+            if name == "getenv_or" { return "pn_getenv_or(" + ac[0] + ", " + ac[1] + ")" }
             if name == "file_exists" { return "pn_file_exists(" + ac[0] + ")" }
             if name == "args" { return "pn_args()" }
             if name == "now" { return "pn_now()" }
@@ -323,11 +330,38 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
         return ""
     }
     if k == "Return" {
-        if s["val"] == null { return indent + "return pn_null();\n" }
-        return indent + "return " + emit_full_expr(state, s["val"]) + ";\n"
+        var pop = ""
+        if state["try_depth"] > 0 {
+            pop = "pn_try_top -= " + str(state["try_depth"]) + "; "
+        }
+        if s["val"] == null { return indent + pop + "return pn_null();\n" }
+        return indent + "{ PVal _rv = " + emit_full_expr(state, s["val"]) + "; " + pop + "return _rv; }\n"
     }
     if k == "Break" { return indent + "break;\n" }
     if k == "Continue" { return indent + "continue;\n" }
+    if k == "Throw" {
+        return indent + "pn_throw_val(" + emit_full_expr(state, s["val"]) + ");\n"
+    }
+    if k == "Try" {
+        let t = next_tmp(state)
+        var out = indent + "{ jmp_buf _jb" + t + "; pn_try_stack[pn_try_top++] = &_jb" + t + "; if (setjmp(_jb" + t + ") == 0) {\n"
+        state["try_depth"] = state["try_depth"] + 1
+        var i = 0
+        while i < len(s["body"]) {
+            out = out + emit_full_stmt(state, s["body"][i], indent + "  ", false)
+            i = i + 1
+        }
+        state["try_depth"] = state["try_depth"] - 1
+        out = out + indent + "  pn_try_top--;\n"
+        out = out + indent + "} else {\n"
+        out = out + indent + "  PVal " + c_var(s["err"]) + " = pn_thrown_msg ? pn_str(pn_thrown_msg) : pn_thrown_val;\n"
+        var j = 0
+        while j < len(s["catch"]) {
+            out = out + emit_full_stmt(state, s["catch"][j], indent + "  ", false)
+            j = j + 1
+        }
+        return out + indent + "} }\n"
+    }
     if k == "Assert" {
         return indent + "if (!pn_truthy(" + emit_full_expr(state, s["val"]) + ")) pn_die(\"assertion failed\");\n"
     }
@@ -388,7 +422,7 @@ export fn emit_full_bundle(entry_path: string) -> string {
         fn_names[fn_nodes[i]["name"]] = true
         i = i + 1
     }
-    let state = {"fn_names": fn_names, "tmp": 0}
+    let state = {"fn_names": fn_names, "tmp": 0, "try_depth": 0}
 
     var out = runtime_c_header()
 

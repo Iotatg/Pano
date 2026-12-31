@@ -68,14 +68,20 @@ make bench
 ## Status & Scope
 
 - **True Stage-2 self-hosting verified:** `Stage-1.c == Stage-2.c` bit-for-bit
-  identical via `make selfhost`, producing a standalone **`258 KB`** native
-  binary (`bin/pano`).
-- **Zero `.py` files** exist in this repository: the compiler (`compiler/*.pn`),
-  standard library (`std/*.pn`, including pure-Pano JSON parser), examples, and
-  tests are all written in pure Pano (`.pn`).
-- `make bootstrap` is only needed once if `bin/pano` does not yet exist.
+  identical via `make selfhost`, producing a standalone native binary (`bin/pano`).
+- **Zero `.py` files & zero external bootstrap dependency:** `make bootstrap`
+  compiles the verified `bootstrap/pano.c` snapshot with just `gcc` — no Python,
+  no external repository required.
+- **Native language features:** `try`/`catch`/`throw` (`setjmp`/`longjmp`),
+  `i++`/`i--`, `std/fs.pn` (`read_bytes`/`write_bytes`/`list_dir`/`make_dir`),
+  `pano doc <file.pn>`, `pano check --batch`, pure-Pano `std/json.pn`,
+  `std/crypto.pn`, `std/http.pn`, `std/guard.pn`, `std/os.pn`, and `std/sys.pn`.
 - Every module, symbol, and diagnostic uses standard English naming (like Rust
   and Python).
 - `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal
   x86 BIOS/UEFI bootloader.
 - See [`docs/language.md`](docs/language.md) for syntax, types, and error codes.
+
+## License
+
+[MIT License](LICENSE) © 2026 Iotatg

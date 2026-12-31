@@ -288,6 +288,20 @@ fn parse_stmt(p: any) -> any {
             }
             return {"k": "Import", "names": names, "path": imp_path, "line": t["line"], "col": t["col"]}
         }
+        if t["value"] == "try" {
+            advance(p)
+            let try_body = parse_block(p)
+            skip_newlines(p)
+            var err_name = "err"
+            var catch_body = []
+            if match_kw(p, "catch") {
+                if peek(p)["kind"] == "IDENT" {
+                    err_name = advance(p)["value"]
+                }
+                catch_body = parse_block(p)
+            }
+            return {"k": "Try", "body": try_body, "err": err_name, "catch": catch_body, "line": t["line"], "col": t["col"]}
+        }
         if t["value"] == "throw" {
             advance(p)
             let val = parse_expr(p)
@@ -301,6 +315,16 @@ fn parse_stmt(p: any) -> any {
     }
     let expr = parse_expr(p)
     let nt = peek(p)
+    if nt["kind"] == "OP" and (nt["value"] == "++" or nt["value"] == "--") {
+        let inc_op = advance(p)["value"]
+        if expr["k"] != "Ident" and expr["k"] != "Index" and expr["k"] != "Field" {
+            report_error(p["ctx"], "E203", "invalid target for '" + inc_op + "'", expr["line"], expr["col"], "use on a variable, index, or field")
+            return null
+        }
+        var aop = "+="
+        if inc_op == "--" { aop = "-=" }
+        return {"k": "Assign", "op": aop, "target": expr, "val": {"k": "Int", "v": 1, "line": nt["line"], "col": nt["col"]}, "line": nt["line"], "col": nt["col"]}
+    }
     if nt["kind"] == "OP" and (nt["value"] == "=" or nt["value"] == "+=" or nt["value"] == "-=" or nt["value"] == "*=" or nt["value"] == "/=") {
         let op = advance(p)["value"]
         let rhs = parse_expr(p)
