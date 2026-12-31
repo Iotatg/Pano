@@ -1,0 +1,137 @@
+// examples/webgl_fire.pn — Multi-shader Pano 3D showcase: Phong lit scene
+// (with non-uniformly scaled steel blades), additive Fresnel glow halos, and
+// dynamic fire/ember particle simulation.
+// Build: ./bin/pano web examples/webgl_fire.pn -o /tmp/webgl_fire.html
+
+import {
+    v3, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z,
+    m4_perspective, m4_look_at, camera_orbit,
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus,
+    render_init, render_upload, render_begin, render_draw,
+    glow_init, glow_draw, fire_init, fire_upload, fire_update, fire_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Forge & Glow", 960, 600)
+var g_glow = null
+var g_fire = null
+var g_cube = null
+var g_sphere = null
+var g_torus = null
+var g_plane = null
+var g_particles = null
+var g_count = 72
+var g_yaw = 0.55
+var g_pitch = 0.24
+var g_dist = 9.2
+
+fn hash01(seed: float) -> float {
+    let s = sin(seed * 127.1 + 311.7) * 43758.5453
+    return s - float(floor(s))
+}
+
+fn fill_fire(t: float) -> any {
+    var pos = []
+    var sizes = []
+    var heats = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i)
+        let speed = 0.55 + hash01(fi + 1.0) * 0.85
+        let phase = hash01(fi + 17.0)
+        let raw_age = t * speed + phase
+        let life = raw_age - float(floor(raw_age))
+        let angle = hash01(fi + 37.0) * 6.283185307179586 + t * 0.8 * (0.5 - hash01(fi + 5.0))
+        let spread = (0.18 + life * 0.72) * (0.45 + hash01(fi + 71.0) * 0.55)
+        let sway = sin(t * 3.8 + fi * 1.7) * 0.14 * life
+        let x = cos(angle) * spread + sway
+        let y = -0.55 + life * 3.65
+        let z = sin(angle) * spread + cos(t * 2.9 + fi * 1.3) * 0.1 * life
+        pos.push(x)
+        pos.push(y)
+        pos.push(z)
+        let sz = (1.0 - life * 0.7) * (1.1 + hash01(fi + 93.0) * 1.15)
+        sizes.push(sz)
+        heats.push(1.0 - life)
+        i = i + 1
+    }
+    return {"pos": pos, "size": sizes, "heat": heats}
+}
+
+if g_r["ok"] {
+    g_glow = glow_init()
+    g_fire = fire_init()
+    g_cube = render_upload(g_r, mesh_cube())
+    g_sphere = render_upload(g_r, mesh_sphere(0.65, 24, 16))
+    g_torus = render_upload(g_r, mesh_torus(1.25, 0.16, 40, 16))
+    g_plane = render_upload(g_r, mesh_plane(1.0))
+    let p0 = fill_fire(0.0)
+    g_particles = fire_upload(p0["pos"], p0["size"], p0["heat"])
+    webgl_animate("frame")
+} else {
+    webgl_log("WebGL2 is unavailable in this browser.")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let sx = webgl_canvas_width()
+    let sy = webgl_canvas_height()
+    if sx <= 0 or sy <= 0 { return null }
+
+    if webgl_mouse_down() {
+        g_yaw = g_yaw - webgl_mouse_dx() * 0.006
+        g_pitch = g_pitch - webgl_mouse_dy() * 0.006
+        if g_pitch < -1.2 { g_pitch = -1.2 }
+        if g_pitch > 1.2 { g_pitch = 1.2 }
+    }
+    let wheel = webgl_wheel()
+    if wheel != 0.0 {
+        g_dist = g_dist + wheel * 0.012
+        if g_dist < 4.5 { g_dist = 4.5 }
+        if g_dist > 18.0 { g_dist = 18.0 }
+    }
+    if webgl_key_down("a") or webgl_key_down("arrowleft") { g_yaw = g_yaw - 1.6 * dt }
+    if webgl_key_down("d") or webgl_key_down("arrowright") { g_yaw = g_yaw + 1.6 * dt }
+
+    let eye = camera_orbit(v3(0.0, 0.65, 0.0), g_yaw + t * 0.18, g_pitch, g_dist)
+    let view = m4_look_at(eye, v3(0.0, 0.65, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.95, float(sx) / float(sy), 0.1, 100.0)
+    let light_pos = v3(0.0, 2.2 + 0.25 * sin(t * 7.0), 0.0)
+    let _bg = render_begin([0.03, 0.028, 0.05, 1.0], eye, light_pos)
+
+    // Opaque pass (Phong shader)
+    let floor_m = m4_mul(m4_translate(0.0, -1.35, 0.0), m4_scale(14.0, 1.0, 14.0))
+    let _f = render_draw(g_r, g_plane, floor_m, view, proj, eye, light_pos, [0.09, 0.09, 0.12], 18.0)
+
+    let altar_m = m4_mul(m4_translate(0.0, -0.95, 0.0), m4_scale(1.65, 0.4, 1.65))
+    let _a = render_draw(g_r, g_cube, altar_m, view, proj, eye, light_pos, [0.18, 0.19, 0.24], 42.0)
+
+    // Three non-uniformly scaled steel blades around the fire
+    let b1_m = m4_mul(m4_translate(-2.1, 0.4, 0.2), m4_mul(m4_rotate_z(0.18), m4_mul(m4_rotate_y(0.4), m4_scale(0.14, 1.85, 0.04))))
+    let _b1 = render_draw(g_r, g_cube, b1_m, view, proj, eye, light_pos, [0.72, 0.80, 0.92], 96.0)
+
+    let b2_m = m4_mul(m4_translate(2.1, 0.4, -0.2), m4_mul(m4_rotate_z(-0.2), m4_mul(m4_rotate_y(-0.35), m4_scale(0.14, 1.85, 0.04))))
+    let _b2 = render_draw(g_r, g_cube, b2_m, view, proj, eye, light_pos, [0.42, 0.72, 0.98], 96.0)
+
+    let ring_m = m4_mul(m4_translate(0.0, -0.5, 0.0), m4_mul(m4_rotate_y(t * 0.6), m4_rotate_x(0.0)))
+    let _rg = render_draw(g_r, g_torus, ring_m, view, proj, eye, light_pos, [0.65, 0.36, 0.18], 64.0)
+
+    // Additive Fresnel glow pass (second shader program)
+    let core_m = m4_mul(m4_translate(0.0, 0.15, 0.0), m4_scale(1.15, 1.45, 1.15))
+    let _g1 = glow_draw(g_glow, g_sphere, core_m, view, proj, eye, [1.0, 0.42, 0.10], 0.78, 2.2, t)
+
+    let aura1_m = m4_mul(m4_translate(-2.1, 0.4, 0.2), m4_mul(m4_rotate_z(0.18), m4_mul(m4_rotate_y(0.4), m4_scale(0.24, 1.98, 0.12))))
+    let _g2 = glow_draw(g_glow, g_cube, aura1_m, view, proj, eye, [1.0, 0.55, 0.16], 0.42, 2.0, t + 1.0)
+
+    let aura2_m = m4_mul(m4_translate(2.1, 0.4, -0.2), m4_mul(m4_rotate_z(-0.2), m4_mul(m4_rotate_y(-0.35), m4_scale(0.24, 1.98, 0.12))))
+    let _g3 = glow_draw(g_glow, g_cube, aura2_m, view, proj, eye, [0.22, 0.68, 1.0], 0.58, 2.0, t + 2.0)
+
+    // Additive fire particle pass (third shader program + dynamic buffers)
+    let pf = fill_fire(t)
+    let _fu = fire_update(g_particles, pf["pos"], pf["size"], pf["heat"])
+    let _fd = fire_draw(g_fire, g_particles, view, proj, 340.0)
+
+    let err = webgl_gl_error()
+    let fps = float(round(webgl_fps() * 10.0)) / 10.0
+    webgl_log("Pano 3D Forge · glow + fire · glErr=" + str(err) + " · " + str(fps) + " fps")
+    return null
+}

@@ -147,10 +147,18 @@ by **median**:
 `runtime/pano_web.js` (embedded into `compiler/web_runtime.pn` by
 `tools/embed_web_runtime.js`), while `emit_web_bundle` wraps it in a
 self-contained HTML page with a WebGL2 canvas and HUD. The checker annotates
-statically float divisions with `div_float` so the JS backend emits
-`__pano.fdiv` instead of integer floor division.
+statically float divisions and compound `/=` assignments with `div_float` so
+the JS backend emits `__pano.fdiv` instead of integer floor division, and string
+escaping neutralizes `</` and `<!` sequences inside inline `<script>` tags.
 
-`std/webgl.pn` exposes GL constants and `std/gl3d.pn` provides pure-Pano vec3,
-mat4, procedural meshes (cube, plane, sphere, torus), Phong shaders, and a
-renderer. Browser input and animation are bridged through the runtime's
+`runtime/pano_web.js` resolves attribute handles through `G.attribs`, disables
+stale enabled vertex attribute arrays when switching shader programs, exposes
+blending/depth-mask/dynamic-buffer/error builtins, and hooks `window` error
+events into `#pano-error`.
+
+`std/webgl.pn` exposes GL constants (including blend factors, winding, and
+`GL_DYNAMIC_DRAW`) and `std/gl3d.pn` provides pure-Pano vec3, mat4, procedural
+meshes (cube, plane, sphere, torus), Phong shaders with inverse-transpose normal
+matrices, additive Fresnel glow shaders, and dynamic fire/ember particle
+helpers. Browser input and animation are bridged through the runtime's
 `webgl_animate` requestAnimationFrame loop.

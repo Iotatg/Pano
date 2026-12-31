@@ -28,10 +28,21 @@ export let GL_UNSIGNED_SHORT = 5123
 export let GL_ARRAY_BUFFER = 34962
 export let GL_ELEMENT_ARRAY_BUFFER = 34963
 export let GL_STATIC_DRAW = 35044
+export let GL_DYNAMIC_DRAW = 35048
 
+export let GL_CCW = 2305
+export let GL_CW = 2304
+
+export let GL_ZERO = 0
+export let GL_ONE = 1
+export let GL_SRC_COLOR = 768
+export let GL_ONE_MINUS_SRC_COLOR = 769
 export let GL_SRC_ALPHA = 770
 export let GL_ONE_MINUS_SRC_ALPHA = 771
-export let GL_ONE = 1
+export let GL_DST_ALPHA = 772
+export let GL_ONE_MINUS_DST_ALPHA = 773
+export let GL_DST_COLOR = 774
+export let GL_ONE_MINUS_DST_COLOR = 775
 
 export let GL_VERTEX_SHADER = 35633
 export let GL_FRAGMENT_SHADER = 35632

@@ -5,7 +5,9 @@ import {
     v3, v3_add, v3_sub, v3_mul, v3_neg, v3_dot, v3_cross, v3_len, v3_norm, v3_lerp, v3_rot_y, v3_rot_x,
     m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z, m4_rotate_axis,
     m4_perspective, m4_look_at, m4_transpose, m4_mul_point, camera_orbit,
-    mesh_cube, mesh_plane, mesh_sphere, mesh_torus, phong_vertex_src, phong_fragment_src
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus,
+    phong_vertex_src, phong_fragment_src,
+    glow_vertex_src, glow_fragment_src, fire_vertex_src, fire_fragment_src
 } from "../std/gl3d"
 
 let s = new_suite("pano-webgl-3d")
@@ -63,8 +65,15 @@ let fsrc = phong_fragment_src()
 assert_true(s, "vertex shader version", index_of(vsrc, "#version 300 es") == 0)
 assert_true(s, "fragment shader version", index_of(fsrc, "#version 300 es") == 0)
 assert_true(s, "vertex shader model", index_of(vsrc, "u_model") >= 0)
+assert_true(s, "vertex shader inverse-transpose normal", index_of(vsrc, "transpose(inverse(nm))") >= 0)
 assert_true(s, "fragment shader phong", index_of(fsrc, "u_light_pos") >= 0 and index_of(fsrc, "frag = vec4") >= 0)
 assert_true(s, "shader has newlines", index_of(vsrc, "\n") > 0 and index_of(fsrc, "\n") > 0)
+let gvsrc = glow_vertex_src()
+let gfsrc = glow_fragment_src()
+let fvsrc = fire_vertex_src()
+let ffsrc = fire_fragment_src()
+assert_true(s, "glow shader es300", index_of(gvsrc, "#version 300 es") == 0 and index_of(gfsrc, "u_intensity") >= 0)
+assert_true(s, "fire shader es300", index_of(fvsrc, "gl_PointSize") >= 0 and index_of(ffsrc, "gl_PointCoord") >= 0)
 
 // geometry topology
 let cube = mesh_cube()

@@ -397,7 +397,50 @@ EOF
         fail "JS backend parity on scalar arithmetic and float division" "$(diff -u /tmp/pano_t_fast_native.out /tmp/pano_t_fast_node.out 2>&1 || true)"
     fi
     rm -f "$fast_pn" "$fast_js" /tmp/pano_t_fast_native.out /tmp/pano_t_fast_node.out
+
+    fdiv_pn="$(mktemp /tmp/pano_t_fdiv_XXXXXX.pn)"
+    fdiv_js="/tmp/pano_t_fdiv.js"
+    cat >"$fdiv_pn" <<'EOF'
+var x: float = 1.0
+x /= 2.0
+print(x)
+var y: float = 5.0
+y /= 2.0
+print(y)
+var z: int = 7
+z /= 2
+print(z)
+var w: int = -7
+w /= 2
+print(w)
+var arr = [5.0]
+arr[0] /= 2.0
+print(arr[0])
+EOF
+    if "$PANO" run "$fdiv_pn" >/tmp/pano_t_fdiv_native.out 2>&1 \
+        && "$PANO" emit-js "$fdiv_pn" -o "$fdiv_js" >/dev/null 2>&1 \
+        && node "$fdiv_js" >/tmp/pano_t_fdiv_node.out 2>&1 \
+        && diff -u /tmp/pano_t_fdiv_native.out /tmp/pano_t_fdiv_node.out >/dev/null; then
+        pass "JS backend parity on compound /= float and int division"
+    else
+        fail "JS backend parity on compound /= float and int division" "$(diff -u /tmp/pano_t_fdiv_native.out /tmp/pano_t_fdiv_node.out 2>&1 || true)"
+    fi
+    rm -f "$fdiv_pn" "$fdiv_js" /tmp/pano_t_fdiv_native.out /tmp/pano_t_fdiv_node.out
 fi
+
+script_pn="$(mktemp /tmp/pano_t_script_XXXXXX.pn)"
+script_html="/tmp/pano_t_script.html"
+cat >"$script_pn" <<'EOF'
+print("</script><b>safe</b>")
+EOF
+if "$PANO" web "$script_pn" -o "$script_html" >/dev/null 2>&1 \
+    && [ "$(grep -o '</script>' "$script_html" | wc -l)" -eq 1 ] \
+    && grep -q '\\u003c/script>' "$script_html"; then
+    pass "pano web escapes </script> inside Pano string literals"
+else
+    fail "pano web escapes </script> inside Pano string literals" "$(grep -c '</script>' "$script_html" 2>/dev/null || echo missing)"
+fi
+rm -f "$script_pn" "$script_html"
 chrome_bin="$(command -v google-chrome || command -v chromium || true)"
 if [ -n "$chrome_bin" ] && [ -s "$web_html" ]; then
     web_probe="/tmp/pano_t_webgl_probe.html"
@@ -455,6 +498,69 @@ EOF
         fail "WebGL attribute probe build" "$(cat /tmp/pano_t_attrib.log 2>/dev/null)"
     fi
     rm -f "$attr_pn" "$attr_html" /tmp/pano_t_attrib_checked.html /tmp/pano_t_attrib_dom.html /tmp/pano_t_attrib_chrome.log /tmp/pano_t_attrib.log
+
+    fire_html="/tmp/pano_t_webgl_fire.html"
+    fire_probe="/tmp/pano_t_webgl_fire_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_fire.pn" -o "$fire_html" >/tmp/pano_t_fire.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(0.8,0.016);var err=document.getElementById("pano-error");document.body.dataset.panoFireProbe=(!err||!err.textContent)?"ok":"err:"+err.textContent;}catch(e){document.body.dataset.panoFireProbe="exc:"+e}</script></body>#' "$fire_html" > "$fire_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$fire_probe" >/tmp/pano_t_fire_dom.html 2>/tmp/pano_t_fire_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_fire_dom.html \
+            && grep -q 'data-pano-fire-probe="ok"' /tmp/pano_t_fire_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_fire_dom.html; then
+            pass "headless Chrome WebGL2 multi-shader fire + glow demo (glErr=0)"
+        else
+            fail "headless Chrome WebGL2 multi-shader fire + glow demo" "$(grep -oE 'data-pano-fire-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_fire_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_fire.pn build" "$(cat /tmp/pano_t_fire.log 2>/dev/null)"
+    fi
+    rm -f "$fire_html" "$fire_probe" /tmp/pano_t_fire.log /tmp/pano_t_fire_dom.html /tmp/pano_t_fire_chrome.log
+
+    leak_pn="/tmp/pano_t_attrib_leak.pn"
+    leak_html="/tmp/pano_t_attrib_leak.html"
+    cat >"$leak_pn" <<'EOF'
+let inited = webgl_init("attrib leak probe", 64, 64)
+let vs1 = webgl_shader(35633, "#version 300 es\nlayout(location=0) in vec2 a_p;\nlayout(location=1) in vec2 a_n;\nlayout(location=2) in float a_e;\nout vec3 v_c;\nvoid main(){ v_c = vec3(a_p, a_n.x + a_e); gl_Position = vec4(a_p, 0.0, 1.0); }")
+let fs1 = webgl_shader(35632, "#version 300 es\nprecision mediump float;\nin vec3 v_c;\nout vec4 o;\nvoid main(){ o = vec4(v_c, 1.0); }")
+let p1 = webgl_program(vs1, fs1)
+let a1p = webgl_attrib(p1, "a_p")
+let a1n = webgl_attrib(p1, "a_n")
+let a1e = webgl_attrib(p1, "a_e")
+let vs2 = webgl_shader(35633, "#version 300 es\nlayout(location=0) in vec2 a_p;\nlayout(location=1) in vec2 a_n;\nout vec2 v_c;\nvoid main(){ v_c = a_p + a_n; gl_Position = vec4(a_p, 0.0, 1.0); }")
+let fs2 = webgl_shader(35632, "#version 300 es\nprecision mediump float;\nin vec2 v_c;\nout vec4 o;\nvoid main(){ o = vec4(v_c, 0.0, 1.0); }")
+let p2 = webgl_program(vs2, fs2)
+let a2p = webgl_attrib(p2, "a_p")
+let a2n = webgl_attrib(p2, "a_n")
+let b2 = webgl_buffer([0.0, 0.0, 1.0, 0.0, 0.0, 1.0])
+let b1 = webgl_buffer([0.1, 0.2, 0.3])
+if inited {
+    webgl_use_program(p1)
+    webgl_bind_attrib(a1p, b2, 2)
+    webgl_bind_attrib(a1n, b2, 2)
+    webgl_bind_attrib(a1e, b1, 1)
+    webgl_draw_arrays(4, 0, 3)
+    webgl_use_program(p2)
+    webgl_bind_attrib(a2p, b2, 2)
+    webgl_bind_attrib(a2n, b2, 2)
+    webgl_draw_arrays(4, 0, 3)
+}
+EOF
+    if "$PANO" web "$leak_pn" -o "$leak_html" >/tmp/pano_t_leak.log 2>&1; then
+        sed 's#</body>#<script>try{var gl=document.getElementById("pano-canvas").getContext("webgl2");var en2=gl.getVertexAttrib(2,gl.VERTEX_ATTRIB_ARRAY_ENABLED);var en0=gl.getVertexAttrib(0,gl.VERTEX_ATTRIB_ARRAY_ENABLED);var err=gl.getError();document.body.dataset.panoLeakProbe=(en0===true\&\&en2===false\&\&err===0)?"ok":"bad:en0="+en0+",en2="+en2+",err="+err;}catch(e){document.body.dataset.panoLeakProbe="exc:"+e}</script></body>#' "$leak_html" > /tmp/pano_t_leak_checked.html
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=2000 --dump-dom "file:///tmp/pano_t_leak_checked.html" >/tmp/pano_t_leak_dom.html 2>/tmp/pano_t_leak_chrome.log \
+            && grep -q 'data-pano-leak-probe="ok"' /tmp/pano_t_leak_dom.html; then
+            pass "WebGL program switch disables stale vertex attributes (glErr=0)"
+        else
+            fail "WebGL program switch disables stale vertex attributes" "$(grep -o 'data-pano-leak-probe="[^"]*"' /tmp/pano_t_leak_dom.html 2>/dev/null || cat /tmp/pano_t_leak_chrome.log 2>/dev/null | tail -3)"
+        fi
+    else
+        fail "WebGL attrib leak probe build" "$(cat /tmp/pano_t_leak.log 2>/dev/null)"
+    fi
+    rm -f "$leak_pn" "$leak_html" /tmp/pano_t_leak_checked.html /tmp/pano_t_leak_dom.html /tmp/pano_t_leak_chrome.log /tmp/pano_t_leak.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

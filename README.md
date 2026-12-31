@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Pano (`.pn`) is a self-hosted programming language written in pure Pano with
-119 pure-English standard library modules, pre-compile static error checking,
+121 pure-English standard library modules, pre-compile static error checking,
 and compact native C11 builds — zero Python runtime required.
 
 ## Layout
@@ -69,6 +69,7 @@ make selfhost
 
 # WebGL2 3D: build a self-contained browser bundle or plain ES2020 JavaScript
 ./bin/pano web examples/webgl_cube.pn -o /tmp/webgl_cube.html
+./bin/pano web examples/webgl_fire.pn -o /tmp/webgl_fire.html
 ./bin/pano emit-js examples/webgl_cube.pn -o /tmp/webgl_cube.js
 
 # Built-in SHA-256 package manifest & lockfile CLI

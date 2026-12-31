@@ -3,6 +3,59 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0] - 2026-12-31
+
+### Added
+- **WebGL2 blending, depth/color mask, dynamic buffer, and error builtins (`runtime/pano_web.js`, `compiler/checker.pn`):**
+  Added `webgl_blend_func`, `webgl_blend_func_separate`, `webgl_depth_mask`,
+  `webgl_color_mask`, `webgl_front_face`, `webgl_line_width`, `webgl_clear_depth`,
+  `webgl_buffer_dynamic`, `webgl_buffer_update`, `webgl_disable_attrib`, and
+  `webgl_gl_error`. Added blend/winding/usage constants to `std/webgl.pn`.
+- **Glow and fire shaders (`std/gl3d.pn`):** Added additive Fresnel glow
+  (`glow_vertex_src`, `glow_fragment_src`, `glow_init`, `glow_draw`) and
+  animated fire/ember particle rendering (`fire_vertex_src`, `fire_fragment_src`,
+  `fire_init`, `fire_upload`, `fire_update`, `fire_draw`).
+- **Multi-shader showcase (`examples/webgl_fire.pn`):** Phong-lit scene with
+  non-uniformly scaled steel blades, additive Fresnel glow halos, and dynamic
+  rising fire/ember particles.
+- **Regression tests (`bin/pano-test`, `tests/test_webgl.pn`):** Coverage for
+  compound `/=` float/int parity in JS, `</script>` escaping in HTML output,
+  multi-program stale vertex-attribute cleanup, inverse-transpose normal shader,
+  glow/fire shaders, and headless Chrome multi-shader fire+glow verification.
+
+### Fixed
+- **Multi-program vertex attribute leak (`runtime/pano_web.js`):**
+  `webgl_use_program` now tracks active program and disables previously enabled
+  vertex attribute arrays when switching shader programs, preventing stale buffer
+  reads and `GL_INVALID_OPERATION` errors. Also added invalid-handle guards across
+  `glProgram`/`glUseProgram`/`glUniformLoc`/`glAttribLoc`/`glBuffer*` and
+  consistent `-1` returns when WebGL is unavailable.
+- **Startup error visibility (`runtime/pano_web.js`):** registered `window`
+  `error` and `unhandledrejection` handlers so uncaught initialization errors
+  render inside `#pano-error`.
+- **FPS smoothing ramp (`runtime/pano_web.js`):** initialize `G.fps` from the
+  first frame's sample instead of ramping up from `0`.
+- **Compound `/=` float division in JS (`compiler/checker.pn`, `compiler/jsgen.pn`):**
+  checker now sets `div_float` on float `/=` assignments (`Ident`, `Index`,
+  `Field`), and `jsgen.pn` emits `__pano.fdiv` instead of flooring via
+  `__pano.div`.
+- **HTML `<script>` injection safety (`compiler/jsgen.pn`):** `js_str_escape`
+  escapes `</` and `<!` sequences as `\u003c/` and `\u003c!` so string literals
+  containing `</script>` cannot break generated `pano web` HTML bundles.
+- **Normal matrix for non-uniform scale (`std/gl3d.pn`):** `phong_vertex_src`
+  now transforms normals with determinant-guarded `transpose(inverse(mat3(u_model)))`
+  instead of raw `mat3(u_model)`.
+- **Interpreter variable assignments (`compiler/vm.pn`):** renamed internal
+  `env_get`/`env_set` helpers to `vm_env_get`/`vm_env_set` so `env_set` no
+  longer collides with the native POSIX `env_set(key, val)` builtin during
+  self-host compilation (which silently broke all variable assignments in the
+  interpreter fallback!). Fixed `/=` to use float-preserving `/` instead of
+  `div`, added `Field` read evaluation, and added compound `+=`/`-=`/`*=`/`/=`
+  support for `Index` and `Field`.
+- **Full C11 compound assignment (`compiler/codegen_full.pn`):** `Index` and
+  `Field` assignments now honor `+=`, `-=`, `*=`, and `/=` (evaluating target
+  object and index once) instead of overwriting with the RHS.
+
 ## [1.5.1] - 2026-12-31
 
 ### Fixed

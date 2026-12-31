@@ -31,6 +31,7 @@ fn js_str_escape(text: string) -> string {
         else if b == 13 { out = out + "\\r" }
         else if b == 9 { out = out + "\\t" }
         else if b == 0 { out = out + "\\0" }
+        else if b == 60 and i + 1 < n and (raw[i + 1] == 47 or raw[i + 1] == 33) { out = out + "\\u003c" }
         else if b >= 32 and b <= 126 { out = out + chr(b) }
         else if b >= 194 and b <= 223 and i + 1 < n {
             let cp = (b - 192) * 64 + (raw[i + 1] - 128)
@@ -271,13 +272,16 @@ fn js_emit_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
         let op = s["op"]
         let tgt = s["target"]
         let rhs = js_emit_expr(state, s["val"])
+        let use_fdiv = s.has("div_float") and s["div_float"]
+        var div_fn = "__pano.div"
+        if use_fdiv { div_fn = "__pano.fdiv" }
         if tgt["k"] == "Ident" {
             let vn = js_var(tgt["name"])
             if op == "=" { return indent + vn + " = " + rhs + ";\n" }
             if op == "+=" { return indent + vn + " = __pano.add(" + vn + ", " + rhs + ");\n" }
             if op == "-=" { return indent + vn + " = __pano.sub(" + vn + ", " + rhs + ");\n" }
             if op == "*=" { return indent + vn + " = __pano.mul(" + vn + ", " + rhs + ");\n" }
-            if op == "/=" { return indent + vn + " = __pano.div(" + vn + ", " + rhs + ");\n" }
+            if op == "/=" { return indent + vn + " = " + div_fn + "(" + vn + ", " + rhs + ");\n" }
             if op == "%=" { return indent + vn + " = __pano.mod(" + vn + ", " + rhs + ");\n" }
         }
         if tgt["k"] == "Index" {
@@ -290,7 +294,7 @@ fn js_emit_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
             var comb = "__pano.add(" + getter + ", " + rhs + ")"
             if op == "-=" { comb = "__pano.sub(" + getter + ", " + rhs + ")" }
             if op == "*=" { comb = "__pano.mul(" + getter + ", " + rhs + ")" }
-            if op == "/=" { comb = "__pano.div(" + getter + ", " + rhs + ")" }
+            if op == "/=" { comb = div_fn + "(" + getter + ", " + rhs + ")" }
             if op == "%=" { comb = "__pano.mod(" + getter + ", " + rhs + ")" }
             return indent + "__pano.set(" + obj + ", " + idx + ", " + comb + ");\n"
         }
@@ -304,7 +308,7 @@ fn js_emit_stmt(state: any, s: any, indent: string, top_level: bool) -> string {
             var comb = "__pano.add(" + getter + ", " + rhs + ")"
             if op == "-=" { comb = "__pano.sub(" + getter + ", " + rhs + ")" }
             if op == "*=" { comb = "__pano.mul(" + getter + ", " + rhs + ")" }
-            if op == "/=" { comb = "__pano.div(" + getter + ", " + rhs + ")" }
+            if op == "/=" { comb = div_fn + "(" + getter + ", " + rhs + ")" }
             if op == "%=" { comb = "__pano.mod(" + getter + ", " + rhs + ")" }
             return indent + "__pano.set(" + obj + ", " + key + ", " + comb + ");\n"
         }

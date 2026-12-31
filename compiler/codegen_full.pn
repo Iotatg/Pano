@@ -369,11 +369,28 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
         if tgt["k"] == "Index" {
             let obj = emit_full_expr(state, tgt["obj"])
             let idx = emit_full_expr(state, tgt["idx"])
-            return indent + "pn_set(" + obj + ", " + idx + ", " + rhs + ");\n"
+            if op == "=" {
+                return indent + "pn_set(" + obj + ", " + idx + ", " + rhs + ");\n"
+            }
+            let t = next_tmp(state)
+            var comb = "pn_add(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")"
+            if op == "-=" { comb = "pn_sub(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
+            if op == "*=" { comb = "pn_mul(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
+            if op == "/=" { comb = "pn_div(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
+            return indent + "{ PVal _o" + t + " = " + obj + "; PVal _i" + t + " = " + idx + "; pn_set(_o" + t + ", _i" + t + ", " + comb + "); }\n"
         }
         if tgt["k"] == "Field" {
             let obj = emit_full_expr(state, tgt["obj"])
-            return indent + "pn_dict_set(" + obj + ", pn_str(\"" + c_str_escape(tgt["name"]) + "\"), " + rhs + ");\n"
+            let key = "pn_str(\"" + c_str_escape(tgt["name"]) + "\")"
+            if op == "=" {
+                return indent + "pn_dict_set(" + obj + ", " + key + ", " + rhs + ");\n"
+            }
+            let t = next_tmp(state)
+            var comb = "pn_add(pn_get(_o" + t + ", " + key + "), " + rhs + ")"
+            if op == "-=" { comb = "pn_sub(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
+            if op == "*=" { comb = "pn_mul(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
+            if op == "/=" { comb = "pn_div(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
+            return indent + "{ PVal _o" + t + " = " + obj + "; pn_dict_set(_o" + t + ", " + key + ", " + comb + "); }\n"
         }
         return ""
     }

@@ -254,6 +254,7 @@
   var G = {
     gl: null, canvas: null, width: 0, height: 0, title: "Pano 3D",
     shaders: [], programs: [], uniforms: [], attribs: [], buffers: [],
+    currentProgram: null, enabledAttribs: [], errorHooks: false,
     frames: 0, startMs: 0, lastMs: 0, fps: 0, animating: false,
     keys: {}, mouseX: 0, mouseY: 0, mouseDX: 0, mouseDY: 0, mouseDown: false, wheelDelta: 0,
     dragX: 0, dragY: 0, logLine: ""
@@ -281,8 +282,22 @@
     if (G.logLine) document.body.dataset.panoStatus = G.logLine;
   }
 
+  function installErrorHooks() {
+    if (G.errorHooks || typeof window === "undefined") return;
+    G.errorHooks = true;
+    window.addEventListener("error", function (ev) {
+      var detail = ev && ev.error && ev.error.stack ? ev.error.stack : (ev && ev.message ? ev.message : "unknown runtime error");
+      showFatal("Uncaught error:\n" + detail);
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      var reason = ev && ev.reason;
+      var detail = reason && reason.stack ? reason.stack : String(reason || "unhandled promise rejection");
+      showFatal("Unhandled rejection:\n" + detail);
+    });
+  }
   function glInit(title, w, h) {
     if (typeof document === "undefined") return false;
+    installErrorHooks();
     G.title = String(title);
     G.width = Math.max(1, Math.floor(num(w)));
     G.height = Math.max(1, Math.floor(num(h)));
@@ -328,6 +343,8 @@
       return false;
     }
     G.gl = gl;
+    G.currentProgram = null;
+    G.enabledAttribs = [];
     gl.viewport(0, 0, G.width, G.height);
     window.addEventListener("keydown", function (ev) {
       G.keys[String(ev.key).toLowerCase()] = true;
@@ -369,9 +386,15 @@
   }
   function glProgram(vsId, fsId) {
     var gl = G.gl; if (!gl) return -1;
+    var vs = G.shaders[num(vsId)];
+    var fs = G.shaders[num(fsId)];
+    if (!vs || !fs) {
+      showFatal("Program link error:\ninvalid shader handle (" + vsId + ", " + fsId + ")");
+      throw new Error("program link error: invalid shader handle");
+    }
     var p = gl.createProgram();
-    gl.attachShader(p, G.shaders[num(vsId)]);
-    gl.attachShader(p, G.shaders[num(fsId)]);
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       var info = gl.getProgramInfoLog(p) || "unknown program link error";
@@ -382,36 +405,79 @@
     G.programs.push(p);
     return G.programs.length - 1;
   }
+  function glUseProgram(progId) {
+    var gl = G.gl; if (!gl) return null;
+    var idx = num(progId);
+    var p = idx >= 0 && idx < G.programs.length ? G.programs[idx] : null;
+    if (!p) return null;
+    if (G.currentProgram !== null && G.currentProgram !== p) {
+      for (var i = 0; i < G.enabledAttribs.length; i++) {
+        gl.disableVertexAttribArray(G.enabledAttribs[i]);
+      }
+      G.enabledAttribs = [];
+    }
+    gl.useProgram(p);
+    G.currentProgram = p;
+    return null;
+  }
   function glUniformLoc(progId, name) {
     var gl = G.gl; if (!gl) return -1;
-    G.uniforms.push(gl.getUniformLocation(G.programs[num(progId)], String(name)));
+    var p = G.programs[num(progId)];
+    if (!p) return -1;
+    G.uniforms.push(gl.getUniformLocation(p, String(name)));
     return G.uniforms.length - 1;
   }
   function glAttribLoc(progId, name) {
     var gl = G.gl; if (!gl) return -1;
-    G.attribs.push(gl.getAttribLocation(G.programs[num(progId)], String(name)));
+    var p = G.programs[num(progId)];
+    if (!p) return -1;
+    G.attribs.push(gl.getAttribLocation(p, String(name)));
     return G.attribs.length - 1;
+  }
+  function glBufferWithUsage(data, usage) {
+    var gl = G.gl; if (!gl) return -1;
+    var buf = gl.createBuffer();
+    var arr = new Float32Array(data.map(num));
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, usage);
+    G.buffers.push({ buf: buf, kind: "array", usage: usage, byteLen: arr.byteLength });
+    return G.buffers.length - 1;
   }
   function glBuffer(data) {
     var gl = G.gl; if (!gl) return -1;
-    var buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.map(num)), gl.STATIC_DRAW);
-    G.buffers.push({ buf: buf, kind: "array" });
-    return G.buffers.length - 1;
+    return glBufferWithUsage(data, gl.STATIC_DRAW);
+  }
+  function glBufferDynamic(data) {
+    var gl = G.gl; if (!gl) return -1;
+    return glBufferWithUsage(data, gl.DYNAMIC_DRAW);
+  }
+  function glBufferUpdate(id, data) {
+    var gl = G.gl; if (!gl) return null;
+    var b = G.buffers[num(id)];
+    if (!b || b.kind !== "array") return null;
+    var arr = new Float32Array(data.map(num));
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
+    if (arr.byteLength === b.byteLen) {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, arr);
+    } else {
+      gl.bufferData(gl.ARRAY_BUFFER, arr, b.usage || gl.DYNAMIC_DRAW);
+      b.byteLen = arr.byteLength;
+    }
+    return null;
   }
   function glIndexBuffer(data) {
     var gl = G.gl; if (!gl) return -1;
     var buf = gl.createBuffer();
+    var arr = new Uint32Array(data.map(function (x) { return num(x) >>> 0; }));
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(data.map(function (x) { return num(x) >>> 0; })), gl.STATIC_DRAW);
-    G.buffers.push({ buf: buf, kind: "element" });
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    G.buffers.push({ buf: buf, kind: "element", usage: gl.STATIC_DRAW, byteLen: arr.byteLength });
     return G.buffers.length - 1;
   }
   function glBindIndex(id) {
     var gl = G.gl; if (!gl) return null;
     var b = G.buffers[num(id)];
-    if (b) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.buf);
+    if (b && b.kind === "element") gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.buf);
     return null;
   }
   function glBindAttrib(locId, bufId, size) {
@@ -419,10 +485,20 @@
     var loc = G.attribs[num(locId)];
     if (typeof loc !== "number" || loc < 0) return null;
     var b = G.buffers[num(bufId)];
-    if (!b) return null;
+    if (!b || b.kind !== "array") return null;
     gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);
     gl.enableVertexAttribArray(loc);
+    if (G.enabledAttribs.indexOf(loc) < 0) G.enabledAttribs.push(loc);
     gl.vertexAttribPointer(loc, Math.max(1, num(size)), gl.FLOAT, false, 0, 0);
+    return null;
+  }
+  function glDisableAttrib(locId) {
+    var gl = G.gl; if (!gl) return null;
+    var loc = G.attribs[num(locId)];
+    if (typeof loc !== "number" || loc < 0) return null;
+    gl.disableVertexAttribArray(loc);
+    var pos = G.enabledAttribs.indexOf(loc);
+    if (pos >= 0) G.enabledAttribs.splice(pos, 1);
     return null;
   }
   function loc(id) { return G.uniforms[num(id)]; }
@@ -442,7 +518,10 @@
       var t = (ms - G.startMs) / 1000.0;
       var dt = (ms - G.lastMs) / 1000.0;
       if (dt > 0.1) dt = 0.1;
-      if (dt > 0) G.fps = G.fps * 0.9 + (1.0 / dt) * 0.1;
+      if (dt > 0) {
+        var instFps = 1.0 / dt;
+        G.fps = G.fps <= 0 ? instFps : (G.fps * 0.9 + instFps * 0.1);
+      }
       G.lastMs = ms;
       G.frames++;
       try {
@@ -476,8 +555,11 @@
     if (name === "webgl_mouse_dx") return G.mouseDX;
     if (name === "webgl_mouse_dy") return G.mouseDY;
     if (name === "webgl_wheel") return G.wheelDelta;
-    if (!gl && name !== "webgl_shader" && name !== "webgl_program") return null;
-    if (!gl) return null;
+    if (!gl) {
+      if (name === "webgl_shader" || name === "webgl_program" || name === "webgl_uniform" || name === "webgl_attrib" || name === "webgl_buffer" || name === "webgl_buffer_dynamic" || name === "webgl_index_buffer") return -1;
+      if (name === "webgl_gl_error") return -1;
+      return null;
+    }
     if (name === "webgl_viewport") { G.width = Math.floor(num(args[0])); G.height = Math.floor(num(args[1])); if (G.canvas) { G.canvas.width = G.width; G.canvas.height = G.height; } gl.viewport(0, 0, G.width, G.height); return null; }
     if (name === "webgl_viewport_auto") {
       var dpr = Math.min((typeof devicePixelRatio !== "undefined" ? devicePixelRatio : 1), 2);
@@ -493,14 +575,22 @@
       return null;
     }
     if (name === "webgl_clear_color") { gl.clearColor(num(args[0]), num(args[1]), num(args[2]), num(args[3])); return null; }
+    if (name === "webgl_clear_depth") { gl.clearDepth(num(args[0])); return null; }
     if (name === "webgl_clear") { gl.clear(num(args[0])); return null; }
     if (name === "webgl_enable") { gl.enable(num(args[0])); return null; }
     if (name === "webgl_disable") { gl.disable(num(args[0])); return null; }
+    if (name === "webgl_blend_func") { gl.blendFunc(num(args[0]), num(args[1])); return null; }
+    if (name === "webgl_blend_func_separate") { gl.blendFuncSeparate(num(args[0]), num(args[1]), num(args[2]), num(args[3])); return null; }
+    if (name === "webgl_depth_mask") { gl.depthMask(truthy(args[0])); return null; }
+    if (name === "webgl_color_mask") { gl.colorMask(truthy(args[0]), truthy(args[1]), truthy(args[2]), truthy(args[3])); return null; }
     if (name === "webgl_depth_func") { gl.depthFunc(num(args[0])); return null; }
     if (name === "webgl_cull_face") { gl.cullFace(num(args[0])); return null; }
+    if (name === "webgl_front_face") { gl.frontFace(num(args[0])); return null; }
+    if (name === "webgl_line_width") { gl.lineWidth(num(args[0])); return null; }
+    if (name === "webgl_gl_error") return gl.getError();
     if (name === "webgl_shader") return glShader(args[0], args[1]);
     if (name === "webgl_program") return glProgram(args[0], args[1]);
-    if (name === "webgl_use_program") { gl.useProgram(G.programs[num(args[0])]); return null; }
+    if (name === "webgl_use_program") return glUseProgram(args[0]);
     if (name === "webgl_uniform") return glUniformLoc(args[0], args[1]);
     if (name === "webgl_attrib") return glAttribLoc(args[0], args[1]);
     if (name === "webgl_uniform1i") { gl.uniform1i(loc(args[0]), num(args[1]) | 0); return null; }
@@ -510,9 +600,12 @@
     if (name === "webgl_uniform4f") { gl.uniform4f(loc(args[0]), num(args[1]), num(args[2]), num(args[3]), num(args[4])); return null; }
     if (name === "webgl_uniform_matrix4") { gl.uniformMatrix4fv(loc(args[0]), false, new Float32Array(args[1].map(num))); return null; }
     if (name === "webgl_buffer") return glBuffer(args[0]);
+    if (name === "webgl_buffer_dynamic") return glBufferDynamic(args[0]);
+    if (name === "webgl_buffer_update") return glBufferUpdate(args[0], args[1]);
     if (name === "webgl_index_buffer") return glIndexBuffer(args[0]);
     if (name === "webgl_bind_index_buffer") return glBindIndex(args[0]);
     if (name === "webgl_bind_attrib") return glBindAttrib(args[0], args[1], args[2]);
+    if (name === "webgl_disable_attrib") return glDisableAttrib(args[0]);
     if (name === "webgl_draw_arrays") { gl.drawArrays(num(args[0]), num(args[1]), num(args[2])); return null; }
     if (name === "webgl_draw_elements") { gl.drawElements(num(args[0]), num(args[1]), gl.UNSIGNED_INT, 0); return null; }
     throw new Error("unknown webgl builtin: " + name);

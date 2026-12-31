@@ -11,7 +11,7 @@ fn make_runtime(prog: any) -> any {
     return {"envs": [{}], "funcs": funcs, "ret": false, "ret_val": null, "brk": false, "cont": false}
 }
 
-fn env_get(rt: any, name: string) -> any {
+fn vm_env_get(rt: any, name: string) -> any {
     var i = len(rt["envs"]) - 1
     while i >= 0 {
         let frame = rt["envs"][i]
@@ -21,7 +21,7 @@ fn env_get(rt: any, name: string) -> any {
     return null
 }
 
-fn env_set(rt: any, name: string, value: any) {
+fn vm_env_set(rt: any, name: string, value: any) {
     var i = len(rt["envs"]) - 1
     while i >= 0 {
         let frame = rt["envs"][i]
@@ -52,17 +52,30 @@ fn run_stmt(rt: any, s: any) {
     if k == "Assign" {
         let val = eval_expr(rt, s["val"])
         let tgt = s["target"]
+        let op = s["op"]
         if tgt["k"] == "Ident" {
-            let cur = env_get(rt, tgt["name"])
-            if s["op"] == "=" { env_set(rt, tgt["name"], val) }
-            else if s["op"] == "+=" { env_set(rt, tgt["name"], cur + val) }
-            else if s["op"] == "-=" { env_set(rt, tgt["name"], cur - val) }
-            else if s["op"] == "*=" { env_set(rt, tgt["name"], cur * val) }
-            else if s["op"] == "/=" { env_set(rt, tgt["name"], cur div val) }
+            let cur = vm_env_get(rt, tgt["name"])
+            if op == "=" { vm_env_set(rt, tgt["name"], val) }
+            else if op == "+=" { vm_env_set(rt, tgt["name"], cur + val) }
+            else if op == "-=" { vm_env_set(rt, tgt["name"], cur - val) }
+            else if op == "*=" { vm_env_set(rt, tgt["name"], cur * val) }
+            else if op == "/=" { vm_env_set(rt, tgt["name"], cur / val) }
         } else if tgt["k"] == "Index" {
             let obj = eval_expr(rt, tgt["obj"])
             let idx = eval_expr(rt, tgt["idx"])
-            obj[idx] = val
+            if op == "=" { obj[idx] = val }
+            else if op == "+=" { obj[idx] = obj[idx] + val }
+            else if op == "-=" { obj[idx] = obj[idx] - val }
+            else if op == "*=" { obj[idx] = obj[idx] * val }
+            else if op == "/=" { obj[idx] = obj[idx] / val }
+        } else if tgt["k"] == "Field" {
+            let obj = eval_expr(rt, tgt["obj"])
+            let key = tgt["name"]
+            if op == "=" { obj[key] = val }
+            else if op == "+=" { obj[key] = obj[key] + val }
+            else if op == "-=" { obj[key] = obj[key] - val }
+            else if op == "*=" { obj[key] = obj[key] * val }
+            else if op == "/=" { obj[key] = obj[key] / val }
         }
         return
     }
@@ -118,7 +131,7 @@ fn eval_expr(rt: any, e: any) -> any {
     let k = e["k"]
     if k == "Int" or k == "Float" or k == "Str" or k == "Bool" { return e["v"] }
     if k == "Null" { return null }
-    if k == "Ident" { return env_get(rt, e["name"]) }
+    if k == "Ident" { return vm_env_get(rt, e["name"]) }
     if k == "Array" {
         var out = []
         var i = 0
@@ -171,6 +184,9 @@ fn eval_expr(rt: any, e: any) -> any {
     }
     if k == "Index" {
         return eval_expr(rt, e["obj"])[eval_expr(rt, e["idx"])]
+    }
+    if k == "Field" {
+        return eval_expr(rt, e["obj"])[e["name"]]
     }
     if k == "Call" {
         let callee = e["callee"]

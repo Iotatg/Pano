@@ -97,11 +97,19 @@ fn builtin_signatures() -> any {
         "webgl_canvas_width": {"min": 0, "max": 0, "ret": "int"},
         "webgl_canvas_height": {"min": 0, "max": 0, "ret": "int"},
         "webgl_clear_color": {"min": 4, "max": 4, "ret": "null"},
+        "webgl_clear_depth": {"min": 1, "max": 1, "ret": "null"},
         "webgl_clear": {"min": 1, "max": 1, "ret": "null"},
         "webgl_enable": {"min": 1, "max": 1, "ret": "null"},
         "webgl_disable": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_blend_func": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_blend_func_separate": {"min": 4, "max": 4, "ret": "null"},
+        "webgl_depth_mask": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_color_mask": {"min": 4, "max": 4, "ret": "null"},
         "webgl_depth_func": {"min": 1, "max": 1, "ret": "null"},
         "webgl_cull_face": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_front_face": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_line_width": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_gl_error": {"min": 0, "max": 0, "ret": "int"},
         "webgl_viewport_auto": {"min": 0, "max": 0, "ret": "null"},
         "webgl_shader": {"min": 2, "max": 2, "ret": "int"},
         "webgl_program": {"min": 2, "max": 2, "ret": "int"},
@@ -115,8 +123,11 @@ fn builtin_signatures() -> any {
         "webgl_uniform4f": {"min": 5, "max": 5, "ret": "null"},
         "webgl_uniform_matrix4": {"min": 2, "max": 2, "ret": "null"},
         "webgl_buffer": {"min": 1, "max": 1, "ret": "int"},
+        "webgl_buffer_dynamic": {"min": 1, "max": 1, "ret": "int"},
+        "webgl_buffer_update": {"min": 2, "max": 2, "ret": "null"},
         "webgl_index_buffer": {"min": 1, "max": 1, "ret": "int"},
         "webgl_bind_attrib": {"min": 3, "max": 3, "ret": "null"},
+        "webgl_disable_attrib": {"min": 1, "max": 1, "ret": "null"},
         "webgl_bind_index_buffer": {"min": 1, "max": 1, "ret": "null"},
         "webgl_draw_arrays": {"min": 3, "max": 3, "ret": "null"},
         "webgl_draw_elements": {"min": 2, "max": 2, "ret": "null"},
@@ -321,11 +332,16 @@ fn check_stmt(c: any, s: any) {
             if not types_compatible(info["ty"], rhs_ty) {
                 report_error(c["ctx"], "E304", "cannot assign " + rhs_ty + " to '" + tgt["name"] + "' of type " + info["ty"], s["line"], s["col"], "ensure assigned value matches declared type")
             }
+            if s["op"] == "/=" and (info["ty"] == "float" or rhs_ty == "float") {
+                s["div_float"] = true
+            }
         } else if tgt["k"] == "Index" {
             check_expr(c, tgt["obj"])
             check_expr(c, tgt["idx"])
+            if s["op"] == "/=" and rhs_ty == "float" { s["div_float"] = true }
         } else if tgt["k"] == "Field" {
             check_expr(c, tgt["obj"])
+            if s["op"] == "/=" and rhs_ty == "float" { s["div_float"] = true }
         }
         return
     }

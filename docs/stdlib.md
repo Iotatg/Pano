@@ -15,8 +15,8 @@ Every module and exported symbol uses plain English names.
 
 | Module | Purpose | Key Exports |
 |---|---|---|
-| [`std/webgl.pn`](../std/webgl.pn) | Raw WebGL2 constants and helper wrappers over browser `webgl_*` builtins | `GL_TRIANGLES`, `GL_DEPTH_TEST`, `GL_VERTEX_SHADER`, `GL_FRAGMENT_SHADER`, `GL_COLOR_BUFFER_BIT` |
-| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, procedural meshes, Phong shaders, and renderer | `v3`, `v3_add`, `v3_norm`, `m4_perspective`, `m4_look_at`, `mesh_cube`, `mesh_sphere`, `mesh_torus`, `render_init`, `render_draw` |
+| [`std/webgl.pn`](../std/webgl.pn) | WebGL2 constants (draw modes, depth/cull/blend factors, winding, buffer usage) | `GL_TRIANGLES`, `GL_POINTS`, `GL_DEPTH_TEST`, `GL_BLEND`, `GL_SRC_ALPHA`, `GL_ONE`, `GL_DYNAMIC_DRAW` |
+| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, procedural meshes, Phong/glow/fire shaders, and renderer | `v3`, `m4_perspective`, `m4_look_at`, `mesh_cube`, `mesh_sphere`, `mesh_torus`, `render_init`, `render_draw`, `glow_init`, `glow_draw`, `fire_init`, `fire_draw` |
 
 Build a browser bundle with `pano web <file.pn> -o out.html` (WebGL2 runtime)
 or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.

@@ -1,7 +1,11 @@
 // std/gl3d.pn — Pure-Pano 3D math, geometry builders, Phong shaders, and
 // WebGL2 renderer helpers used by Pano 3D browser applications.
 
-import { GL_TRIANGLES, GL_DEPTH_TEST, GL_CULL_FACE, GL_BACK, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LEQUAL } from "./webgl"
+import {
+    GL_TRIANGLES, GL_POINTS, GL_DEPTH_TEST, GL_CULL_FACE, GL_BACK, GL_BLEND,
+    GL_SRC_ALPHA, GL_ONE, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT,
+    GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LEQUAL
+} from "./webgl"
 
 // ---------- vec3 ----------
 
@@ -342,7 +346,9 @@ export fn phong_vertex_src() -> string {
         "void main() {",
         "  vec4 w = u_model * vec4(a_pos, 1.0);",
         "  v_world = w.xyz;",
-        "  v_normal = mat3(u_model) * a_norm;",
+        "  mat3 nm = mat3(u_model);",
+        "  float det = determinant(nm);",
+        "  v_normal = abs(det) > 0.00000001 ? transpose(inverse(nm)) * a_norm : nm * a_norm;",
         "  gl_Position = u_proj * u_view * w;",
         "}"
     ]
@@ -438,5 +444,195 @@ export fn render_draw(r: any, gpu: any, model: array, view: array, proj: array, 
     webgl_bind_attrib(r["a_norm"], gpu["norm"], 3)
     webgl_bind_index_buffer(gpu["idx"])
     webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    return null
+}
+
+// ---------- Glow (additive Fresnel halo) ----------
+
+export fn glow_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location = 0) in vec3 a_pos;",
+        "layout(location = 1) in vec3 a_norm;",
+        "uniform mat4 u_model;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "out vec3 v_world;",
+        "out vec3 v_normal;",
+        "void main() {",
+        "  vec4 w = u_model * vec4(a_pos, 1.0);",
+        "  v_world = w.xyz;",
+        "  mat3 nm = mat3(u_model);",
+        "  float det = determinant(nm);",
+        "  v_normal = abs(det) > 0.00000001 ? transpose(inverse(nm)) * a_norm : nm * a_norm;",
+        "  gl_Position = u_proj * u_view * w;",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn glow_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_normal;",
+        "out vec4 frag;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_color;",
+        "uniform float u_intensity;",
+        "uniform float u_power;",
+        "uniform float u_time;",
+        "void main() {",
+        "  vec3 n = normalize(v_normal);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  float ndv = abs(dot(n, v));",
+        "  float fres = pow(clamp(1.0 - ndv, 0.0, 1.0), u_power);",
+        "  float pulse = 0.88 + 0.12 * sin(u_time * 4.5 + v_world.y * 3.0);",
+        "  float a = clamp((0.25 + fres * 0.95) * u_intensity * pulse, 0.0, 1.0);",
+        "  vec3 col = u_color * (0.65 + fres * 1.15) * u_intensity * pulse;",
+        "  frag = vec4(col, a);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn glow_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, glow_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, glow_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "u_model": webgl_uniform(prog, "u_model"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_color": webgl_uniform(prog, "u_color"),
+        "u_intensity": webgl_uniform(prog, "u_intensity"),
+        "u_power": webgl_uniform(prog, "u_power"),
+        "u_time": webgl_uniform(prog, "u_time")
+    }
+}
+
+export fn glow_draw(g: any, gpu: any, model: array, view: array, proj: array, eye: array, color: array, intensity: float, power: float, t: float) -> any {
+    webgl_enable(GL_BLEND)
+    webgl_blend_func(GL_SRC_ALPHA, GL_ONE)
+    webgl_depth_mask(false)
+    webgl_disable(GL_CULL_FACE)
+    webgl_use_program(g["program"])
+    webgl_uniform_matrix4(g["u_model"], model)
+    webgl_uniform_matrix4(g["u_view"], view)
+    webgl_uniform_matrix4(g["u_proj"], proj)
+    webgl_uniform3f(g["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(g["u_color"], color[0], color[1], color[2])
+    webgl_uniform1f(g["u_intensity"], intensity)
+    webgl_uniform1f(g["u_power"], power)
+    webgl_uniform1f(g["u_time"], t)
+    webgl_bind_attrib(g["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(g["a_norm"], gpu["norm"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    webgl_enable(GL_CULL_FACE)
+    webgl_depth_mask(true)
+    webgl_disable(GL_BLEND)
+    return null
+}
+
+// ---------- Fire & sparks (additive point particles) ----------
+
+export fn fire_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 a_pos;",
+        "in float a_size;",
+        "in float a_heat;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "uniform float u_scale;",
+        "out float v_heat;",
+        "void main() {",
+        "  vec4 vp = u_view * vec4(a_pos, 1.0);",
+        "  gl_Position = u_proj * vp;",
+        "  float dist = max(-vp.z, 0.35);",
+        "  gl_PointSize = clamp(a_size * u_scale / dist, 1.0, 128.0);",
+        "  v_heat = a_heat;",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn fire_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in float v_heat;",
+        "out vec4 frag;",
+        "void main() {",
+        "  vec2 d = gl_PointCoord - vec2(0.5);",
+        "  float r2 = dot(d, d) * 4.0;",
+        "  if (r2 > 1.0) discard;",
+        "  float soft = pow(1.0 - r2, 1.8);",
+        "  float h = clamp(v_heat, 0.0, 1.0);",
+        "  vec3 ember = vec3(0.92, 0.14, 0.02);",
+        "  vec3 flame = vec3(1.0, 0.48, 0.08);",
+        "  vec3 core = vec3(1.0, 0.96, 0.72);",
+        "  vec3 col = h < 0.5 ? mix(ember, flame, h * 2.0) : mix(flame, core, (h - 0.5) * 2.0);",
+        "  float a = soft * (0.28 + 0.72 * h);",
+        "  frag = vec4(col * (0.7 + 0.8 * h), a);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn fire_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, fire_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, fire_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_size": webgl_attrib(prog, "a_size"),
+        "a_heat": webgl_attrib(prog, "a_heat"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_scale": webgl_uniform(prog, "u_scale")
+    }
+}
+
+export fn fire_upload(positions: array, sizes: array, heats: array) -> any {
+    return {
+        "pos": webgl_buffer_dynamic(positions),
+        "size": webgl_buffer_dynamic(sizes),
+        "heat": webgl_buffer_dynamic(heats),
+        "count": len(sizes)
+    }
+}
+
+export fn fire_update(gpu: any, positions: array, sizes: array, heats: array) -> any {
+    webgl_buffer_update(gpu["pos"], positions)
+    webgl_buffer_update(gpu["size"], sizes)
+    webgl_buffer_update(gpu["heat"], heats)
+    gpu["count"] = len(sizes)
+    return null
+}
+
+export fn fire_draw(f: any, gpu: any, view: array, proj: array, scale: float) -> any {
+    webgl_enable(GL_BLEND)
+    webgl_blend_func(GL_SRC_ALPHA, GL_ONE)
+    webgl_depth_mask(false)
+    webgl_use_program(f["program"])
+    webgl_uniform_matrix4(f["u_view"], view)
+    webgl_uniform_matrix4(f["u_proj"], proj)
+    webgl_uniform1f(f["u_scale"], scale)
+    webgl_bind_attrib(f["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(f["a_size"], gpu["size"], 1)
+    webgl_bind_attrib(f["a_heat"], gpu["heat"], 1)
+    webgl_draw_arrays(GL_POINTS, 0, gpu["count"])
+    webgl_depth_mask(true)
+    webgl_disable(GL_BLEND)
     return null
 }
