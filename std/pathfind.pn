@@ -1,0 +1,154 @@
+// std/pathfind.pn — Pure-Pano A* and Dijkstra 2D grid pathfinding.
+
+fn pf_key(x: int, y: int) -> string {
+    return str(x) + "," + str(y)
+}
+
+fn pf_heuristic(ax: int, ay: int, bx: int, by: int, diagonal: bool) -> float {
+    let dx = float(abs(bx - ax))
+    let dy = float(abs(by - ay))
+    if diagonal { return sqrt(dx * dx + dy * dy) }
+    return dx + dy
+}
+
+fn pf_reconstruct(came_from: any, goal_key: string) -> array {
+    var rev = []
+    var cur = goal_key
+    while true {
+        let parts = cur.split(",")
+        rev.push([int(parts[0]), int(parts[1])])
+        if not came_from.has(cur) { break }
+        cur = came_from[cur]
+    }
+    var out = []
+    var i = len(rev) - 1
+    while i >= 0 {
+        out.push(rev[i])
+        i = i - 1
+    }
+    return out
+}
+
+export fn astar_grid(grid: array, start_x: int, start_y: int, goal_x: int, goal_y: int, allow_diagonal: bool) -> array {
+    let h = len(grid)
+    if h == 0 { return [] }
+    let w = len(grid[0])
+    if start_x < 0 or start_y < 0 or start_x >= w or start_y >= h { return [] }
+    if goal_x < 0 or goal_y < 0 or goal_x >= w or goal_y >= h { return [] }
+    if grid[start_y][start_x] != 0 or grid[goal_y][goal_x] != 0 { return [] }
+
+    let start_k = pf_key(start_x, start_y)
+    let goal_k = pf_key(goal_x, goal_y)
+    var open_x = [start_x]
+    var open_y = [start_y]
+    var open_f = [pf_heuristic(start_x, start_y, goal_x, goal_y, allow_diagonal)]
+    var in_open = {}
+    in_open[start_k] = true
+    var closed = {}
+    var g_score = {}
+    g_score[start_k] = 0.0
+    var came_from = {}
+
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    if allow_diagonal {
+        dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+    }
+
+    while len(open_x) > 0 {
+        var best_i = 0
+        var best_f = open_f[0]
+        var i = 1
+        while i < len(open_f) {
+            if open_f[i] < best_f {
+                best_f = open_f[i]
+                best_i = i
+            }
+            i = i + 1
+        }
+        let cx = open_x[best_i]
+        let cy = open_y[best_i]
+        let ck = pf_key(cx, cy)
+        if ck == goal_k { return pf_reconstruct(came_from, goal_k) }
+
+        // Remove best_i by swap-pop
+        let last = len(open_x) - 1
+        open_x[best_i] = open_x[last]
+        open_y[best_i] = open_y[last]
+        open_f[best_i] = open_f[last]
+        open_x.pop()
+        open_y.pop()
+        open_f.pop()
+        closed[ck] = true
+
+        var d = 0
+        while d < len(dirs) {
+            let nx = cx + dirs[d][0]
+            let ny = cy + dirs[d][1]
+            if nx < 0 or ny < 0 or nx >= w or ny >= h { d = d + 1; continue }
+            if grid[ny][nx] != 0 { d = d + 1; continue }
+            let nk = pf_key(nx, ny)
+            if closed.has(nk) { d = d + 1; continue }
+            var step = 1.0
+            if dirs[d][0] != 0 and dirs[d][1] != 0 { step = 1.4142135623730951 }
+            let tentative = g_score[ck] + step
+            if (not g_score.has(nk)) or tentative < g_score[nk] {
+                came_from[nk] = ck
+                g_score[nk] = tentative
+                let f = tentative + pf_heuristic(nx, ny, goal_x, goal_y, allow_diagonal)
+                if not in_open.has(nk) {
+                    open_x.push(nx)
+                    open_y.push(ny)
+                    open_f.push(f)
+                    in_open[nk] = true
+                }
+            }
+            d = d + 1
+        }
+    }
+    return []
+}
+
+export fn dijkstra_grid(grid: array, start_x: int, start_y: int, goal_x: int, goal_y: int) -> array {
+    let h = len(grid)
+    if h == 0 { return [] }
+    let w = len(grid[0])
+    if start_x < 0 or start_y < 0 or start_x >= w or start_y >= h { return [] }
+    if goal_x < 0 or goal_y < 0 or goal_x >= w or goal_y >= h { return [] }
+    if grid[start_y][start_x] != 0 or grid[goal_y][goal_x] != 0 { return [] }
+
+    let start_k = pf_key(start_x, start_y)
+    let goal_k = pf_key(goal_x, goal_y)
+    var qx = [start_x]
+    var qy = [start_y]
+    var qd = [0]
+    var dist = {}
+    dist[start_k] = 0
+    var came_from = {}
+    let dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    var head = 0
+    while head < len(qx) {
+        let cx = qx[head]
+        let cy = qy[head]
+        let cd = qd[head]
+        head = head + 1
+        let ck = pf_key(cx, cy)
+        if ck == goal_k { return pf_reconstruct(came_from, goal_k) }
+        var d = 0
+        while d < 4 {
+            let nx = cx + dirs[d][0]
+            let ny = cy + dirs[d][1]
+            if nx >= 0 and ny >= 0 and nx < w and ny < h and grid[ny][nx] == 0 {
+                let nk = pf_key(nx, ny)
+                if not dist.has(nk) {
+                    dist[nk] = cd + 1
+                    came_from[nk] = ck
+                    qx.push(nx)
+                    qy.push(ny)
+                    qd.push(cd + 1)
+                }
+            }
+            d = d + 1
+        }
+    }
+    return []
+}

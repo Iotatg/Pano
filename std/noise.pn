@@ -1,0 +1,116 @@
+// std/noise.pn — Deterministic value noise, fBM, ridged noise, and heightmaps.
+
+fn noise_hash2(ix: int, iy: int, seed: int) -> float {
+    var n = ix * 374761393 + iy * 668265263 + seed * 1442695041
+    n = bit_xor(n, bit_shr(n, 13))
+    n = n * 1274126177
+    n = bit_xor(n, bit_shr(n, 16))
+    let m = ((n % 1000003) + 1000003) % 1000003
+    return float(m) / 1000003.0
+}
+
+fn noise_hash3(ix: int, iy: int, iz: int, seed: int) -> float {
+    var n = ix * 374761393 + iy * 668265263 + iz * 2147483647 + seed * 1442695041
+    n = bit_xor(n, bit_shr(n, 13))
+    n = n * 1274126177
+    n = bit_xor(n, bit_shr(n, 16))
+    let m = ((n % 1000003) + 1000003) % 1000003
+    return float(m) / 1000003.0
+}
+
+fn noise_fade(t: float) -> float {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn noise_lerp(a: float, b: float, t: float) -> float {
+    return a + (b - a) * t
+}
+
+export fn value_noise2d(x: float, y: float, seed: int) -> float {
+    let ix = floor(x)
+    let iy = floor(y)
+    let fx = x - float(ix)
+    let fy = y - float(iy)
+    let u = noise_fade(fx)
+    let v = noise_fade(fy)
+    let a = noise_hash2(ix, iy, seed)
+    let b = noise_hash2(ix + 1, iy, seed)
+    let c = noise_hash2(ix, iy + 1, seed)
+    let d = noise_hash2(ix + 1, iy + 1, seed)
+    return noise_lerp(noise_lerp(a, b, u), noise_lerp(c, d, u), v)
+}
+
+export fn value_noise3d(x: float, y: float, z: float, seed: int) -> float {
+    let ix = floor(x)
+    let iy = floor(y)
+    let iz = floor(z)
+    let u = noise_fade(x - float(ix))
+    let v = noise_fade(y - float(iy))
+    let w = noise_fade(z - float(iz))
+    let c000 = noise_hash3(ix, iy, iz, seed)
+    let c100 = noise_hash3(ix + 1, iy, iz, seed)
+    let c010 = noise_hash3(ix, iy + 1, iz, seed)
+    let c110 = noise_hash3(ix + 1, iy + 1, iz, seed)
+    let c001 = noise_hash3(ix, iy, iz + 1, seed)
+    let c101 = noise_hash3(ix + 1, iy, iz + 1, seed)
+    let c011 = noise_hash3(ix, iy + 1, iz + 1, seed)
+    let c111 = noise_hash3(ix + 1, iy + 1, iz + 1, seed)
+    let x00 = noise_lerp(c000, c100, u)
+    let x10 = noise_lerp(c010, c110, u)
+    let x01 = noise_lerp(c001, c101, u)
+    let x11 = noise_lerp(c011, c111, u)
+    return noise_lerp(noise_lerp(x00, x10, v), noise_lerp(x01, x11, v), w)
+}
+
+export fn fbm2d(x: float, y: float, seed: int, octaves: int, lacunarity: float, gain: float) -> float {
+    var sum_v = 0.0
+    var amp = 1.0
+    var freq = 1.0
+    var norm = 0.0
+    var i = 0
+    while i < octaves {
+        sum_v = sum_v + value_noise2d(x * freq, y * freq, seed + i * 31) * amp
+        norm = norm + amp
+        amp = amp * gain
+        freq = freq * lacunarity
+        i = i + 1
+    }
+    if norm <= 0.0 { return 0.0 }
+    return sum_v / norm
+}
+
+export fn ridged_noise2d(x: float, y: float, seed: int, octaves: int) -> float {
+    var sum_v = 0.0
+    var amp = 1.0
+    var freq = 1.0
+    var norm = 0.0
+    var i = 0
+    while i < octaves {
+        let n = value_noise2d(x * freq, y * freq, seed + i * 53) * 2.0 - 1.0
+        var r = 1.0 - abs(n)
+        if r < 0.0 { r = 0.0 }
+        sum_v = sum_v + r * r * amp
+        norm = norm + amp
+        amp = amp * 0.5
+        freq = freq * 2.0
+        i = i + 1
+    }
+    if norm <= 0.0 { return 0.0 }
+    return sum_v / norm
+}
+
+export fn noise_heightmap(width: int, height: int, scale: float, seed: int, octaves: int) -> array {
+    var out = []
+    var y = 0
+    while y < height {
+        var row = []
+        var x = 0
+        while x < width {
+            row.push(fbm2d(float(x) * scale, float(y) * scale, seed, octaves, 2.0, 0.5))
+            x = x + 1
+        }
+        out.push(row)
+        y = y + 1
+    }
+    return out
+}

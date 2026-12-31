@@ -72,6 +72,19 @@ else
 fi
 rm -f "$sfile"
 
+xm_bad="$ROOT/tests/_tmp_xm_check_$$.pn"
+cat >"$xm_bad" <<'EOF'
+import { v3_len } from "../std/gl3d"
+print(v3_len([1.0, 2.0, 3.0], 99))
+EOF
+xm_out="$("$PANO" check "$xm_bad" 2>&1 || true)"
+if ! "$PANO" check "$xm_bad" >/dev/null 2>&1 && echo "$xm_out" | grep -q "E305"; then
+    pass "cross-module import arity checking (E305)"
+else
+    fail "cross-module import arity checking (E305)" "$xm_out"
+fi
+rm -f "$xm_bad"
+
 # 4. pano run hello.pn and fib(20)
 if [ "$("$PANO" run "$ROOT/examples/hello.pn")" = "Hello, Pano!" ]; then
     pass "pano run examples/hello.pn"
@@ -320,7 +333,7 @@ rm -f "$rt_pn"
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

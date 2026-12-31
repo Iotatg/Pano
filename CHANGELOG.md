@@ -3,6 +3,22 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.10.0] - 2026-12-31
+
+### Added
+- **Cross-module static type & arity checking (`compiler/checker.pn`):**
+  when `ctx["path"]` points to a real file on disk, `checker.pn` resolves
+  relative `import { ... } from "..."` modules (cycle-safe) and loads exported
+  function signatures and literal binding types. Wrong argument counts (`E305`)
+  and mismatched types (`E306`) on imported calls are now caught before compile,
+  and `compiler/jsgen.pn` inherits accurate cross-module `div_float` annotations.
+- **3 new pure-Pano stdlib modules (124 total):**
+  - `std/noise.pn` (`value_noise2d`, `value_noise3d`, `fbm2d`, `ridged_noise2d`, `noise_heightmap`)
+  - `std/pathfind.pn` (`astar_grid`, `dijkstra_grid`)
+  - `std/svg.pn` (`svg_doc`, `svg_rect`, `svg_circle`, `svg_line`, `svg_polyline`, `svg_text`, `svg_bar_chart`)
+- **Tests (`tests/test_v1100.pn`, `bin/pano-test`):** coverage for noise,
+  pathfinding, SVG escaping/charts, and cross-module `E305` checking.
+
 ## [1.9.0] - 2026-12-31
 
 ### Performance

@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Pano (`.pn`) is a self-hosted programming language written in pure Pano with
-121 pure-English standard library modules, pre-compile static error checking,
+124 pure-English standard library modules, pre-compile static error checking,
 and compact native C11 builds — zero Python runtime required.
 
 ## Layout
@@ -28,7 +28,7 @@ compiler/   Self-hosted Pano compiler (15 pure .pn modules)
   main.pn         Unified CLI entrypoint
 
 bootstrap/  Verified Stage-2 C11 snapshot (`pano.c`) for zero-Python fresh builds
-std/        121 pure-English standard library modules (100% .pn)
+std/        124 pure-English standard library modules (100% .pn)
 examples/   Runnable .pn programs (`hello.pn`, `fib.pn`, `kv_store_demo.pn`, `query_engine_demo.pn`, `http_server_demo.pn`, `task_cli_demo.pn`, `observability_demo.pn`, ...)
 tests/      Pure-Pano test suites & benchmarks
 docs/       Language spec, compiler architecture, and stdlib reference
@@ -101,7 +101,7 @@ make bench
   process/OS helpers (`env_set`, `env_unset`, `cwd`, `chdir`, `getpid`, `mono_ns`),
   CSPRNG `/dev/urandom` (`random_bytes`, `random_int`), raw stdio (`stdin_bytes`,
   `stdout_raw`), and **`process_run`** (`popen` wrapper exposed via [`std/process.pn`](std/process.pn)).
-- **121 pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
+- **124 pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
   `graph`, `lru`, `ordered_map`, `trie`, `bloom`, `cache`, `events`, `fsm`),
   text/formats (`json`, `jsonrpc`, `yaml`, `xml`, `envfile`, `toml`, `base64`,
   `semver`, `diff`, `hex`, `markdown`, `table`, `regex`, `template`, `schema`,
@@ -139,7 +139,7 @@ make bench
 - [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.3.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
-- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 121 pure-English `std/*.pn` modules
+- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 124 pure-English `std/*.pn` modules
 
 ## License
 

@@ -2,7 +2,96 @@
 // Catches scope, mutability, type, arity, return-path, div-by-zero,
 // unreachable-code, unused-variable, and shadowing bugs BEFORE codegen.
 
-import { report_error, report_warning, suggest_identifier } from "./diagnostics"
+import { make_context, report_error, report_warning, suggest_identifier } from "./diagnostics"
+import { tokenize } from "./lexer"
+import { parse } from "./parser"
+
+fn chk_dirname(path: string) -> string {
+    let parts = path.split("/")
+    if len(parts) <= 1 { return "." }
+    parts.pop()
+    let joined = parts.join("/")
+    if len(joined) == 0 { return "/" }
+    return joined
+}
+
+fn chk_normalize(path: string) -> string {
+    let absolute = starts_with(path, "/")
+    let parts = path.split("/")
+    var stack = []
+    var i = 0
+    while i < len(parts) {
+        let p = parts[i]
+        if p == "" or p == "." { i = i + 1; continue }
+        if p == ".." {
+            if len(stack) > 0 and stack[len(stack) - 1] != ".." { stack.pop() }
+            else if not absolute { stack.push("..") }
+        } else {
+            stack.push(p)
+        }
+        i = i + 1
+    }
+    let out = stack.join("/")
+    if absolute { return "/" + out }
+    if len(out) == 0 { return "." }
+    return out
+}
+
+fn chk_resolve_module(base_file: string, imp_path: string) -> string {
+    var target = imp_path
+    if not starts_with(target, "/") {
+        target = chk_dirname(base_file) + "/" + target
+    }
+    if not ends_with(target, ".pn") {
+        target = target + ".pn"
+    }
+    return chk_normalize(target)
+}
+
+fn chk_literal_ty(val: any) -> string {
+    if val == null { return "any" }
+    let k = val["k"]
+    if k == "Int" { return "int" }
+    if k == "Float" { return "float" }
+    if k == "Str" { return "string" }
+    if k == "Bool" { return "bool" }
+    if k == "Array" { return "array" }
+    if k == "Dict" { return "dict" }
+    return "any"
+}
+
+fn chk_load_exports(mod_path: string, visited: any) -> any {
+    let norm = chk_normalize(mod_path)
+    if visited.has(norm) { return null }
+    visited[norm] = true
+    if not file_exists(norm) { return null }
+    let src = read_file(norm)
+    let mctx = make_context(norm, src)
+    let mprog = parse(mctx, tokenize(mctx))
+    if mctx["errors"] > 0 { return null }
+    var fns = {}
+    var vars = {}
+    var i = 0
+    let stmts = mprog["stmts"]
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            var ptypes = []
+            var j = 0
+            while j < len(s["params"]) {
+                ptypes.push(s["params"][j]["ty"])
+                j = j + 1
+            }
+            fns[s["name"]] = {"params": ptypes, "ret": s["ret"], "line": s["line"], "col": s["col"]}
+        } else if s["k"] == "Let" {
+            var lty = s["ty"]
+            if lty == "" { lty = chk_literal_ty(s["val"]) }
+            vars[s["name"]] = lty
+        }
+        i = i + 1
+    }
+    return {"fns": fns, "vars": vars}
+}
 
 fn builtin_signatures() -> any {
     return {
@@ -282,9 +371,25 @@ export fn check(ctx: any, prog: any) {
                 c["structs"][sname] = s["fields"]
             }
         } else if s["k"] == "Import" {
+            var imported_sigs = null
+            if ctx.has("path") and len(ctx["path"]) > 0 and not starts_with(ctx["path"], "<") and s.has("path") and len(s["path"]) > 0 {
+                let dep = chk_resolve_module(ctx["path"], s["path"])
+                var vis = {}
+                imported_sigs = chk_load_exports(dep, vis)
+            }
             var ni = 0
             while ni < len(s["names"]) {
-                define_var(c, s["names"][ni], "any", false, "import", s["line"], s["col"])
+                let nm = s["names"][ni]
+                if imported_sigs != null and imported_sigs["fns"].has(nm) {
+                    if not c["funcs"].has(nm) {
+                        c["funcs"][nm] = imported_sigs["fns"][nm]
+                    }
+                    define_var(c, nm, "fn", false, "import", s["line"], s["col"])
+                } else if imported_sigs != null and imported_sigs["vars"].has(nm) {
+                    define_var(c, nm, imported_sigs["vars"][nm], false, "import", s["line"], s["col"])
+                } else {
+                    define_var(c, nm, "any", false, "import", s["line"], s["col"])
+                }
                 ni = ni + 1
             }
         }

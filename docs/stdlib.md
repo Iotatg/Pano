@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **121** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **124** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -23,7 +23,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 
 ---
 
-## Core (24 modules)
+## Core (25 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -40,6 +40,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/events.pn`](../std/events.pn) | Wildcard topic pub/sub event bus with dispatch log | `events_new`, `events_subscribe`, `events_publish`, `events_log` |
 | [`std/fsm.pn`](../std/fsm.pn) | Deterministic finite state machine with transition history | `fsm_new`, `fsm_allow`, `fsm_send`, `fsm_state`, `fsm_can`, `fsm_history` |
 | [`std/graph.pn`](../std/graph.pn) | Directed and undirected adjacency-list graphs | `graph_new`, `graph_add_edge`, `graph_bfs`, `graph_shortest_path`, `graph_topo_sort` |
+| [`std/pathfind.pn`](../std/pathfind.pn) | A* (4/8-dir) and Dijkstra 2D grid pathfinding | `astar_grid`, `dijkstra_grid` |
 | [`std/heap.pn`](../std/heap.pn) | Min-heap, deque, and hash set containers | `heap_new`, `heap_push`, `heap_pop`, `deque_new`, `deque_push_back`, `deque_push_front`, `deque_pop_front`, `set_new`, `set_add`, `set_has`, `set_len`, `set_union`, `set_intersect` |
 | [`std/interval.pn`](../std/interval.pn) | Numeric closed-interval overlap, merge, coverage, and gap utilities | `iv_new`, `iv_overlaps`, `iv_merge_all`, `iv_total_coverage`, `iv_gaps` |
 | [`std/iter.pn`](../std/iter.pn) | Composable iteration helpers | `iter_new`, `iter_next`, `iter_enumerate`, `iter_zip`, `iter_take`, `iter_skip`, `iter_chain` |
@@ -52,7 +53,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
 | [`std/trie.pn`](../std/trie.pn) | Prefix trie with sorted autocomplete | `trie_new`, `trie_insert`, `trie_has`, `trie_starts_with`, `trie_autocomplete` |
 
-## Text & Formats (26 modules)
+## Text & Formats (27 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -75,6 +76,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/schema.pn`](../std/schema.pn) | Declarative runtime schema validator (type, range, regex, nested fields) | `schema_validate` |
 | [`std/search.pn`](../std/search.pn) | In-memory inverted index and TF-ranked full-text search | `search_new`, `search_index`, `search_query` |
 | [`std/semver.pn`](../std/semver.pn) | Semantic Versioning parsing, comparison, and range checks | `parse_version`, `format_version`, `compare_version`, `satisfies`, `bump_patch` |
+| [`std/svg.pn`](../std/svg.pn) | SVG vector graphics primitives and bar chart generator | `svg_doc`, `svg_rect`, `svg_circle`, `svg_line`, `svg_polyline`, `svg_text`, `svg_bar_chart` |
 | [`std/table.pn`](../std/table.pn) | Pure-Pano ASCII and Markdown table renderers | `table_render_ascii`, `table_render_md` |
 | [`std/template.pn`](../std/template.pn) | Text template engine (`{{key}}`, `{{nested.key}}`, `{{#if}}...{{else}}...{{/if}}`) | `template_render` |
 | [`std/text.pn`](../std/text.pn) | String manipulation and casing transforms | `repeat_text`, `pad_left`, `pad_right`, `reverse_text`, `contains_text`, `words`, `snake_case`, `camel_case`, `slugify` |
@@ -157,7 +159,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/time.pn`](../std/time.pn) | Calendar math and epoch timestamp formatting | `is_leap`, `days_in_year`, `days_in_month`, `date_from_epoch`, `format_iso`, `add_seconds`, `diff_seconds` |
 | [`std/wal.pn`](../std/wal.pn) | Append-only CRC-32 checksummed write-ahead log with replay and compaction | `wal_append`, `wal_replay`, `wal_compact` |
 
-## Math, Science & AI (12 modules)
+## Math, Science & AI (13 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -171,6 +173,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/num.pn`](../std/num.pn) | Bitwise and overflow-aware integer helpers | `num_is_pow2`, `num_next_pow2`, `num_popcount_u32`, `num_wrapping_add_u32`, `num_saturating_add`, `num_checked_div` |
 | [`std/physics.pn`](../std/physics.pn) | Classical mechanics constants and energy/motion formulas | `G`, `SPEED_OF_LIGHT`, `kinetic_energy`, `potential_energy`, `momentum`, `displacement`, `spring_force` |
 | [`std/quantum.pn`](../std/quantum.pn) | Single-qubit state vector simulation (`X`, `Z`, `H` gates) | `qubit_zero`, `qubit_one`, `gate_x`, `gate_z`, `gate_h`, `prob_zero`, `prob_one` |
+| [`std/noise.pn`](../std/noise.pn) | Deterministic 2D/3D value noise, fBM, ridged noise, and heightmaps | `value_noise2d`, `value_noise3d`, `fbm2d`, `ridged_noise2d`, `noise_heightmap` |
 | [`std/stats.pn`](../std/stats.pn) | Descriptive statistics and ordinary least squares linear regression | `stats_mean`, `stats_median`, `stats_variance`, `stats_stddev`, `stats_min`, `stats_max`, `stats_percentile`, `stats_linear_regression` |
 | [`std/tensor.pn`](../std/tensor.pn) | 1D vector and tensor operations (`dot`, `norm`, `relu`, `softmax`) | `zeros`, `ones`, `vec_add`, `dot`, `norm`, `relu`, `softmax` |
 

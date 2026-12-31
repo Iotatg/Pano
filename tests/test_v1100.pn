@@ -1,0 +1,52 @@
+// tests/test_v1100.pn — Tests for std/noise, std/pathfind, and std/svg.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { value_noise2d, value_noise3d, fbm2d, ridged_noise2d, noise_heightmap } from "../std/noise"
+import { astar_grid, dijkstra_grid } from "../std/pathfind"
+import { svg_doc, svg_rect, svg_circle, svg_line, svg_polyline, svg_text, svg_bar_chart } from "../std/svg"
+
+let s = new_suite("pano-v1.10.0")
+
+// noise
+let n1 = value_noise2d(1.25, 2.75, 42)
+let n2 = value_noise2d(1.25, 2.75, 42)
+assert_true(s, "value_noise2d deterministic", n1 == n2)
+assert_true(s, "value_noise2d in [0,1]", n1 >= 0.0 and n1 <= 1.0)
+let n3 = value_noise3d(0.5, 1.5, 2.5, 7)
+assert_true(s, "value_noise3d in [0,1]", n3 >= 0.0 and n3 <= 1.0)
+let f = fbm2d(0.3, 0.7, 13, 4, 2.0, 0.5)
+assert_true(s, "fbm2d in [0,1]", f >= 0.0 and f <= 1.0)
+let r = ridged_noise2d(0.4, 0.8, 19, 3)
+assert_true(s, "ridged_noise2d in [0,1]", r >= 0.0 and r <= 1.0)
+let hm = noise_heightmap(6, 4, 0.25, 99, 3)
+assert_eq(s, "heightmap rows", len(hm), 4)
+assert_eq(s, "heightmap cols", len(hm[0]), 6)
+
+// pathfind
+let grid = [
+    [0, 0, 0, 0, 0],
+    [0, 1, 1, 1, 0],
+    [0, 0, 0, 1, 0],
+    [0, 1, 0, 0, 0]
+]
+let p4 = astar_grid(grid, 0, 0, 4, 3, false)
+assert_true(s, "astar 4-dir finds path", len(p4) > 0)
+assert_true(s, "astar starts at (0,0)", p4[0][0] == 0 and p4[0][1] == 0)
+assert_true(s, "astar ends at (4,3)", p4[len(p4) - 1][0] == 4 and p4[len(p4) - 1][1] == 3)
+let pd = dijkstra_grid(grid, 0, 0, 4, 3)
+assert_eq(s, "dijkstra matches astar optimal len", len(pd), len(p4))
+let blocked = [[0, 1, 0], [1, 1, 0], [0, 0, 0]]
+assert_eq(s, "astar unreachable returns empty", len(astar_grid(blocked, 0, 0, 2, 2, false)), 0)
+let p8 = astar_grid(grid, 0, 0, 4, 3, true)
+assert_true(s, "astar 8-dir <= 4-dir len", len(p8) > 0 and len(p8) <= len(p4))
+
+// svg
+let doc = svg_doc(200, 100, svg_rect(0.0, 0.0, 10.0, 20.0, "#fff", "#000") + svg_circle(5.0, 5.0, 2.0, "#f00") + svg_line(0.0, 0.0, 10.0, 10.0, "#0f0", 1.5) + svg_polyline([[0.0, 0.0], [5.0, 5.0]], "#00f", 2.0) + svg_text(4.0, 8.0, "A&B<C>", "#fff", 12))
+assert_true(s, "svg root tag", starts_with(doc, "<svg ") and ends_with(doc, "</svg>"))
+assert_true(s, "svg escapes xml", index_of(doc, "A&amp;B&lt;C&gt;") >= 0)
+let chart = svg_bar_chart([10.0, 25.0, 15.0], ["a", "b", "c"], 300, 180, "#58a6ff")
+assert_true(s, "svg bar chart has rect & label", index_of(chart, "<rect") >= 0 and index_of(chart, ">b</text>") >= 0)
+
+if not report(s) {
+    exit(1)
+}
