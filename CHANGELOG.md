@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.1.0] - 2026-12-31
+
+### Fixed
+- **Negative array & UTF-8 string indexing in C11 (`compiler/runtime_c.pn`):**
+  `pn_get` and `pn_set` now wrap negative indices (`xs[-1]`, `xs[-1] = v`,
+  `"pano"[-1]`) identically to the JS backend.
+- **`std/toml.pn` parser upgrades & fixes:** strips trailing inline `#`
+  comments outside quotes, supports single-quoted literal strings, double-quoted
+  escape sequences, CRLF endings, scientific notation floats, and quote-aware
+  comma splitting in arrays (`["a,b", 'c#d']`).
+
 ## [2.0.0] - 2026-12-31
 
 ### Summary

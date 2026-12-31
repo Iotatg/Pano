@@ -650,6 +650,32 @@ else
 fi
 rm -f "$mf_pn"
 
+neg_pn="$ROOT/tests/_tmp_neg_$$.pn"
+neg_bin="/tmp/pano_t_neg_bin"
+neg_js="/tmp/pano_t_neg.js"
+cat >"$neg_pn" <<'EOF'
+import { parse_toml } from "../std/toml"
+var xs = [10, 20, 30]
+print(xs[-1])
+xs[-1] = 99
+print(xs[-1])
+print("pano"[-1])
+let cfg = parse_toml("port = 8080 # http\ntags = [\"a,b\", 'c#d']\nratio = 1.5e-2\n")
+print(cfg["port"])
+print(cfg["tags"][0] + "|" + cfg["tags"][1])
+print(cfg["ratio"] > 0.014 and cfg["ratio"] < 0.016)
+EOF
+if "$PANO" build "$neg_pn" -o "$neg_bin" >/dev/null 2>&1 \
+    && "$PANO" emit-js "$neg_pn" -o "$neg_js" >/dev/null 2>&1 \
+    && "$neg_bin" >/tmp/pano_neg_nat.out 2>&1 \
+    && node "$neg_js" >/tmp/pano_neg_node.out 2>&1 \
+    && diff -u /tmp/pano_neg_nat.out /tmp/pano_neg_node.out >/dev/null; then
+    pass "negative indexing (C11 & JS) + upgraded std/toml"
+else
+    fail "negative indexing / std/toml" "$(diff -u /tmp/pano_neg_nat.out /tmp/pano_neg_node.out 2>&1 || true)"
+fi
+rm -f "$neg_pn" "$neg_bin" "$neg_js" /tmp/pano_neg_nat.out /tmp/pano_neg_node.out
+
 script_pn="$(mktemp /tmp/pano_t_script_XXXXXX.pn)"
 script_html="/tmp/pano_t_script.html"
 cat >"$script_pn" <<'EOF'

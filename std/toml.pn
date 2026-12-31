@@ -1,37 +1,129 @@
-// std/toml.pn — Clean pure-Pano TOML configuration subset parser.
+// std/toml.pn — Pure-Pano TOML configuration subset parser.
+// Supports sections, inline comments, double/single-quoted strings with escapes,
+// booleans, integers, floats (including scientific notation), and quoted arrays.
+
+fn toml_strip_comment(line: string) -> string {
+    var in_dbl = false
+    var in_sgl = false
+    var i = 0
+    let n = len(line)
+    while i < n {
+        let ch = line[i]
+        if in_dbl {
+            if ch == "\\" and i + 1 < n { i = i + 2; continue }
+            if ch == "\"" { in_dbl = false }
+        } else if in_sgl {
+            if ch == "'" { in_sgl = false }
+        } else {
+            if ch == "\"" { in_dbl = true }
+            else if ch == "'" { in_sgl = true }
+            else if ch == "#" { return substring(line, 0, i) }
+        }
+        i = i + 1
+    }
+    return line
+}
+
+fn toml_unescape_double(raw: string) -> string {
+    var out = ""
+    var i = 0
+    let n = len(raw)
+    while i < n {
+        let ch = raw[i]
+        if ch == "\\" and i + 1 < n {
+            let nx = raw[i + 1]
+            if nx == "n" { out = out + "\n" }
+            else if nx == "t" { out = out + "\t" }
+            else if nx == "r" { out = out + "\r" }
+            else { out = out + nx }
+            i = i + 2
+            continue
+        }
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn toml_split_array(inner: string) -> array {
+    var out = []
+    var cur = ""
+    var in_dbl = false
+    var in_sgl = false
+    var depth = 0
+    var i = 0
+    let n = len(inner)
+    while i < n {
+        let ch = inner[i]
+        if in_dbl {
+            cur = cur + ch
+            if ch == "\\" and i + 1 < n {
+                cur = cur + inner[i + 1]
+                i = i + 2
+                continue
+            }
+            if ch == "\"" { in_dbl = false }
+        } else if in_sgl {
+            cur = cur + ch
+            if ch == "'" { in_sgl = false }
+        } else {
+            if ch == "\"" { in_dbl = true; cur = cur + ch }
+            else if ch == "'" { in_sgl = true; cur = cur + ch }
+            else if ch == "[" { depth = depth + 1; cur = cur + ch }
+            else if ch == "]" { depth = depth - 1; cur = cur + ch }
+            else if ch == "," and depth == 0 {
+                let item = trim(cur)
+                if len(item) > 0 { out.push(item) }
+                cur = ""
+            } else {
+                cur = cur + ch
+            }
+        }
+        i = i + 1
+    }
+    let last = trim(cur)
+    if len(last) > 0 { out.push(last) }
+    return out
+}
 
 fn parse_toml_scalar(raw: string) -> any {
     let s = trim(raw)
     if s == "true" { return true }
     if s == "false" { return false }
     if len(s) >= 2 and starts_with(s, "\"") and ends_with(s, "\"") {
+        return toml_unescape_double(substring(s, 1, len(s) - 1))
+    }
+    if len(s) >= 2 and starts_with(s, "'") and ends_with(s, "'") {
         return substring(s, 1, len(s) - 1)
     }
     if len(s) >= 2 and starts_with(s, "[") and ends_with(s, "]") {
         let inner = trim(substring(s, 1, len(s) - 1))
         if len(inner) == 0 { return [] }
-        let parts = inner.split(",")
+        let parts = toml_split_array(inner)
         var out = []
         var i = 0
         while i < len(parts) {
             out.push(parse_toml_scalar(parts[i]))
-            i++
+            i = i + 1
         }
         return out
     }
-    if index_of(s, ".") >= 0 { return float(s) }
+    if index_of(s, ".") >= 0 or index_of(s, "e") >= 0 or index_of(s, "E") >= 0 {
+        return float(s)
+    }
     return int(s)
 }
 
 export fn parse_toml(source: string) -> any {
     var root = {}
     var section = ""
-    let lines = source.split("\n")
+    let norm = replace(replace(source, "\r\n", "\n"), "\r", "\n")
+    let lines = norm.split("\n")
     var i = 0
     while i < len(lines) {
-        let line = trim(lines[i])
-        if len(line) == 0 or starts_with(line, "#") {
-            i++
+        let line = trim(toml_strip_comment(lines[i]))
+        if len(line) == 0 {
+            i = i + 1
             continue
         }
         if starts_with(line, "[") and ends_with(line, "]") {
@@ -39,7 +131,7 @@ export fn parse_toml(source: string) -> any {
             if not root.has(section) {
                 root[section] = {}
             }
-            i++
+            i = i + 1
             continue
         }
         let eq = index_of(line, "=")
@@ -52,7 +144,7 @@ export fn parse_toml(source: string) -> any {
                 root[key] = val
             }
         }
-        i++
+        i = i + 1
     }
     return root
 }
