@@ -1,0 +1,55 @@
+// std/jsonrpc.pn — Pure-Pano JSON-RPC 2.0 message builders and parser.
+
+import { stringify, parse } from "./json"
+
+export fn jrpc_request(id: any, method: string, params: any) -> string {
+    var msg = {"jsonrpc": "2.0", "method": method}
+    if id != null {
+        msg["id"] = id
+    }
+    if params != null {
+        msg["params"] = params
+    }
+    return stringify(msg)
+}
+
+export fn jrpc_result(id: any, result: any) -> string {
+    return stringify({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+export fn jrpc_error(id: any, code: int, message: string) -> string {
+    return stringify({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {"code": code, "message": message}
+    })
+}
+
+export fn jrpc_parse(line: string) -> any {
+    let trimmed = trim(line)
+    if len(trimmed) == 0 {
+        return null
+    }
+    var obj = null
+    try {
+        obj = parse(trimmed)
+    } catch e {
+        return null
+    }
+    if type_of(obj) != "dict" {
+        return null
+    }
+    if not obj.has("jsonrpc") or obj["jsonrpc"] != "2.0" {
+        return null
+    }
+    let has_method = obj.has("method") and type_of(obj["method"]) == "string"
+    let has_result = obj.has("result") and obj.has("id")
+    let has_error = obj.has("error") and type_of(obj["error"]) == "dict" and obj["error"].has("code") and obj["error"].has("message")
+    if has_result and has_error {
+        return null
+    }
+    if not has_method and not has_result and not has_error {
+        return null
+    }
+    return obj
+}

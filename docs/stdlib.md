@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **75** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **87** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -11,11 +11,13 @@ Every module and exported symbol uses plain English names.
 
 ---
 
-## Core (15 modules)
+## Core (20 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/algo.pn`](../std/algo.pn) | Core sorting, searching, and dynamic-programming algorithms | `binary_search`, `sort_asc`, `levenshtein`, `fibonacci` |
+| [`std/bloom.pn`](../std/bloom.pn) | Probabilistic Bloom filter using 32-bit double hashing | `bloom_new`, `bloom_add`, `bloom_might_contain` |
+| [`std/cache.pn`](../std/cache.pn) | TTL key-value cache with explicit timestamp clock (`now_sec`) | `ttl_cache_new`, `ttl_set`, `ttl_get`, `ttl_prune` |
 | [`std/cell.pn`](../std/cell.pn) | Interior mutability containers (`Cell`, `RefCell`) | `cell_new`, `cell_get`, `cell_set`, `cell_replace`, `refcell_new`, `refcell_borrow`, `refcell_borrow_mut`, `refcell_release` |
 | [`std/cmp.pn`](../std/cmp.pn) | Ordering and comparison utilities | `cmp_order`, `cmp_min`, `cmp_max`, `cmp_clamp`, `cmp_eq` |
 | [`std/collections.pn`](../std/collections.pn) | Functional and container helpers for arrays and dicts | `contains_item`, `unique_items`, `reverse_items`, `flatten_once`, `chunk_items`, `map_items`, `filter_items` |
@@ -25,13 +27,16 @@ Every module and exported symbol uses plain English names.
 | [`std/graph.pn`](../std/graph.pn) | Directed and undirected adjacency-list graphs | `graph_new`, `graph_add_edge`, `graph_bfs`, `graph_shortest_path`, `graph_topo_sort` |
 | [`std/heap.pn`](../std/heap.pn) | Min-heap, deque, and hash set containers | `heap_new`, `heap_push`, `heap_pop`, `deque_new`, `deque_push_back`, `deque_push_front`, `deque_pop_front`, `set_new`, `set_add`, `set_has`, `set_len`, `set_union`, `set_intersect` |
 | [`std/iter.pn`](../std/iter.pn) | Composable iteration helpers | `iter_new`, `iter_next`, `iter_enumerate`, `iter_zip`, `iter_take`, `iter_skip`, `iter_chain` |
+| [`std/lru.pn`](../std/lru.pn) | Fixed-capacity Least-Recently-Used (LRU) cache (list-backed) | `lru_new`, `lru_len`, `lru_has`, `lru_get`, `lru_put` |
 | [`std/mem.pn`](../std/mem.pn) | In-place dict slot replace, swap, and take helpers | `mem_replace`, `mem_swap`, `mem_take` |
+| [`std/ordered_map.pn`](../std/ordered_map.pn) | Sorted-key map with binary search lookup and inclusive range query | `omap_new`, `omap_set`, `omap_get`, `omap_keys`, `omap_range` |
 | [`std/panic.pn`](../std/panic.pn) | Panic and expectation guards | `panic_with`, `expect_true`, `expect_non_null` |
 | [`std/result.pn`](../std/result.pn) | `Result` (`ok`/`err`) and `Option` (`some`/`none`) helpers | `ok`, `err`, `is_ok`, `is_err`, `unwrap_or`, `some`, `none`, `is_some`, `is_none` |
 | [`std/ring.pn`](../std/ring.pn) | Fixed-capacity FIFO ring buffer | `ring_new`, `ring_len`, `ring_is_full`, `ring_push`, `ring_pop`, `ring_to_list` |
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
+| [`std/trie.pn`](../std/trie.pn) | Prefix trie with sorted autocomplete | `trie_new`, `trie_insert`, `trie_has`, `trie_starts_with`, `trie_autocomplete` |
 
-## Text & Formats (17 modules)
+## Text & Formats (19 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -47,13 +52,15 @@ Every module and exported symbol uses plain English names.
 | [`std/ini.pn`](../std/ini.pn) | Pure-Pano INI configuration parser and serializer | `parse_ini`, `stringify_ini` |
 | [`std/json.pn`](../std/json.pn) | Pure-Pano JSON serializer and recursive-descent parser | `stringify`, `parse` |
 | [`std/markdown.pn`](../std/markdown.pn) | Markdown subset to HTML converter (headings, lists, code, bold) | `md_to_html` |
+| [`std/regex.pn`](../std/regex.pn) | Backtracking regex matcher (`.`, `*`, `+`, `?`, `^`, `$`, `[a-z]`, `[^...]`, `\d`, `\w`, `\s`) | `regex_match`, `regex_find`, `regex_replace_all` |
 | [`std/semver.pn`](../std/semver.pn) | Semantic Versioning parsing, comparison, and range checks | `parse_version`, `format_version`, `compare_version`, `satisfies`, `bump_patch` |
 | [`std/table.pn`](../std/table.pn) | Pure-Pano ASCII and Markdown table renderers | `table_render_ascii`, `table_render_md` |
+| [`std/template.pn`](../std/template.pn) | Text template engine (`{{key}}`, `{{nested.key}}`, `{{#if}}...{{else}}...{{/if}}`) | `template_render` |
 | [`std/text.pn`](../std/text.pn) | String manipulation and casing transforms | `repeat_text`, `pad_left`, `pad_right`, `reverse_text`, `contains_text`, `words`, `snake_case`, `camel_case`, `slugify` |
 | [`std/toml.pn`](../std/toml.pn) | TOML configuration subset parser | `parse_toml` |
 | [`std/validate.pn`](../std/validate.pn) | Common input validators (hex, email, URL, IPv4, Luhn) | `is_hex`, `is_email`, `is_url`, `is_ipv4`, `is_luhn` |
 
-## Security & Crypto (8 modules)
+## Security & Crypto (10 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -62,7 +69,9 @@ Every module and exported symbol uses plain English names.
 | [`std/guard.pn`](../std/guard.pn) | Contracts, budgets, receipts, diffs, tool specs, and secret redaction | `check_contract`, `new_budget`, `consume_budget`, `remaining_budget`, `make_receipt`, `diff_values`, `define_tool`, `invoke_tool`, `redact_secrets` |
 | [`std/hash.pn`](../std/hash.pn) | Fast 32-bit FNV-1a hashing and hash combining | `fnv1a_32`, `hash_bytes_32`, `hash_combine` |
 | [`std/jwt.pn`](../std/jwt.pn) | HS256 JWT sign, decode, and constant-time verify (rejects `alg=none`) | `jwt_sign`, `jwt_decode`, `jwt_verify` |
+| [`std/pbkdf2.pn`](../std/pbkdf2.pn) | RFC 2898 PBKDF2-HMAC-SHA256 key derivation | `pbkdf2_sha256_bytes`, `pbkdf2_sha256_hex` |
 | [`std/safety.pn`](../std/safety.pn) | Capability checks, range guards, and secret masking wrappers | `new_policy`, `check_capability`, `require_capability`, `require_range`, `wrap_secret`, `display_secret`, `expose_secret` |
+| [`std/sha1.pn`](../std/sha1.pn) | FIPS 180-4 SHA-1 (legacy digest; prefer `sha256` for security) | `sha1_bytes`, `sha1_hex` |
 | [`std/sha256.pn`](../std/sha256.pn) | RFC 6234 SHA-256 and RFC 2104 HMAC-SHA256 | `sha256_bytes`, `bytes_to_hex`, `sha256_hex`, `hmac_sha256_bytes`, `hmac_sha256_hex` |
 | [`std/uuid.pn`](../std/uuid.pn) | Deterministic RFC 4122 v4 UUID generation and validation | `new_rng`, `uuid_v4_from_rng`, `is_uuid` |
 
@@ -78,15 +87,16 @@ Every module and exported symbol uses plain English names.
 | [`std/url.pn`](../std/url.pn) | Pure-Pano RFC 3986 URL parser, builder, and percent-encoding | `percent_encode`, `percent_decode`, `parse_url`, `build_url` |
 | [`std/web.pn`](../std/web.pn) | Routing, CORS headers, cookies, MIME lookup, and rate limiting | `new_router`, `add_route`, `match_route`, `cors_headers`, `parse_cookies`, `mime_from_path`, `new_rate_limiter`, `rate_allow` |
 
-## Concurrency & Resilience (3 modules)
+## Concurrency & Resilience (4 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
+| [`std/backoff.pn`](../std/backoff.pn) | Exponential retry backoff delay and schedule helpers | `backoff_delay_ms`, `backoff_schedule` |
 | [`std/concurrency.pn`](../std/concurrency.pn) | Deterministic bounded channels and lock state model | `new_channel`, `channel_send`, `channel_recv`, `channel_close`, `new_lock`, `lock_acquire`, `lock_release` |
 | [`std/policy.pn`](../std/policy.pn) | Circuit breakers, deadlines, and retry policies | `new_circuit_breaker`, `breaker_allow`, `breaker_record_success`, `breaker_record_failure`, `new_deadline`, `deadline_expired`, `new_retry_policy` |
 | [`std/sync.pn`](../std/sync.pn) | `OnceCell`, `RwLock`, `Semaphore`, and atomic counter state models | `once_new`, `once_set`, `once_get`, `rwlock_new`, `rwlock_read_lock`, `rwlock_write_lock`, `rwlock_unlock`, `sem_new`, `sem_acquire`, `sem_release`, `atomic_new`, `atomic_fetch_add` |
 
-## Systems & OS (12 modules)
+## Systems & OS (14 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -97,8 +107,10 @@ Every module and exported symbol uses plain English names.
 | [`std/fs.pn`](../std/fs.pn) | Synchronous text, binary, and directory filesystem helpers | `read_text`, `write_text`, `append_text`, `exists`, `read_all_bytes`, `write_all_bytes`, `list_entries`, `create_dir` |
 | [`std/io.pn`](../std/io.pn) | Buffered line reader, string writer, and in-memory byte cursor | `buf_reader`, `reader_next_line`, `buf_writer`, `writer_push`, `writer_finish`, `io_cursor`, `cursor_read`, `cursor_write` |
 | [`std/log.pn`](../std/log.pn) | Structured leveled logger | `new_logger`, `format_entry`, `log_msg`, `log_info`, `log_warn`, `log_error` |
+| [`std/metrics.pn`](../std/metrics.pn) | Metrics registry (counters, gauges, observation summaries) with Prometheus text export | `metrics_new`, `metrics_inc`, `metrics_set_gauge`, `metrics_observe`, `metrics_export_prom` |
 | [`std/os.pn`](../std/os.pn) | Deterministic userspace microkernel model (pages, VFS, scheduler, IPC, shell; not a bare-metal bootloader) | `create_kernel`, `alloc_page`, `free_page`, `free_page_count`, `vfs_write`, `vfs_read`, `vfs_exists`, `spawn_process`, `tick_scheduler`, `ipc_send`, `ipc_recv`, `shell_exec` |
 | [`std/path.pn`](../std/path.pn) | POSIX path manipulation | `SEP`, `is_absolute`, `normalize`, `join_path`, `basename`, `dirname`, `extname` |
+| [`std/pkg.pn`](../std/pkg.pn) | Package manifest, SHA-256 lockfile integrity, and topological dependency resolution | `pkg_manifest_new`, `pkg_lock_build`, `pkg_verify_lock`, `pkg_resolve_deps` |
 | [`std/process.pn`](../std/process.pn) | Subprocess execution (via `process_run`/`popen`) and exit helpers | `EXIT_OK`, `EXIT_ERR`, `proc_exec`, `proc_stdout`, `proc_ok`, `proc_exit` |
 | [`std/sys.pn`](../std/sys.pn) | Little-endian binary encoding, checksums, and ELF64 magic bytes | `write_u16_le`, `read_u16_le`, `write_u32_le`, `read_u32_le`, `checksum16`, `xor_checksum`, `elf64_magic` |
 | [`std/time.pn`](../std/time.pn) | Calendar math and epoch timestamp formatting | `is_leap`, `days_in_year`, `days_in_month`, `date_from_epoch`, `format_iso`, `add_seconds`, `diff_seconds` |

@@ -1,0 +1,51 @@
+// tests/test_sprint4.pn — Native Stage-2 tests for jsonrpc, yaml, xml, envfile, parse_json.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { jrpc_request, jrpc_result, jrpc_error, jrpc_parse } from "../std/jsonrpc"
+import { yaml_parse } from "../std/yaml"
+import { xml_escape, xml_unescape, xml_tag } from "../std/xml"
+import { envfile_parse, envfile_stringify } from "../std/envfile"
+import { parse_json } from "../std/json"
+
+let s = new_suite("pano-production-sprint4")
+
+// jsonrpc
+let req_s = jrpc_request(1, "pano_check", {"source": "print(1)"})
+let req = jrpc_parse(req_s)
+assert_true(s, "jrpc req valid", req != null and req["method"] == "pano_check")
+let res_s = jrpc_result(1, {"ok": true})
+let res = jrpc_parse(res_s)
+assert_true(s, "jrpc res valid", res != null and res["result"]["ok"])
+let err_s = jrpc_error(2, -32601, "not found")
+let er = jrpc_parse(err_s)
+assert_true(s, "jrpc err valid", er != null and er["error"]["code"] == -32601)
+assert_eq(s, "jrpc bad json", jrpc_parse("{bad"), null)
+
+// yaml
+let y = yaml_parse("name: pano\nversion: 1\nfast: true\nserver:\n  host: 127.0.0.1\n  port: 8080\ntags:\n  - fast\n  - native\n")
+assert_eq(s, "yaml name", y["name"], "pano")
+assert_eq(s, "yaml int", y["version"], 1)
+assert_true(s, "yaml bool", y["fast"])
+assert_eq(s, "yaml nested", y["server"]["port"], 8080)
+assert_eq(s, "yaml list len", len(y["tags"]), 2)
+assert_eq(s, "yaml list item", y["tags"][1], "native")
+
+// xml
+assert_eq(s, "xml escape", xml_escape("<a x=\"1\">&'</a>"), "&lt;a x=&quot;1&quot;&gt;&amp;&apos;&lt;/a&gt;")
+assert_eq(s, "xml unescape", xml_unescape("&lt;ok&gt; &#65;"), "<ok> A")
+assert_eq(s, "xml tag", xml_tag("div", {"class": "box"}, "hi"), "<div class=\"box\">hi</div>")
+assert_eq(s, "xml selfclose", xml_tag("br", {}, null), "<br/>")
+
+// envfile
+let ev = envfile_parse("# comment\nexport APP=pano\nURL=\"https://x.io?a=1&b=2\"\nPORT=8080\n")
+assert_eq(s, "env APP", ev["APP"], "pano")
+assert_eq(s, "env URL", ev["URL"], "https://x.io?a=1&b=2")
+assert_eq(s, "env PORT", ev["PORT"], "8080")
+assert_true(s, "env stringify", index_of(envfile_stringify({"K": "a b"}), "K=\"a b\"") >= 0)
+
+// parse_json alias
+assert_eq(s, "parse_json", parse_json("{\"v\":42}")["v"], 42)
+
+if not report(s) {
+    exit(1)
+}

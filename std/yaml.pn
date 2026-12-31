@@ -1,0 +1,459 @@
+// std/yaml.pn — Pure-Pano YAML subset parser.
+// Supports key-value pairs, nested 2-space indented dicts, "- item" lists,
+// strings (plain, single-quoted, double-quoted), ints, floats, bools, null,
+// inline empty/flow collections, and "#" comments.
+
+fn yaml_split_lines(source: string) -> any {
+    if len(source) == 0 { return [] }
+    var normalized = replace(source, "\r\n", "\n")
+    normalized = replace(normalized, "\r", "\n")
+    return split(normalized, "\n")
+}
+
+fn yaml_trim_end(text: string) -> string {
+    var end = len(text)
+    while end > 0 {
+        let ch = text[end - 1]
+        if ch == " " or ch == "\t" {
+            end = end - 1
+        } else {
+            break
+        }
+    }
+    return substring(text, 0, end)
+}
+
+fn yaml_strip_comment(line: string) -> string {
+    let n = len(line)
+    var i = 0
+    var in_single = false
+    var in_double = false
+    while i < n {
+        let ch = line[i]
+        if in_double {
+            if ch == "\\" and i + 1 < n {
+                i = i + 2
+                continue
+            }
+            if ch == "\"" {
+                in_double = false
+            }
+            i = i + 1
+            continue
+        }
+        if in_single {
+            if ch == "'" {
+                if i + 1 < n and line[i + 1] == "'" {
+                    i = i + 2
+                    continue
+                }
+                in_single = false
+            }
+            i = i + 1
+            continue
+        }
+        if ch == "\"" {
+            in_double = true
+        } else if ch == "'" {
+            in_single = true
+        } else if ch == "#" {
+            if i == 0 or line[i - 1] == " " or line[i - 1] == "\t" {
+                return substring(line, 0, i)
+            }
+        }
+        i = i + 1
+    }
+    return line
+}
+
+fn yaml_indent(line: string) -> int {
+    let n = len(line)
+    var i = 0
+    while i < n and line[i] == " " {
+        i = i + 1
+    }
+    return i
+}
+
+fn yaml_skip_blank(p: any) {
+    let lines = p["lines"]
+    let n = p["n"]
+    while p["i"] < n {
+        let content = yaml_trim_end(yaml_strip_comment(lines[p["i"]]))
+        if len(trim(content)) == 0 {
+            p["i"] = p["i"] + 1
+        } else {
+            break
+        }
+    }
+}
+
+fn yaml_is_digits(s: string) -> bool {
+    let n = len(s)
+    if n == 0 { return false }
+    var i = 0
+    while i < n {
+        let c = ord(s[i])
+        if c < 48 or c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn yaml_is_int(s: string) -> bool {
+    var body = s
+    if len(body) == 0 { return false }
+    if body[0] == "-" or body[0] == "+" {
+        body = substring(body, 1, len(body))
+    }
+    return yaml_is_digits(body)
+}
+
+fn yaml_is_float(s: string) -> bool {
+    var body = s
+    if len(body) == 0 { return false }
+    if body[0] == "-" or body[0] == "+" {
+        body = substring(body, 1, len(body))
+    }
+    let dot = index_of(body, ".")
+    if dot < 0 { return false }
+    let left = substring(body, 0, dot)
+    let right = substring(body, dot + 1, len(body))
+    if index_of(right, ".") >= 0 { return false }
+    if len(left) == 0 and len(right) == 0 { return false }
+    if len(left) > 0 and not yaml_is_digits(left) { return false }
+    if len(right) > 0 and not yaml_is_digits(right) { return false }
+    return true
+}
+
+fn yaml_parse_double_quoted(s: string) -> string {
+    let n = len(s)
+    var out = ""
+    var i = 1
+    while i < n - 1 {
+        let ch = s[i]
+        if ch == "\\" and i + 1 < n - 1 {
+            let nx = s[i + 1]
+            if nx == "n" { out = out + "\n" }
+            else if nx == "r" { out = out + "\r" }
+            else if nx == "t" { out = out + "\t" }
+            else if nx == "\\" { out = out + "\\" }
+            else if nx == "\"" { out = out + "\"" }
+            else { out = out + nx }
+            i = i + 2
+            continue
+        }
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn yaml_parse_single_quoted(s: string) -> string {
+    let n = len(s)
+    var out = ""
+    var i = 1
+    while i < n - 1 {
+        let ch = s[i]
+        if ch == "'" and i + 1 < n - 1 and s[i + 1] == "'" {
+            out = out + "'"
+            i = i + 2
+            continue
+        }
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn yaml_unquote_key(raw: string) -> string {
+    let s = trim(raw)
+    if len(s) >= 2 and s[0] == "\"" and s[len(s) - 1] == "\"" {
+        return yaml_parse_double_quoted(s)
+    }
+    if len(s) >= 2 and s[0] == "'" and s[len(s) - 1] == "'" {
+        return yaml_parse_single_quoted(s)
+    }
+    return s
+}
+
+fn yaml_split_flow(inner: string) -> any {
+    var parts = []
+    let n = len(inner)
+    var start = 0
+    var i = 0
+    var in_single = false
+    var in_double = false
+    var depth = 0
+    while i < n {
+        let ch = inner[i]
+        if in_double {
+            if ch == "\\" and i + 1 < n {
+                i = i + 2
+                continue
+            }
+            if ch == "\"" { in_double = false }
+            i = i + 1
+            continue
+        }
+        if in_single {
+            if ch == "'" {
+                if i + 1 < n and inner[i + 1] == "'" {
+                    i = i + 2
+                    continue
+                }
+                in_single = false
+            }
+            i = i + 1
+            continue
+        }
+        if ch == "\"" { in_double = true }
+        else if ch == "'" { in_single = true }
+        else if ch == "[" or ch == "{" { depth = depth + 1 }
+        else if ch == "]" or ch == "}" { depth = depth - 1 }
+        else if ch == "," and depth == 0 {
+            parts.push(trim(substring(inner, start, i)))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    let tail = trim(substring(inner, start, n))
+    if len(tail) > 0 {
+        parts.push(tail)
+    }
+    return parts
+}
+
+fn yaml_find_colon(text: string) -> int {
+    let n = len(text)
+    var i = 0
+    var in_single = false
+    var in_double = false
+    while i < n {
+        let ch = text[i]
+        if in_double {
+            if ch == "\\" and i + 1 < n {
+                i = i + 2
+                continue
+            }
+            if ch == "\"" { in_double = false }
+            i = i + 1
+            continue
+        }
+        if in_single {
+            if ch == "'" {
+                if i + 1 < n and text[i + 1] == "'" {
+                    i = i + 2
+                    continue
+                }
+                in_single = false
+            }
+            i = i + 1
+            continue
+        }
+        if ch == "\"" { in_double = true }
+        else if ch == "'" { in_single = true }
+        else if ch == ":" {
+            if i + 1 == n or text[i + 1] == " " or text[i + 1] == "\t" {
+                return i
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn yaml_parse_scalar(raw: string) -> any {
+    let s = trim(raw)
+    let n = len(s)
+    if n == 0 or s == "~" or s == "null" or s == "Null" or s == "NULL" {
+        return null
+    }
+    if s == "true" or s == "True" or s == "TRUE" {
+        return true
+    }
+    if s == "false" or s == "False" or s == "FALSE" {
+        return false
+    }
+    if n >= 2 and s[0] == "\"" and s[n - 1] == "\"" {
+        return yaml_parse_double_quoted(s)
+    }
+    if n >= 2 and s[0] == "'" and s[n - 1] == "'" {
+        return yaml_parse_single_quoted(s)
+    }
+    if n >= 2 and s[0] == "[" and s[n - 1] == "]" {
+        let inner = trim(substring(s, 1, n - 1))
+        if len(inner) == 0 { return [] }
+        let parts = yaml_split_flow(inner)
+        var arr = []
+        var i = 0
+        while i < len(parts) {
+            arr.push(yaml_parse_scalar(parts[i]))
+            i = i + 1
+        }
+        return arr
+    }
+    if n >= 2 and s[0] == "{" and s[n - 1] == "}" {
+        let inner = trim(substring(s, 1, n - 1))
+        if len(inner) == 0 { return {} }
+        let parts = yaml_split_flow(inner)
+        var obj = {}
+        var i = 0
+        while i < len(parts) {
+            let entry = parts[i]
+            let colon = yaml_find_colon(entry)
+            if colon > 0 {
+                let k = yaml_unquote_key(substring(entry, 0, colon))
+                let v = yaml_parse_scalar(substring(entry, colon + 1, len(entry)))
+                obj[k] = v
+            }
+            i = i + 1
+        }
+        return obj
+    }
+    if yaml_is_int(s) {
+        return int(s)
+    }
+    if yaml_is_float(s) {
+        return float(s)
+    }
+    return s
+}
+
+fn yaml_peek_indent(p: any) -> int {
+    yaml_skip_blank(p)
+    if p["i"] >= p["n"] { return -1 }
+    let content = yaml_trim_end(yaml_strip_comment(p["lines"][p["i"]]))
+    if trim(content) == "..." { return -1 }
+    return yaml_indent(content)
+}
+
+fn yaml_peek_is_seq(p: any) -> bool {
+    yaml_skip_blank(p)
+    if p["i"] >= p["n"] { return false }
+    let content = yaml_trim_end(yaml_strip_comment(p["lines"][p["i"]]))
+    let ind = yaml_indent(content)
+    let body = substring(content, ind, len(content))
+    return body == "-" or starts_with(body, "- ")
+}
+
+fn yaml_parse_map_into(p: any, base_indent: int, obj: any) -> any {
+    while p["i"] < p["n"] {
+        yaml_skip_blank(p)
+        if p["i"] >= p["n"] { break }
+        let content = yaml_trim_end(yaml_strip_comment(p["lines"][p["i"]]))
+        if trim(content) == "..." { break }
+        let ind = yaml_indent(content)
+        if ind < base_indent or ind > base_indent {
+            break
+        }
+        let body = substring(content, ind, len(content))
+        if body == "-" or starts_with(body, "- ") {
+            break
+        }
+        let colon = yaml_find_colon(body)
+        if colon < 0 {
+            p["i"] = p["i"] + 1
+            continue
+        }
+        let key = yaml_unquote_key(substring(body, 0, colon))
+        let val_raw = trim(substring(body, colon + 1, len(body)))
+        p["i"] = p["i"] + 1
+        if len(val_raw) == 0 {
+            let next_ind = yaml_peek_indent(p)
+            if next_ind > base_indent {
+                obj[key] = yaml_parse_block(p, next_ind)
+            } else if next_ind == base_indent and yaml_peek_is_seq(p) {
+                obj[key] = yaml_parse_seq(p, next_ind)
+            } else {
+                obj[key] = null
+            }
+        } else {
+            obj[key] = yaml_parse_scalar(val_raw)
+        }
+    }
+    return obj
+}
+
+fn yaml_parse_seq(p: any, base_indent: int) -> any {
+    var arr = []
+    while p["i"] < p["n"] {
+        yaml_skip_blank(p)
+        if p["i"] >= p["n"] { break }
+        let content = yaml_trim_end(yaml_strip_comment(p["lines"][p["i"]]))
+        if trim(content) == "..." { break }
+        let ind = yaml_indent(content)
+        if ind != base_indent {
+            break
+        }
+        let body = substring(content, ind, len(content))
+        if body != "-" and not starts_with(body, "- ") {
+            break
+        }
+        p["i"] = p["i"] + 1
+        if body == "-" {
+            let next_ind = yaml_peek_indent(p)
+            if next_ind > base_indent {
+                arr.push(yaml_parse_block(p, next_ind))
+            } else {
+                arr.push(null)
+            }
+        } else {
+            let rest = trim(substring(body, 2, len(body)))
+            let colon = yaml_find_colon(rest)
+            if colon > 0 {
+                var item = {}
+                let key = yaml_unquote_key(substring(rest, 0, colon))
+                let val_raw = trim(substring(rest, colon + 1, len(rest)))
+                if len(val_raw) == 0 {
+                    let next_ind = yaml_peek_indent(p)
+                    if next_ind > base_indent {
+                        item[key] = yaml_parse_block(p, next_ind)
+                    } else {
+                        item[key] = null
+                    }
+                } else {
+                    item[key] = yaml_parse_scalar(val_raw)
+                }
+                let more_ind = yaml_peek_indent(p)
+                if more_ind > base_indent and not yaml_peek_is_seq(p) {
+                    yaml_parse_map_into(p, more_ind, item)
+                }
+                arr.push(item)
+            } else {
+                arr.push(yaml_parse_scalar(rest))
+            }
+        }
+    }
+    return arr
+}
+
+fn yaml_parse_block(p: any, base_indent: int) -> any {
+    yaml_skip_blank(p)
+    if p["i"] >= p["n"] { return {} }
+    let content = yaml_trim_end(yaml_strip_comment(p["lines"][p["i"]]))
+    if trim(content) == "..." { return {} }
+    let ind = yaml_indent(content)
+    let body = substring(content, ind, len(content))
+    if body == "-" or starts_with(body, "- ") {
+        return yaml_parse_seq(p, ind)
+    }
+    if yaml_find_colon(body) >= 0 {
+        return yaml_parse_map_into(p, ind, {})
+    }
+    p["i"] = p["i"] + 1
+    return yaml_parse_scalar(body)
+}
+
+export fn yaml_parse(source: string) -> any {
+    let lines = yaml_split_lines(source)
+    let p = {"lines": lines, "n": len(lines), "i": 0}
+    yaml_skip_blank(p)
+    if p["i"] < p["n"] {
+        let first = trim(yaml_strip_comment(lines[p["i"]]))
+        if first == "---" {
+            p["i"] = p["i"] + 1
+        }
+    }
+    return yaml_parse_block(p, 0)
+}

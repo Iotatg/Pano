@@ -124,9 +124,22 @@ else
     fail "pano syntax / doctor / explain / verify"
 fi
 
+mcp_out="$(printf '%s\n%s\n%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pano_check","arguments":{"source":"let x: int = \"bad\"\n"}}}' \
+    | "$PANO" mcp 2>&1 || true)"
+if echo "$mcp_out" | grep -q '"name":"pano-mcp"' \
+    && echo "$mcp_out" | grep -q '"pano_check"' \
+    && echo "$mcp_out" | grep -q 'E304'; then
+    pass "pano mcp (JSON-RPC 2.0 stdio)"
+else
+    fail "pano mcp" "$mcp_out"
+fi
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -211,6 +224,26 @@ if command -v gcc >/dev/null 2>&1; then
         fi
     else
         fail "examples/observability_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/web_template_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        wtout="$("$sb" 2>&1 || true)"
+        if echo "$wtout" | grep -q "http_requests_total 127.0" && echo "$wtout" | grep -q "Status: HEALTHY"; then
+            pass "examples/web_template_demo.pn (Stage-2 native)"
+        else
+            fail "examples/web_template_demo.pn" "$wtout"
+        fi
+    else
+        fail "examples/web_template_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/pkg_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        pkout="$("$sb" 2>&1 || true)"
+        if echo "$pkout" | grep -q "verify_clean=true" && echo "$pkout" | grep -q "verify_tampered=false"; then
+            pass "examples/pkg_demo.pn (Stage-2 native)"
+        else
+            fail "examples/pkg_demo.pn" "$pkout"
+        fi
+    else
+        fail "examples/pkg_demo.pn" "Stage-2 compile failed"
     fi
     rm -f "$sc" "$sb"
 fi

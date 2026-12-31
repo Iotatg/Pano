@@ -177,3 +177,7 @@ export fn parse(text: string) -> any {
     let p = {"src": text, "n": len(text), "i": 0}
     return jparse_val(p)
 }
+
+export fn parse_json(text: string) -> any {
+    return parse(text)
+}

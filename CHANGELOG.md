@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to Pano are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [1.0.0] - 2026-12-31
+
+### Added
+- **Self-hosted compiler (`compiler/`):** Pure-Pano lexer, recursive-descent parser,
+  AST summary helpers, static checker (`E101`–`W403`), direct AST evaluator (`pano run`),
+  idempotent source formatter (`pano fmt`), and unified CLI (`pano`).
+- **Dual C11 backends & runtime:** Header-free scalar C11 emitter (`codegen.pn`) and
+  boxed `PVal` C11 bundler (`codegen_full.pn`) with a self-contained C11/POSIX runtime
+  (`runtime_c.pn`) providing `try`/`catch`/`throw`, `i++`/`i--`, synchronous filesystem
+  operations, `stdin_line`/`sleep_ms`, bitwise/math builtins, IPv4 TCP sockets
+  (`tcp_listen`, `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`,
+  `tcp_set_timeout`, `tcp_close`), and `process_run` (`popen`).
+- **Bootstrap & self-hosting:** Verified Stage-2 self-hosting fixed point
+  (`Stage-1.c == Stage-2.c`) and checked-in `bootstrap/pano.c` snapshot for building
+  with `gcc` and `-lm` only — zero Python runtime required.
+- **CLI & tooling:** Added `check`, `--json`, `--batch`, `run`, `build`, `fmt`,
+  `doc`, `lint`, `verify`, `explain`, `syntax`, `doctor`, and `bin/pano-build`,
+  `bin/pano-test`, `bin/pano-bench` runners, plus MIT license and CI workflow
+  (`.github/workflows/ci.yml`).
+- **Standard library (87 pure-English `.pn` modules):**
+  - *Initial & core modules:* Foundational compiler/runtime helpers and initial pure-Pano stdlib.
+  - *Extended pure-English expansion (34 total):* `ai`, `algo`, `args`, `base64`, `game`,
+    `jwt`, `log`, `matrix`, `physics`, `quantum`, `result`, `semver`, `sha256`, `tensor`,
+    `time`, `toml`, `uuid`, `validate`, `web`.
+  - *Systems & utility parity batch (55 total):* `ascii`, `bench`, `cell`, `char`, `cmp`,
+    `convert`, `default`, `env`, `error`, `fmt`, `hash`, `heap`, `io`, `iter`, `mem`,
+    `net`, `num`, `panic`, `process`, `slice`, `sync`.
+  - *Production Sprint 1 (63 total):* `compress`, `crc`, `csv`, `glob`, `graph`, `ini`,
+    `stats`, `url`.
+  - *Production Sprint 2 (75 total):* `bigint`, `color`, `cookie`, `date`, `decimal`,
+    `diff`, `dns`, `hex`, `markdown`, `mime`, `ring`, `table`.
+  - *Production Sprint 3 (87 total):* `backoff`, `bloom`, `cache`, `lru`, `metrics`,
+    `ordered_map`, `pbkdf2`, `pkg`, `regex`, `sha1` (legacy digest), `template`, `trie`.
+- **Examples & tests:** Runnable demos (`http_server_demo.pn`, `task_cli_demo.pn`,
+  `kv_store_demo.pn`, `query_engine_demo.pn`, `observability_demo.pn`) and pure-Pano
+  test suites (`test_compiler.pn`, `test_runtime.pn`, `test_std_extended.pn`,
+  `test_rust_parity.pn`, `test_production_sprint.pn`, `test_sprint2.pn`,
+  `test_sprint3.pn`).
+- **Documentation:** `README.md`, `docs/language.md`, `docs/architecture.md`, and
+  `docs/stdlib.md` covering all 87 standard library modules.
+
+### Changed
+- **Performance:** Replaced initial codegen/lexer paths with a single-pass byte-array
+  lexer, header-free typed scalar C11 codegen, and `--batch` checking mode.
+- **Native bootstrap snapshots:** Updated `bootstrap/pano.c` as runtime builtins,
+  exception handling, POSIX TCP sockets, and `process_run` were added.
+
+### Removed
+- Removed legacy non-Pano scripts and replaced runners with pure-Pano tests and
+  shell scripts (zero Python runtime required).
+
+### Notes on Scope
+- `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal
+  bootloader.
+- `std/concurrency.pn` and `std/sync.pn` are deterministic single-threaded state
+  models, not OS-threaded primitives.
+- `std/sha1.pn` is provided for legacy compatibility; use `std/sha256.pn` for
+  security-sensitive hashing.

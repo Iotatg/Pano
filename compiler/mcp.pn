@@ -1,0 +1,226 @@
+// compiler/mcp.pn — Native stdio JSON-RPC 2.0 MCP server written 100% in Pano.
+// Self-contained inside compiler/ (zero std/ import cycles or symbol collisions).
+
+import { make_context, format_json } from "./diagnostics"
+import { tokenize } from "./lexer"
+import { parse } from "./parser"
+import { summarize_program } from "./ast"
+import { check } from "./checker"
+import { format_source } from "./fmt"
+
+fn mj_esc(text: string) -> string {
+    var out = ""
+    var i = 0
+    while i < len(text) {
+        let ch = text[i]
+        if ch == "\\" { out = out + "\\\\" }
+        else if ch == "\"" { out = out + "\\\"" }
+        else if ch == "\n" { out = out + "\\n" }
+        else if ch == "\r" { out = out + "\\r" }
+        else if ch == "\t" { out = out + "\\t" }
+        else { out = out + ch }
+        i++
+    }
+    return out
+}
+
+fn mj_dump(v: any) -> string {
+    let t = type_of(v)
+    if t == "null" { return "null" }
+    if t == "bool" { if v { return "true" } return "false" }
+    if t == "int" or t == "float" { return str(v) }
+    if t == "string" { return "\"" + mj_esc(v) + "\"" }
+    if t == "array" {
+        var ps = []
+        var i = 0
+        while i < len(v) { ps.push(mj_dump(v[i])); i++ }
+        return "[" + ps.join(",") + "]"
+    }
+    if t == "dict" {
+        var ps = []
+        for k in v { ps.push("\"" + mj_esc(str(k)) + "\":" + mj_dump(v[k])) }
+        return "{" + ps.join(",") + "}"
+    }
+    return "null"
+}
+
+fn mj_skip(p: any) {
+    let s = p["s"]
+    let n = p["n"]
+    while p["i"] < n {
+        let ch = s[p["i"]]
+        if ch == " " or ch == "\t" or ch == "\r" or ch == "\n" { p["i"] = p["i"] + 1 }
+        else { break }
+    }
+}
+
+fn mj_str(p: any) -> string {
+    let s = p["s"]
+    let n = p["n"]
+    p["i"] = p["i"] + 1
+    var out = ""
+    while p["i"] < n {
+        let ch = s[p["i"]]
+        if ch == "\\" and p["i"] + 1 < n {
+            let nx = s[p["i"] + 1]
+            if nx == "n" { out = out + "\n" }
+            else if nx == "t" { out = out + "\t" }
+            else if nx == "r" { out = out + "\r" }
+            else { out = out + nx }
+            p["i"] = p["i"] + 2
+            continue
+        }
+        if ch == "\"" { p["i"] = p["i"] + 1; return out }
+        out = out + ch
+        p["i"] = p["i"] + 1
+    }
+    return out
+}
+
+fn mj_val(p: any) -> any {
+    mj_skip(p)
+    let s = p["s"]
+    let n = p["n"]
+    if p["i"] >= n { return null }
+    let ch = s[p["i"]]
+    if ch == "\"" { return mj_str(p) }
+    if ch == "[" {
+        p["i"] = p["i"] + 1
+        var arr = []
+        mj_skip(p)
+        if p["i"] < n and s[p["i"]] == "]" { p["i"] = p["i"] + 1; return arr }
+        while p["i"] < n {
+            arr.push(mj_val(p))
+            mj_skip(p)
+            if p["i"] < n and s[p["i"]] == "," { p["i"] = p["i"] + 1; continue }
+            if p["i"] < n and s[p["i"]] == "]" { p["i"] = p["i"] + 1; break }
+            break
+        }
+        return arr
+    }
+    if ch == "{" {
+        p["i"] = p["i"] + 1
+        var obj = {}
+        mj_skip(p)
+        if p["i"] < n and s[p["i"]] == "}" { p["i"] = p["i"] + 1; return obj }
+        while p["i"] < n {
+            mj_skip(p)
+            let k = mj_str(p)
+            mj_skip(p)
+            if p["i"] < n and s[p["i"]] == ":" { p["i"] = p["i"] + 1 }
+            obj[k] = mj_val(p)
+            mj_skip(p)
+            if p["i"] < n and s[p["i"]] == "," { p["i"] = p["i"] + 1; continue }
+            if p["i"] < n and s[p["i"]] == "}" { p["i"] = p["i"] + 1; break }
+            break
+        }
+        return obj
+    }
+    if ch == "t" { p["i"] = p["i"] + 4; return true }
+    if ch == "f" { p["i"] = p["i"] + 5; return false }
+    if ch == "n" { p["i"] = p["i"] + 4; return null }
+    let start = p["i"]
+    if s[p["i"]] == "-" { p["i"] = p["i"] + 1 }
+    while p["i"] < n {
+        let c = ord(s[p["i"]])
+        if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
+        else { break }
+    }
+    return int(substring(s, start, p["i"]))
+}
+
+fn mj_parse(text: string) -> any {
+    return mj_val({"s": text, "n": len(text), "i": 0})
+}
+
+fn mcp_ok(id: any, result: any) -> string {
+    return mj_dump({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+fn mcp_err(id: any, code: int, message: string) -> string {
+    return mj_dump({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+}
+
+fn mcp_text_result(id: any, text: string, is_err: bool) -> string {
+    return mcp_ok(id, {"content": [{"type": "text", "text": text}], "isError": is_err})
+}
+
+fn mcp_tools_list() -> any {
+    return [
+        {"name": "pano_check", "description": "Fast pre-compile static check of Pano source code", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
+        {"name": "pano_ast", "description": "Summarize the AST of Pano source code", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
+        {"name": "pano_fmt", "description": "Format Pano source code idempotently", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
+        {"name": "pano_version", "description": "Return Pano compiler version", "inputSchema": {"type": "object", "properties": {}}},
+    ]
+}
+
+fn mcp_handle_tool(id: any, name: string, tool_args: any, version: string) -> string {
+    if name == "pano_version" {
+        return mcp_text_result(id, "pano " + version + " (Stage-2 self-hosted)", false)
+    }
+    if type_of(tool_args) != "dict" or not tool_args.has("source") {
+        return mcp_err(id, -32602, "missing required 'source' argument")
+    }
+    let src = str(tool_args["source"])
+    if name == "pano_fmt" {
+        return mcp_text_result(id, format_source(src), false)
+    }
+    let t0 = now()
+    let ctx = make_context("<mcp>", src)
+    let toks = tokenize(ctx)
+    let prog = parse(ctx, toks)
+    if name == "pano_ast" {
+        return mcp_text_result(id, summarize_program(prog), ctx["errors"] > 0)
+    }
+    if name == "pano_check" {
+        check(ctx, prog)
+        let ms = (now() - t0) * 1000.0
+        return mcp_text_result(id, format_json(ctx, ms), ctx["errors"] > 0)
+    }
+    return mcp_err(id, -32601, "unknown tool: " + name)
+}
+
+export fn run_mcp_server(version: string) {
+    while true {
+        let line = stdin_line()
+        if line == null { break }
+        let trimmed = trim(line)
+        if len(trimmed) == 0 { continue }
+        var req = null
+        try {
+            req = mj_parse(trimmed)
+        } catch e {
+            print(mcp_err(null, -32700, "parse error"))
+            continue
+        }
+        if type_of(req) != "dict" or not req.has("method") {
+            print(mcp_err(null, -32600, "invalid request"))
+            continue
+        }
+        let method = req["method"]
+        var id = null
+        if req.has("id") { id = req["id"] }
+        if method == "notifications/initialized" { continue }
+        if method == "initialize" {
+            print(mcp_ok(id, {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "pano-mcp", "version": version},
+            }))
+            continue
+        }
+        if method == "tools/list" {
+            print(mcp_ok(id, {"tools": mcp_tools_list()}))
+            continue
+        }
+        if method == "tools/call" {
+            let params = req["params"]
+            let tname = params["name"]
+            var targs = {}
+            if params.has("arguments") { targs = params["arguments"] }
+            print(mcp_handle_tool(id, tname, targs, version))
+            continue
+        }
+        print(mcp_err(id, -32601, "method not found: " + str(method)))
+    }
+}

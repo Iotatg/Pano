@@ -1,0 +1,99 @@
+// examples/web_template_demo.pn — Web status page & telemetry showcase.
+// Combines std/template, std/metrics, std/backoff, and std/regex.
+
+import { template_render } from "../std/template"
+import { metrics_new, metrics_inc, metrics_set_gauge, metrics_observe, metrics_export_prom } from "../std/metrics"
+import { backoff_delay_ms, backoff_schedule } from "../std/backoff"
+import { regex_match, regex_find, regex_replace_all } from "../std/regex"
+
+fn main() {
+    // 1. Exponential retry backoff schedule
+    let schedule = backoff_schedule(6, 100, 1000)
+    let fifth_delay = backoff_delay_ms(4, 100, 1000)
+    print("=== Backoff Schedule ===")
+    var sched_parts = []
+    var i = 0
+    while i < len(schedule) {
+        sched_parts.push(str(schedule[i]) + "ms")
+        i = i + 1
+    }
+    print("attempts=6 base=100ms max=1000ms schedule=" + sched_parts.join(", "))
+    print("attempt_4_delay_ms=" + str(fifth_delay))
+    print("")
+
+    // 2. Regex validation, extraction, and secret redaction on incoming log line
+    let raw_log = "2026-12-31T00:25:12Z GET /api/v2/status 200 latency=42ms user=alice_01 token=sk_live_9876543210 email=ops@example.com"
+    let has_status_200 = regex_match("200", raw_log)
+    let has_iso_prefix = regex_match("^\\d\\d\\d\\d-\\d\\d-\\d\\d", raw_log)
+    let req_id_or_date = regex_find("\\d\\d\\d\\d-\\d\\d-\\d\\d", raw_log)
+    let found_latency = regex_find("latency=\\d+ms", raw_log)
+    let latency_val = regex_find("\\d+ms", found_latency)
+    let found_path = regex_find("/api/v\\d+/\\w+", raw_log)
+    let redacted_token = regex_replace_all("token=[A-Za-z0-9_]+", raw_log, "token=[REDACTED]")
+    let redacted_log = regex_replace_all("[A-Za-z0-9._-]+@[A-Za-z0-9.-]+", redacted_token, "[EMAIL_REDACTED]")
+
+    print("=== Regex Extraction & Redaction ===")
+    print("has_iso_prefix=" + str(has_iso_prefix) + " has_status_200=" + str(has_status_200))
+    print("date=" + req_id_or_date)
+    print("path=" + found_path)
+    print("latency=" + latency_val)
+    print("redacted=" + redacted_log)
+    print("")
+
+    // 3. Metrics registry and Prometheus text export
+    let registry = metrics_new()
+    metrics_inc(registry, "http_requests_total", 120)
+    metrics_inc(registry, "http_requests_total", 7)
+    metrics_inc(registry, "http_retries_total", 3)
+    metrics_set_gauge(registry, "active_workers", 8)
+    metrics_set_gauge(registry, "retry_backoff_max_ms", 1000)
+    metrics_observe(registry, "http_request_duration_ms", 18.5)
+    metrics_observe(registry, "http_request_duration_ms", 42.0)
+    metrics_observe(registry, "http_request_duration_ms", 95.5)
+
+    let prom_text = metrics_export_prom(registry)
+    print("=== Prometheus Metrics ===")
+    print(prom_text)
+
+    // 4. HTML status page rendering via std/template
+    let html_tpl = "<!DOCTYPE html>\n"
+        + "<html>\n"
+        + "<head><title>{{service.name}} Status</title></head>\n"
+        + "<body>\n"
+        + "  <h1>{{service.name}} ({{service.env}})</h1>\n"
+        + "  <p>Version: {{service.version}}</p>\n"
+        + "  {{#if service.healthy}}<p class=\"ok\">Status: HEALTHY</p>{{else}}<p class=\"err\">Status: DEGRADED</p>{{/if}}\n"
+        + "  {{#if maintenance}}<p class=\"warn\">Maintenance window active</p>{{/if}}\n"
+        + "  <ul>\n"
+        + "    <li>Last Path: {{telemetry.path}}</li>\n"
+        + "    <li>Last Latency: {{telemetry.latency}}</li>\n"
+        + "    <li>Backoff Schedule: {{telemetry.backoff}}</li>\n"
+        + "    <li>Requests Total: {{telemetry.requests}}</li>\n"
+        + "  </ul>\n"
+        + "  <pre>{{telemetry.last_log}}</pre>\n"
+        + "</body>\n"
+        + "</html>"
+
+    let ctx = {
+        "service": {
+            "name": "Pano Edge Gateway",
+            "env": "prod",
+            "version": "1.4.2",
+            "healthy": true
+        },
+        "maintenance": false,
+        "telemetry": {
+            "path": found_path,
+            "latency": latency_val,
+            "backoff": sched_parts.join(", "),
+            "requests": 127,
+            "last_log": redacted_log
+        }
+    }
+
+    let html = template_render(html_tpl, ctx)
+    print("=== Rendered HTML Status Page ===")
+    print(html)
+}
+
+main()

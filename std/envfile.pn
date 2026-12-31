@@ -1,0 +1,132 @@
+// std/envfile.pn — Pure-Pano .env file parser and formatter.
+// Supports # comments, optional "export " prefix, single/double quoted values,
+// inline comments, and values containing "=".
+
+fn envfile_split_lines(source: string) -> any {
+    if len(source) == 0 { return [] }
+    var normalized = replace(source, "\r\n", "\n")
+    normalized = replace(normalized, "\r", "\n")
+    return split(normalized, "\n")
+}
+
+fn envfile_strip_export(line: string) -> string {
+    if starts_with(line, "export ") or starts_with(line, "export\t") {
+        return trim(substring(line, 6, len(line)))
+    }
+    return line
+}
+
+fn envfile_parse_value(raw: string) -> string {
+    let s = trim(raw)
+    let n = len(s)
+    if n == 0 { return "" }
+
+    if s[0] == "\"" {
+        var out = ""
+        var i = 1
+        while i < n {
+            let ch = s[i]
+            if ch == "\\" and i + 1 < n {
+                let nx = s[i + 1]
+                if nx == "n" { out = out + "\n" }
+                else if nx == "r" { out = out + "\r" }
+                else if nx == "t" { out = out + "\t" }
+                else if nx == "\\" { out = out + "\\" }
+                else if nx == "\"" { out = out + "\"" }
+                else { out = out + nx }
+                i = i + 2
+                continue
+            }
+            if ch == "\"" {
+                return out
+            }
+            out = out + ch
+            i = i + 1
+        }
+        return out
+    }
+
+    if s[0] == "'" {
+        var out = ""
+        var i = 1
+        while i < n {
+            let ch = s[i]
+            if ch == "'" {
+                return out
+            }
+            out = out + ch
+            i = i + 1
+        }
+        return out
+    }
+
+    var i = 1
+    while i < n {
+        let ch = s[i]
+        let prev = s[i - 1]
+        if ch == "#" and (prev == " " or prev == "\t") {
+            return trim(substring(s, 0, i))
+        }
+        i = i + 1
+    }
+    return s
+}
+
+fn envfile_format_value(value: any) -> string {
+    if value == null { return "" }
+    let s = str(value)
+    if len(s) == 0 { return "" }
+    var needs_quote = false
+    var i = 0
+    while i < len(s) {
+        let ch = s[i]
+        if ch == " " or ch == "\t" or ch == "\n" or ch == "\r" or ch == "#" or ch == "\"" or ch == "'" or ch == "\\" {
+            needs_quote = true
+            break
+        }
+        i = i + 1
+    }
+    if needs_quote {
+        var esc = replace(s, "\\", "\\\\")
+        esc = replace(esc, "\"", "\\\"")
+        esc = replace(esc, "\n", "\\n")
+        esc = replace(esc, "\r", "\\r")
+        esc = replace(esc, "\t", "\\t")
+        return "\"" + esc + "\""
+    }
+    return s
+}
+
+export fn envfile_parse(source: string) -> any {
+    var result = {}
+    let lines = envfile_split_lines(source)
+    var i = 0
+    while i < len(lines) {
+        var line = trim(lines[i])
+        if len(line) == 0 or starts_with(line, "#") {
+            i = i + 1
+            continue
+        }
+        line = envfile_strip_export(line)
+        let eq = index_of(line, "=")
+        if eq > 0 {
+            let key = trim(substring(line, 0, eq))
+            if len(key) > 0 {
+                let val = envfile_parse_value(substring(line, eq + 1, len(line)))
+                result[key] = val
+            }
+        }
+        i = i + 1
+    }
+    return result
+}
+
+export fn envfile_stringify(env_map: any) -> string {
+    var lines = []
+    if type_of(env_map) == "dict" {
+        for k in env_map {
+            lines.push(str(k) + "=" + envfile_format_value(env_map[k]))
+        }
+    }
+    return lines.join("\n")
+}

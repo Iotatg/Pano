@@ -1,0 +1,123 @@
+// examples/pkg_demo.pn — Package manager, integrity, and indexing showcase.
+// Combines std/pkg, std/semver, std/lru, std/trie, and std/ordered_map.
+
+import { pkg_manifest_new, pkg_lock_build, pkg_verify_lock, pkg_resolve_deps } from "../std/pkg"
+import { parse_version, format_version, compare_version, satisfies, bump_patch } from "../std/semver"
+import { lru_new, lru_len, lru_has, lru_get, lru_put } from "../std/lru"
+import { trie_new, trie_insert, trie_has, trie_starts_with, trie_autocomplete } from "../std/trie"
+import { omap_new, omap_set, omap_get, omap_keys, omap_range } from "../std/ordered_map"
+
+fn main() {
+    // 1. Semver parsing, comparison, range checks, and patch bump
+    let cur_ver = "v1.4.2"
+    let parsed = parse_version(cur_ver)
+    let normalized = format_version(parsed)
+    let next_ver = bump_patch(normalized)
+
+    print("=== Semver ===")
+    print("parsed=" + normalized + " next_patch=" + next_ver)
+    print("cmp(1.4.2, 1.4.3)=" + str(compare_version(normalized, next_ver)))
+    print("satisfies(^1.2.0)=" + str(satisfies(normalized, "^1.2.0")))
+    print("satisfies(~1.4.0)=" + str(satisfies(normalized, "~1.4.0")))
+    print("satisfies(>=2.0.0)=" + str(satisfies(normalized, ">=2.0.0")))
+    print("")
+
+    // 2. Package manifest, SHA-256 lockfile generation, verification, and tamper detection
+    let manifest = pkg_manifest_new("pano-cli", normalized, {
+        "http-client": "^1.2.0",
+        "json-codec": "~2.0.1",
+        "crypto-core": ">=0.9.0"
+    })
+    let files = {
+        "src/main.pn": "fn main() { print(\"hello pano-cli\") }\n",
+        "src/http.pn": "export fn get(url: string) -> string { return url }\n",
+        "pano.toml": "name = \"pano-cli\"\nversion = \"" + normalized + "\"\n"
+    }
+    let lock = pkg_lock_build(manifest["name"], manifest["version"], files)
+    let clean_ok = pkg_verify_lock(lock, files)
+
+    let tampered_files = {
+        "src/main.pn": "fn main() { print(\"tampered!\") }\n",
+        "src/http.pn": "export fn get(url: string) -> string { return url }\n",
+        "pano.toml": "name = \"pano-cli\"\nversion = \"" + normalized + "\"\n"
+    }
+    let tampered_ok = pkg_verify_lock(lock, tampered_files)
+
+    print("=== Manifest & SHA-256 Lockfile ===")
+    print("package=" + manifest["name"] + "@" + manifest["version"])
+    print("integrity=" + lock["integrity"])
+    print("verify_clean=" + str(clean_ok))
+    print("verify_tampered=" + str(tampered_ok))
+    print("")
+
+    // 3. Dependency topological resolution
+    let dep_graph = {
+        "pano-cli": ["http-client", "json-codec"],
+        "http-client": ["net-core", "crypto-core"],
+        "json-codec": ["text-core"],
+        "crypto-core": [],
+        "net-core": [],
+        "text-core": []
+    }
+    let install_order = pkg_resolve_deps(dep_graph)
+    print("=== Dependency Resolution Order ===")
+    print(install_order.join(" -> "))
+    print("")
+
+    // 4. LRU cache eviction demo
+    let cache = lru_new(3)
+    lru_put(cache, "crypto-core@0.9.4", lock["files"]["src/http.pn"])
+    lru_put(cache, "json-codec@2.0.3", "cached-json")
+    lru_put(cache, "http-client@1.2.1", "cached-http")
+    // Access oldest entry so it becomes most recently used.
+    let _hit = lru_get(cache, "crypto-core@0.9.4")
+    // Inserting a fourth entry should evict json-codec@2.0.3 (the LRU item).
+    lru_put(cache, "net-core@1.0.0", "cached-net")
+
+    print("=== LRU Cache (cap=3) ===")
+    print("len=" + str(lru_len(cache)))
+    print("has_crypto=" + str(lru_has(cache, "crypto-core@0.9.4")))
+    print("has_json_after_evict=" + str(lru_has(cache, "json-codec@2.0.3")))
+    print("has_http=" + str(lru_has(cache, "http-client@1.2.1")))
+    print("has_net=" + str(lru_has(cache, "net-core@1.0.0")))
+    print("")
+
+    // 5. Trie autocomplete demo
+    let index = trie_new()
+    let pkg_names = ["crypto-core", "crc32", "http-client", "http-router", "http-server", "json-codec", "net-core", "text-core"]
+    var i = 0
+    while i < len(pkg_names) {
+        trie_insert(index, pkg_names[i])
+        i = i + 1
+    }
+    let suggestions = trie_autocomplete(index, "http-")
+    print("=== Trie Autocomplete ===")
+    print("has_http_client=" + str(trie_has(index, "http-client")))
+    print("starts_with_cr=" + str(trie_starts_with(index, "cr")))
+    print("autocomplete(http-)=" + suggestions.join(", "))
+    print("")
+
+    // 6. OrderedMap range query demo (registry versions sorted by key)
+    let releases = omap_new()
+    omap_set(releases, "1.0.0", "initial")
+    omap_set(releases, "1.2.0", "added-lockfile")
+    omap_set(releases, "1.4.2", "perf-fixes")
+    omap_set(releases, "1.5.0", "trie-index")
+    omap_set(releases, "2.0.0", "major-release")
+
+    let all_keys = omap_keys(releases)
+    let slice = omap_range(releases, "1.2.0", "1.5.0")
+    print("=== OrderedMap Range Query ===")
+    print("all_keys=" + all_keys.join(", "))
+    print("get(1.4.2)=" + str(omap_get(releases, "1.4.2")))
+    var range_parts = []
+    i = 0
+    while i < len(slice) {
+        let entry = slice[i]
+        range_parts.push(entry["key"] + "=" + entry["val"])
+        i = i + 1
+    }
+    print("range[1.2.0..1.5.0]=" + range_parts.join(", "))
+}
+
+main()

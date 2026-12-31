@@ -1,0 +1,103 @@
+// std/xml.pn — Pure-Pano XML escaping, unescaping, and element builder.
+
+fn xml_hex_val(ch: string) -> int {
+    let c = ord(ch)
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    return -1
+}
+
+fn xml_parse_entity(ent: string) -> any {
+    if ent == "amp" { return "&" }
+    if ent == "lt" { return "<" }
+    if ent == "gt" { return ">" }
+    if ent == "quot" { return "\"" }
+    if ent == "apos" { return "'" }
+    if len(ent) >= 3 and ent[0] == "#" and (ent[1] == "x" or ent[1] == "X") {
+        var val = 0
+        var i = 2
+        while i < len(ent) {
+            let d = xml_hex_val(ent[i])
+            if d < 0 { return null }
+            val = val * 16 + d
+            i = i + 1
+        }
+        if val >= 0 and val <= 127 { return chr(val) }
+        return null
+    }
+    if len(ent) >= 2 and ent[0] == "#" {
+        var val = 0
+        var i = 1
+        while i < len(ent) {
+            let c = ord(ent[i])
+            if c < 48 or c > 57 { return null }
+            val = val * 10 + (c - 48)
+            i = i + 1
+        }
+        if val >= 0 and val <= 127 { return chr(val) }
+        return null
+    }
+    return null
+}
+
+export fn xml_escape(text: string) -> string {
+    var out = replace(text, "&", "&amp;")
+    out = replace(out, "<", "&lt;")
+    out = replace(out, ">", "&gt;")
+    out = replace(out, "\"", "&quot;")
+    out = replace(out, "'", "&apos;")
+    return out
+}
+
+export fn xml_unescape(text: string) -> string {
+    let n = len(text)
+    var out = ""
+    var i = 0
+    while i < n {
+        if text[i] == "&" {
+            var semi = -1
+            var j = i + 1
+            var limit = i + 12
+            if limit > n { limit = n }
+            while j < limit {
+                if text[j] == ";" {
+                    semi = j
+                    break
+                }
+                if text[j] == "&" {
+                    break
+                }
+                j = j + 1
+            }
+            if semi > i + 1 {
+                let ent = substring(text, i + 1, semi)
+                let decoded = xml_parse_entity(ent)
+                if decoded != null {
+                    out = out + decoded
+                    i = semi + 1
+                    continue
+                }
+            }
+        }
+        out = out + text[i]
+        i = i + 1
+    }
+    return out
+}
+
+export fn xml_tag(name: string, attrs: any, body: any) -> string {
+    var open = "<" + name
+    if type_of(attrs) == "dict" {
+        for k in attrs {
+            let v = attrs[k]
+            if v != null {
+                open = open + " " + str(k) + "=\"" + xml_escape(str(v)) + "\""
+            }
+        }
+    }
+    if body == null {
+        return open + "/>"
+    }
+    return open + ">" + str(body) + "</" + name + ">"
+}

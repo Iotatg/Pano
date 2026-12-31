@@ -4,13 +4,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Pano (`.pn`) is a self-hosted programming language written in pure Pano with
-75+ pure-English standard library modules, pre-compile static error checking,
+87+ pure-English standard library modules, pre-compile static error checking,
 and compact native C11 builds — zero Python runtime required.
 
 ## Layout
 
 ```text
-compiler/   Self-hosted Pano compiler (12 pure .pn modules)
+compiler/   Self-hosted Pano compiler (13 pure .pn modules)
   token.pn        Token types and keyword table
   diagnostics.pn  Structured errors/warnings, JSON output, typo suggestions
   lexer.pn        Single-pass O(n) byte-array tokenizer (UTF-8 safe)
@@ -22,10 +22,11 @@ compiler/   Self-hosted Pano compiler (12 pure .pn modules)
   runtime_c.pn    Self-contained C11/POSIX runtime (PVal, TCP sockets, process_run, fs/sleep/stdin)
   vm.pn           Direct AST evaluator for instant `pano run`
   fmt.pn          Idempotent source formatter
+  mcp.pn          Native stdio JSON-RPC 2.0 MCP server (`pano mcp`)
   main.pn         Unified CLI entrypoint
 
 bootstrap/  Verified Stage-2 C11 snapshot (`pano.c`) for zero-Python fresh builds
-std/        75+ pure-English standard library modules (100% .pn)
+std/        87+ pure-English standard library modules (100% .pn)
 examples/   Runnable .pn programs (`hello.pn`, `fib.pn`, `kv_store_demo.pn`, `query_engine_demo.pn`, `http_server_demo.pn`, `task_cli_demo.pn`, `observability_demo.pn`, ...)
 tests/      Pure-Pano test suites & benchmarks
 docs/       Language spec, compiler architecture, and stdlib reference
@@ -56,6 +57,9 @@ make selfhost
 ./bin/pano fmt examples/hello.pn
 ./bin/pano doc std/math.pn
 
+# Run native stdio JSON-RPC 2.0 MCP server (pano_check, pano_ast, pano_fmt, pano_version)
+./bin/pano mcp
+
 # Run test suite and honest microbenchmark vs rustc
 make test
 make bench
@@ -75,13 +79,18 @@ make bench
   `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_set_timeout`,
   `tcp_close` exposed via [`std/net.pn`](std/net.pn)), and **`process_run`**
   (`popen` wrapper exposed via [`std/process.pn`](std/process.pn)).
-- **75+ pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
-  `graph`), text/formats (`json`, `toml`, `base64`, `semver`, `diff`, `hex`,
-  `markdown`, `table`), security/crypto (`sha256`, `jwt`, `guard`, `safety`),
-  web/networking (`http`, `net`, `web`, `cookie`, `dns`, `mime`), systems/OS
-  (`fs`, `io`, `env`, `process`, `path`, `time`, `date`, `color`),
-  math/science/AI (`math`, `bigint`, `decimal`, `matrix`, `tensor`, `ai`,
-  `physics`, `quantum`), and testing/benchmarking.
+- **87+ pure-English stdlib modules:** Covering core containers (`ring`, `heap`,
+  `graph`, `lru`, `ordered_map`, `trie`, `bloom`, `cache`), text/formats (`json`,
+  `toml`, `base64`, `semver`, `diff`, `hex`, `markdown`, `table`, `regex`,
+  `template`), security/crypto (`sha1`, `sha256`, `pbkdf2`, `jwt`, `guard`,
+  `safety`), web/networking (`http`, `net`, `web`, `cookie`, `dns`, `mime`),
+  concurrency/resilience (`backoff`, `policy`, `concurrency`, `sync`),
+  systems/OS (`fs`, `io`, `env`, `process`, `path`, `time`, `date`, `color`,
+  `metrics`, `pkg`), math/science/AI (`math`, `bigint`, `decimal`, `matrix`,
+  `tensor`, `ai`, `physics`, `quantum`), and testing/benchmarking.
+- **Native MCP server:** `pano mcp` ([`compiler/mcp.pn`](compiler/mcp.pn))
+  speaks stdio JSON-RPC 2.0 and exposes `pano_check`, `pano_ast`, `pano_fmt`,
+  and `pano_version` directly from the compiled native binary.
 - **Runnable end-to-end demos:** [`examples/kv_store_demo.pn`](examples/kv_store_demo.pn)
   (append-only WAL key-value store with replay and compaction),
   [`examples/query_engine_demo.pn`](examples/query_engine_demo.pn) (in-memory
@@ -97,9 +106,10 @@ make bench
 
 ## Documentation
 
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes for `v1.0.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
-- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 75+ pure-English `std/*.pn` modules
+- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 87+ pure-English `std/*.pn` modules
 
 ## License
 
