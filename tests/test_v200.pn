@@ -11,6 +11,7 @@ import { ppm_new, ppm_set, ppm_encode_p3, ppm_decode_p3, ppm_get } from "../std/
 import { svg_bar_chart } from "../std/svg"
 import { v3, v3_len, q_from_axis_angle, q_slerp, q_to_m4, m4_mul, m4_mul_point, m4_translate, m4_invert, ray_intersect_sphere, mesh_blade, mesh_terrain } from "../std/gl3d"
 import { status_reason } from "../std/http"
+import { md_to_html } from "../std/markdown"
 
 let s = new_suite("pano-v2.0.0")
 
@@ -107,6 +108,15 @@ assert_true(s, "ray sphere hit", ray_intersect_sphere(v3(0.0, 0.0, 4.0), v3(0.0,
 assert_true(s, "v3_len", v3_len(v3(3.0, 4.0, 0.0)) == 5.0)
 assert_true(s, "mesh_blade non-empty", mesh_blade(2.5, 0.3, 0.08, 0.2, 0.2, 8)["count"] > 0)
 assert_true(s, "mesh_terrain non-empty", mesh_terrain(hm, 0.5, 2.0)["count"] > 0)
+
+// 9. Extended markdown (h4-h6, italic, links with safe scheme, blockquote, hr)
+let html = md_to_html("#### Sub\n\n*em* and [Pano](https://example.com) and [bad](javascript:alert(1))\n\n> note\n\n---")
+assert_true(s, "md h4", index_of(html, "<h4>Sub</h4>") >= 0)
+assert_true(s, "md italic", index_of(html, "<em>em</em>") >= 0)
+assert_true(s, "md safe link", index_of(html, "<a href=\"https://example.com\">Pano</a>") >= 0)
+assert_true(s, "md blocks javascript link", index_of(html, "javascript:") < 0 and index_of(html, "<a href=\"#\">bad</a>") >= 0)
+assert_true(s, "md blockquote", index_of(html, "<blockquote>note</blockquote>") >= 0)
+assert_true(s, "md hr", index_of(html, "<hr/>") >= 0)
 
 if not report(s) {
     exit(1)

@@ -1,6 +1,7 @@
 // std/markdown.pn — Pure-Pano Markdown subset to HTML converter.
-// Supports #..### headings, "- " bullet lists, `inline code`, **bold**,
-// fenced code blocks, and paragraphs.
+// Supports #..###### headings, "- " bullet lists, > blockquotes, --- rules,
+// `inline code`, **bold**, *italic*, [label](url) links, fenced code blocks,
+// and paragraphs.
 
 fn md_escape_html(text: string) -> string {
     var out = replace(text, "&", "&amp;")
@@ -19,7 +20,7 @@ fn md_split_lines(source: string) -> any {
 fn md_heading_level(line: string) -> int {
     let n = len(line)
     var level = 0
-    while level < n and level < 3 and line[level] == "#" {
+    while level < n and level < 6 and line[level] == "#" {
         level = level + 1
     }
     if level > 0 and level < n and line[level] == " " {
@@ -28,11 +29,20 @@ fn md_heading_level(line: string) -> int {
     return 0
 }
 
+fn md_safe_url(url: string) -> string {
+    let lo = lower(trim(url))
+    if starts_with(lo, "javascript:") or starts_with(lo, "data:") {
+        return "#"
+    }
+    return trim(url)
+}
+
 fn md_render_inline(text: string) -> string {
     let n = len(text)
     var out = ""
     var i = 0
     var in_bold = false
+    var in_italic = false
     while i < n {
         if text[i] == "`" {
             var end = i + 1
@@ -43,6 +53,19 @@ fn md_render_inline(text: string) -> string {
                 out = out + "<code>" + md_escape_html(substring(text, i + 1, end)) + "</code>"
                 i = end + 1
                 continue
+            }
+        }
+        if text[i] == "[" {
+            let close_br = index_of(text, "]", i + 1)
+            if close_br > i + 1 and close_br + 1 < n and text[close_br + 1] == "(" {
+                let close_pr = index_of(text, ")", close_br + 2)
+                if close_pr > close_br + 2 {
+                    let label = substring(text, i + 1, close_br)
+                    let href = md_safe_url(substring(text, close_br + 2, close_pr))
+                    out = out + "<a href=\"" + md_escape_html(href) + "\">" + md_escape_html(label) + "</a>"
+                    i = close_pr + 1
+                    continue
+                }
             }
         }
         if text[i] == "*" and i + 1 < n and text[i + 1] == "*" {
@@ -56,12 +79,22 @@ fn md_render_inline(text: string) -> string {
             i = i + 2
             continue
         }
+        if text[i] == "*" {
+            if in_italic {
+                out = out + "</em>"
+                in_italic = false
+            } else {
+                out = out + "<em>"
+                in_italic = true
+            }
+            i = i + 1
+            continue
+        }
         out = out + md_escape_html(text[i])
         i = i + 1
     }
-    if in_bold {
-        out = out + "</strong>"
-    }
+    if in_italic { out = out + "</em>" }
+    if in_bold { out = out + "</strong>" }
     return out
 }
 
@@ -107,6 +140,22 @@ export fn md_to_html(source: string) -> string {
             let content = trim(substring(line, hlevel + 1, len(line)))
             blocks.push("<" + tag + ">" + md_render_inline(content) + "</" + tag + ">")
             i = i + 1
+            continue
+        }
+
+        if trimmed == "---" or trimmed == "***" {
+            blocks.push("<hr/>")
+            i = i + 1
+            continue
+        }
+
+        if starts_with(line, "> ") {
+            var qitems = []
+            while i < n and starts_with(lines[i], "> ") {
+                qitems.push(md_render_inline(substring(lines[i], 2, len(lines[i]))))
+                i = i + 1
+            }
+            blocks.push("<blockquote>" + qitems.join("<br/>") + "</blockquote>")
             continue
         }
 

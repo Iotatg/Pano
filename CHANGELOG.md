@@ -3,6 +3,14 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.0] - 2026-12-31
+
+### Added
+- **Extended `std/markdown.pn`:** adds `h4`–`h6` headings, `*italic*`,
+  `[label](url)` links (sanitizing `javascript:`/`data:` schemes to `#`),
+  `> blockquote`, and `---`/`***` horizontal rules, with tests in
+  `tests/test_v200.pn`.
+
 ## [2.3.0] - 2026-12-31
 
 ### Added
