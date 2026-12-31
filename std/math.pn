@@ -1,6 +1,7 @@
 // std/math.pn — Core numeric utilities and constants.
 
 export let PI = 3.141592653589793
+export let TAU = 6.283185307179586
 export let E = 2.718281828459045
 
 export fn clamp(value: float, low: float, high: float) -> float {
@@ -54,4 +55,26 @@ export fn is_prime(n: int) -> bool {
 export fn average(values: any) -> float {
     if len(values) == 0 { return 0.0 }
     return float(sum(values)) / float(len(values))
+}
+
+export fn deg_to_rad(deg: float) -> float {
+    return deg * PI / 180.0
+}
+
+export fn rad_to_deg(rad: float) -> float {
+    return rad * 180.0 / PI
+}
+
+export fn lerp(a: float, b: float, t: float) -> float {
+    return a + (b - a) * t
+}
+
+export fn sign(v: float) -> int {
+    if v > 0.0 { return 1 }
+    if v < 0.0 { return -1 }
+    return 0
+}
+
+export fn is_close(a: float, b: float, tol: float) -> bool {
+    return abs(a - b) <= tol
 }

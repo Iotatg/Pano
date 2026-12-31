@@ -129,3 +129,43 @@ export fn ppm_decode_p3(text: string) -> any {
     }
     return {"width": w, "height": h, "data": data}
 }
+
+export fn ppm_grayscale(img: any) -> any {
+    let w = img["width"]
+    let h = img["height"]
+    let src = img["data"]
+    var data = []
+    var i = 0
+    while i < len(src) {
+        let l = ppm_clamp(int(0.2126 * float(src[i]) + 0.7152 * float(src[i + 1]) + 0.0722 * float(src[i + 2])))
+        data.push(l)
+        data.push(l)
+        data.push(l)
+        i = i + 3
+    }
+    return {"width": w, "height": h, "data": data}
+}
+
+export fn ppm_flip_v(img: any) -> any {
+    let w = img["width"]
+    let h = img["height"]
+    let src = img["data"]
+    let row_len = w * 3
+    var data = []
+    var y = h - 1
+    while y >= 0 {
+        let base = y * row_len
+        var x = 0
+        while x < row_len {
+            data.push(src[base + x])
+            x = x + 1
+        }
+        y = y - 1
+    }
+    return {"width": w, "height": h, "data": data}
+}
+
+export fn ppm_encode_p6_bytes(img: any) -> any {
+    let header = "P6\n" + str(img["width"]) + " " + str(img["height"]) + "\n255\n"
+    return utf8_bytes(header) + img["data"]
+}

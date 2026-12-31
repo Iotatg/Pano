@@ -1,0 +1,31 @@
+// tests/test_v460.pn — Pano v4.6.0 tests (100-check milestone!): math helpers & PPM gray/flip/P6.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { TAU, PI, deg_to_rad, rad_to_deg, lerp, sign, is_close } from "../std/math"
+import { ppm_new, ppm_set, ppm_get, ppm_grayscale, ppm_flip_v, ppm_encode_p6_bytes } from "../std/ppm"
+
+let s = new_suite("pano-v4.6.0")
+
+// 1. Math helpers
+assert_true(s, "TAU == 2*PI", is_close(TAU, PI * 2.0, 1e-12))
+assert_true(s, "deg/rad roundtrip", is_close(rad_to_deg(deg_to_rad(135.0)), 135.0, 1e-9))
+assert_true(s, "lerp midpoint", is_close(lerp(10.0, 20.0, 0.25), 12.5, 1e-9))
+assert_eq(s, "sign pos", sign(3.5), 1)
+assert_eq(s, "sign neg", sign(-0.1), -1)
+assert_eq(s, "sign zero", sign(0.0), 0)
+
+// 2. PPM grayscale, vertical flip & binary P6 bytes
+let img = ppm_new(2, 2, [0, 0, 0])
+ppm_set(img, 0, 0, [255, 0, 0])
+let gray = ppm_grayscale(img)
+let p0 = ppm_get(gray, 0, 0)
+assert_eq(s, "ppm_grayscale r==g==b", p0[0], p0[1])
+assert_true(s, "ppm_grayscale luminance", p0[0] >= 53 and p0[0] <= 55)
+let flipped = ppm_flip_v(img)
+assert_eq(s, "ppm_flip_v moved pixel", ppm_get(flipped, 0, 1)[0], 255)
+let p6 = ppm_encode_p6_bytes(img)
+assert_eq(s, "ppm p6 magic P", p6[0], 80)
+assert_eq(s, "ppm p6 magic 6", p6[1], 54)
+assert_eq(s, "ppm p6 total len", len(p6), len(utf8_bytes("P6\n2 2\n255\n")) + 12)
+
+report(s)

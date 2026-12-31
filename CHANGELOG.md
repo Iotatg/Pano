@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.6.0] - 2026-12-31
+
+### Added
+- **`std/math.pn`:** adds `TAU`, `deg_to_rad`, `rad_to_deg`, `lerp`, `sign`,
+  and `is_close`.
+- **`std/ppm.pn`:** adds `ppm_grayscale`, `ppm_flip_v`, and binary
+  `ppm_encode_p6_bytes`.
+- **Tests:** `tests/test_v460.pn` (**100/100 checks** in `bin/pano-test`!).
+
 ## [4.5.0] - 2026-12-31
 
 ### Added
