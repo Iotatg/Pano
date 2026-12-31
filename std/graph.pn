@@ -77,13 +77,8 @@ export fn graph_shortest_path(g: any, start: any, target: any) -> any {
         if cur == start { break }
         cur = parent[cur]
     }
-    var path = []
-    var j = len(rev) - 1
-    while j >= 0 {
-        path.push(rev[j])
-        j--
-    }
-    return path
+    rev.reverse()
+    return rev
 }
 
 export fn graph_topo_sort(g: any) -> any {
@@ -131,4 +126,120 @@ export fn graph_topo_sort(g: any) -> any {
         throw "graph_topo_sort: graph contains a cycle"
     }
     return order
+}
+
+export fn graph_dfs(g: any, start: any) -> any {
+    let adj = g["adj"]
+    if not adj.has(start) { return [] }
+    var visited = {}
+    var stack = [start]
+    var order = []
+    while len(stack) > 0 {
+        let node = stack.pop()
+        if visited.has(node) { continue }
+        visited[node] = true
+        order.push(node)
+        let neighbors = adj[node]
+        var i = len(neighbors) - 1
+        while i >= 0 {
+            let nb = neighbors[i]
+            if not visited.has(nb) {
+                stack.push(nb)
+            }
+            i--
+        }
+    }
+    return order
+}
+
+export fn graph_has_cycle(g: any) -> bool {
+    let adj = g["adj"]
+    if g["directed"] {
+        var indeg = {}
+        for u in adj { indeg[u] = 0 }
+        for u in adj {
+            let neighbors = adj[u]
+            var i = 0
+            while i < len(neighbors) {
+                let v = neighbors[i]
+                indeg[v] = indeg[v] + 1
+                i++
+            }
+        }
+        var queue = []
+        for u in adj {
+            if indeg[u] == 0 { queue.push(u) }
+        }
+        var head = 0
+        var seen = 0
+        while head < len(queue) {
+            let u = queue[head]
+            head++
+            seen++
+            let neighbors = adj[u]
+            var i = 0
+            while i < len(neighbors) {
+                let v = neighbors[i]
+                indeg[v] = indeg[v] - 1
+                if indeg[v] == 0 { queue.push(v) }
+                i++
+            }
+        }
+        return seen != len(adj)
+    }
+    var visited = {}
+    for start in adj {
+        if visited.has(start) { continue }
+        var stack = [[start, null]]
+        visited[start] = true
+        while len(stack) > 0 {
+            let pair = stack.pop()
+            let u = pair[0]
+            let parent = pair[1]
+            let neighbors = adj[u]
+            var i = 0
+            while i < len(neighbors) {
+                let v = neighbors[i]
+                if v == u { return true }
+                if not visited.has(v) {
+                    visited[v] = true
+                    stack.push([v, u])
+                } else if v != parent {
+                    return true
+                }
+                i++
+            }
+        }
+    }
+    return false
+}
+
+export fn graph_components(g: any) -> any {
+    let adj = g["adj"]
+    var visited = {}
+    var comps = []
+    for start in adj {
+        if visited.has(start) { continue }
+        var comp = []
+        var queue = [start]
+        visited[start] = true
+        var head = 0
+        while head < len(queue) {
+            let u = queue[head]
+            head++
+            comp.push(u)
+            let neighbors = adj[u]
+            var i = 0
+            while i < len(neighbors) {
+                let v = neighbors[i]
+                if not visited.has(v) {
+                    visited[v] = true
+                    queue.push(v)
+                }
+                i++
+            }
+        }
+        comps.push(comp)
+    }
+    return comps
 }

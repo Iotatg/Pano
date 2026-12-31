@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.2.0] - 2026-12-31
+
+### Added
+- **`std/graph.pn`:** added iterative `graph_dfs(g, start)`,
+  `graph_has_cycle(g)` (directed Kahn's + undirected parent-DFS incl. self-loops),
+  and `graph_components(g)`, plus in-place `rev.reverse()` in
+  `graph_shortest_path`.
+- **`std/zone.pn`:** converted TXT unquote/escape helpers to O(N) chunked
+  joining.
+- **Tests:** `tests/test_v320.pn`.
+
 ## [3.1.0] - 2026-12-31
 
 ### Added

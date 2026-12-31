@@ -85,35 +85,36 @@ fn zone_unquote_txt(tok: string) -> string {
     let n = len(tok)
     if n >= 2 and starts_with(tok, "\"") and ends_with(tok, "\"") {
         let inner = substring(tok, 1, n - 1)
-        var out = ""
+        var parts = []
         var i = 0
         while i < len(inner) {
             if inner[i] == "\\" and i + 1 < len(inner) {
-                out = out + inner[i + 1]
+                parts.push(inner[i + 1])
                 i = i + 2
             } else {
-                out = out + inner[i]
+                parts.push(inner[i])
                 i = i + 1
             }
         }
-        return out
+        return parts.join("")
     }
     return tok
 }
 
 fn zone_escape_txt(text: string) -> string {
-    var out = ""
+    var parts = []
     var i = 0
     while i < len(text) {
         let ch = text[i]
         if ch == "\\" or ch == "\"" {
-            out = out + "\\" + ch
+            parts.push("\\")
+            parts.push(ch)
         } else {
-            out = out + ch
+            parts.push(ch)
         }
         i = i + 1
     }
-    return out
+    return parts.join("")
 }
 
 fn zone_norm_name(name: string) -> string {
