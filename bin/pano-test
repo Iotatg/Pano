@@ -518,9 +518,36 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$match_pn"
 
+# 5e. 3-backend `in` / `not in` membership parity
+in_pn="/tmp/pano_in_parity.pn"
+cat <<'EOF' > "$in_pn"
+let xs = [10, 20, 30]
+let d = {"a": 1, "b": 2}
+let s = "hello pano"
+print(20 in xs)
+print(99 not in xs)
+print("a" in d)
+print("z" not in d)
+print("pano" in s)
+print("rust" not in s)
+print(15 + 5 in xs)
+EOF
+if command -v node >/dev/null 2>&1; then
+    "$PANO" run "$in_pn" >/tmp/pano_in1.out 2>&1
+    "$PANO" build "$in_pn" -o /tmp/pano_in_bin >/dev/null 2>&1 && /tmp/pano_in_bin >/tmp/pano_in2.out 2>&1
+    "$PANO" emit-js "$in_pn" -o /tmp/pano_in.js >/dev/null 2>&1 && node /tmp/pano_in.js >/tmp/pano_in3.out 2>&1
+    if diff -u /tmp/pano_in1.out /tmp/pano_in2.out >/dev/null && diff -u /tmp/pano_in1.out /tmp/pano_in3.out >/dev/null; then
+        pass "3-backend parity: in / not in membership (array, dict, string)"
+    else
+        fail "3-backend in parity" "$(diff -u /tmp/pano_in2.out /tmp/pano_in3.out 2>&1 || diff -u /tmp/pano_in1.out /tmp/pano_in2.out 2>&1)"
+    fi
+    rm -f /tmp/pano_in1.out /tmp/pano_in2.out /tmp/pano_in3.out /tmp/pano_in_bin /tmp/pano_in.js
+fi
+rm -f "$in_pn"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn" "tests/test_v510.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

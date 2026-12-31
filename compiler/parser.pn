@@ -435,10 +435,24 @@ fn parse_eq(p: any) -> any {
 
 fn parse_cmp(p: any) -> any {
     var left = parse_add(p)
-    while peek(p)["kind"] == "OP" and (peek(p)["value"] == "<" or peek(p)["value"] == "<=" or peek(p)["value"] == ">" or peek(p)["value"] == ">=") {
-        let op = advance(p)
-        let right = parse_add(p)
-        left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+    while true {
+        let tok = peek(p)
+        if tok["kind"] == "OP" and (tok["value"] == "<" or tok["value"] == "<=" or tok["value"] == ">" or tok["value"] == ">=") {
+            let op = advance(p)
+            let right = parse_add(p)
+            left = {"k": "Bin", "op": op["value"], "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else if tok["kind"] == "KW" and tok["value"] == "in" {
+            let op = advance(p)
+            let right = parse_add(p)
+            left = {"k": "Bin", "op": "in", "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else if tok["kind"] == "KW" and tok["value"] == "not" and p["pos"] + 1 < len(p["tokens"]) and p["tokens"][p["pos"] + 1]["kind"] == "KW" and p["tokens"][p["pos"] + 1]["value"] == "in" {
+            let op = advance(p)
+            advance(p)
+            let right = parse_add(p)
+            left = {"k": "Bin", "op": "not_in", "l": left, "r": right, "line": op["line"], "col": op["col"]}
+        } else {
+            break
+        }
     }
     return left
 }

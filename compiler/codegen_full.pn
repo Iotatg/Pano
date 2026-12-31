@@ -277,6 +277,8 @@ fn emit_full_expr(state: any, e: any) -> string {
         if op == "<=" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") <= 0); })" }
         if op == ">" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") > 0); })" }
         if op == ">=" { return wrap + "pn_bool(pn_cmp(" + lv + ", " + rv + ") >= 0); })" }
+        if op == "in" { return wrap + "pn_dict_has(" + rv + ", " + lv + "); })" }
+        if op == "not_in" { return wrap + "pn_bool(!pn_truthy(pn_dict_has(" + rv + ", " + lv + "))); })" }
     }
     if k == "Index" {
         return "pn_get(" + emit_full_expr(state, e["obj"]) + ", " + emit_full_expr(state, e["idx"]) + ")"

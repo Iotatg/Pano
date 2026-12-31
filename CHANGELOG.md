@@ -3,6 +3,16 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.1.0] - 2026-12-31
+
+### Added
+- **`in` and `not in` membership operators across all 3 backends**
+  (`parser.pn`, `checker.pn`, `codegen_full.pn`, `jsgen.pn`, `vm.pn`): works on
+  arrays, dicts, and strings with natural comparison precedence
+  (`15 + 5 in nums`), returning `bool`.
+- **Tests:** `tests/test_v510.pn` and 3-backend membership parity check in
+  `bin/pano-test`.
+
 ## [5.0.0] - 2026-12-31
 
 ### Added

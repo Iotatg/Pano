@@ -1,0 +1,26 @@
+// tests/test_v510.pn — Pano v5.1.0 tests: `in` and `not in` membership operators.
+
+import { new_suite, assert_true, report } from "../std/test"
+
+let s = new_suite("pano-v5.1.0")
+
+let nums = [10, 20, 30]
+let user = {"name": "Ada", "role": "admin"}
+let msg = "Pano v5.1.0 is fast"
+
+assert_true(s, "in array hit", 20 in nums)
+assert_true(s, "in array miss", not (99 in nums))
+assert_true(s, "not in array hit", 99 not in nums)
+assert_true(s, "not in array miss", not (10 not in nums))
+
+assert_true(s, "in dict hit", "role" in user)
+assert_true(s, "not in dict hit", "email" not in user)
+
+assert_true(s, "in string hit", "v5.1" in msg)
+assert_true(s, "not in string hit", "slow" not in msg)
+
+// Precedence: arithmetic binds tighter than `in`
+assert_true(s, "in precedence with add", 15 + 5 in nums)
+assert_true(s, "in combined with and", "name" in user and 30 in nums and 40 not in nums)
+
+report(s)

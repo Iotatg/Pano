@@ -668,7 +668,7 @@ fn check_expr(c: any, e: any) -> string {
         if (op == "/" or op == "div") and (lt == "float" or rt == "float") {
             e["div_float"] = true
         }
-        if op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or" {
+        if op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or" or op == "in" or op == "not_in" {
             return "bool"
         }
         if op == "+" {

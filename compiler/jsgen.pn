@@ -270,6 +270,8 @@ fn js_emit_expr(state: any, e: any) -> string {
         if op == "<=" { return "(__pano.cmp(" + l + ", " + r + ") <= 0)" }
         if op == ">" { return "(__pano.cmp(" + l + ", " + r + ") > 0)" }
         if op == ">=" { return "(__pano.cmp(" + l + ", " + r + ") >= 0)" }
+        if op == "in" { return "__pano.method(" + r + ", \"has\", [" + l + "])" }
+        if op == "not_in" { return "(!__pano.method(" + r + ", \"has\", [" + l + "]))" }
         return "null"
     }
     if k == "Index" {

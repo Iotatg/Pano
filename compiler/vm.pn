@@ -226,6 +226,8 @@ fn eval_expr(rt: any, e: any) -> any {
         if op == "<=" { return l <= r }
         if op == ">" { return l > r }
         if op == ">=" { return l >= r }
+        if op == "in" { return r.has(l) }
+        if op == "not_in" { return not r.has(l) }
     }
     if k == "Index" {
         return eval_expr(rt, e["obj"])[eval_expr(rt, e["idx"])]
