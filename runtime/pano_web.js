@@ -267,7 +267,7 @@
     gl: null, canvas: null, width: 0, height: 0, title: "Pano 3D",
     shaders: [], programs: [], uniforms: [], attribs: [], buffers: [],
     textures: [], framebuffers: [], renderbuffers: [],
-    currentProgram: null, enabledAttribs: [], errorHooks: false,
+    currentProgram: null, enabledAttribs: [], errorHooks: false, autoResize: false, resizeHooked: false,
     frames: 0, startMs: 0, lastMs: 0, fps: 0, animating: false,
     keys: {}, mouseX: 0, mouseY: 0, mouseDX: 0, mouseDY: 0, mouseDown: false, wheelDelta: 0,
     dragX: 0, dragY: 0, logLine: ""
@@ -507,6 +507,19 @@
     gl.vertexAttribPointer(loc, Math.max(1, num(size)), gl.FLOAT, false, 0, 0);
     return null;
   }
+  function installAutoResize() {
+    if (G.resizeHooked || typeof window === "undefined") return;
+    G.resizeHooked = true;
+    window.addEventListener("resize", function () {
+      if (!G.autoResize || !G.gl) return;
+      var dpr = Math.min((typeof devicePixelRatio !== "undefined" ? devicePixelRatio : 1), 2);
+      var cw = Math.max(1, Math.floor(window.innerWidth * dpr));
+      var ch = Math.max(1, Math.floor(window.innerHeight * dpr));
+      G.width = cw; G.height = ch;
+      if (G.canvas) { G.canvas.width = cw; G.canvas.height = ch; G.canvas.style.objectFit = "fill"; }
+      G.gl.viewport(0, 0, cw, ch);
+    });
+  }
   function glDisableAttrib(locId) {
     var gl = G.gl; if (!gl) return null;
     var loc = G.attribs[num(locId)];
@@ -521,6 +534,31 @@
     var idx = num(id);
     var b = idx >= 0 && idx < G.buffers.length ? G.buffers[idx] : null;
     if (b && b.buf) { gl.deleteBuffer(b.buf); G.buffers[idx] = null; }
+    return null;
+  }
+  function glDeleteShader(id) {
+    var gl = G.gl; if (!gl) return null;
+    var idx = num(id);
+    var s = idx >= 0 && idx < G.shaders.length ? G.shaders[idx] : null;
+    if (s) { gl.deleteShader(s); G.shaders[idx] = null; }
+    return null;
+  }
+  function glDeleteProgram(id) {
+    var gl = G.gl; if (!gl) return null;
+    var idx = num(id);
+    var p = idx >= 0 && idx < G.programs.length ? G.programs[idx] : null;
+    if (p) {
+      if (G.currentProgram === p) G.currentProgram = null;
+      gl.deleteProgram(p);
+      G.programs[idx] = null;
+    }
+    return null;
+  }
+  function glAttribDivisor(locId, div) {
+    var gl = G.gl; if (!gl) return null;
+    var loc = G.attribs[num(locId)];
+    if (typeof loc !== "number" || loc < 0) return null;
+    gl.vertexAttribDivisor(loc, Math.max(0, Math.floor(num(div))));
     return null;
   }
   function glTextureRgba(w, h, pixels) {
@@ -706,6 +744,8 @@
     }
     if (name === "webgl_clear_color") { gl.clearColor(num(args[0]), num(args[1]), num(args[2]), num(args[3])); return null; }
     if (name === "webgl_clear_depth") { gl.clearDepth(num(args[0])); return null; }
+    if (name === "webgl_clear_stencil") { gl.clearStencil(Math.floor(num(args[0]))); return null; }
+    if (name === "webgl_auto_resize") { G.autoResize = truthy(args[0]); installAutoResize(); return null; }
     if (name === "webgl_clear") { gl.clear(num(args[0])); return null; }
     if (name === "webgl_enable") { gl.enable(num(args[0])); return null; }
     if (name === "webgl_disable") { gl.disable(num(args[0])); return null; }
@@ -735,8 +775,11 @@
     if (name === "webgl_index_buffer") return glIndexBuffer(args[0]);
     if (name === "webgl_bind_index_buffer") return glBindIndex(args[0]);
     if (name === "webgl_bind_attrib") return glBindAttrib(args[0], args[1], args[2]);
+    if (name === "webgl_attrib_divisor") return glAttribDivisor(args[0], args[1]);
     if (name === "webgl_disable_attrib") return glDisableAttrib(args[0]);
     if (name === "webgl_delete_buffer") return glDeleteBuffer(args[0]);
+    if (name === "webgl_delete_shader") return glDeleteShader(args[0]);
+    if (name === "webgl_delete_program") return glDeleteProgram(args[0]);
     if (name === "webgl_texture_rgba") return glTextureRgba(args[0], args[1], args[2]);
     if (name === "webgl_texture_empty") return glTextureEmpty(args[0], args[1]);
     if (name === "webgl_texture_params") return glTextureParams(args[0], args[1], args[2], args[3], args[4]);
@@ -747,7 +790,9 @@
     if (name === "webgl_read_pixel") return glReadPixel(args[0], args[1]);
     if (name === "webgl_scissor") { gl.scissor(Math.floor(num(args[0])), Math.floor(num(args[1])), Math.max(0, Math.floor(num(args[2]))), Math.max(0, Math.floor(num(args[3])))); return null; }
     if (name === "webgl_draw_arrays") { gl.drawArrays(num(args[0]), num(args[1]), num(args[2])); return null; }
+    if (name === "webgl_draw_arrays_instanced") { gl.drawArraysInstanced(num(args[0]), num(args[1]), num(args[2]), Math.max(0, Math.floor(num(args[3])))); return null; }
     if (name === "webgl_draw_elements") { gl.drawElements(num(args[0]), num(args[1]), gl.UNSIGNED_INT, 0); return null; }
+    if (name === "webgl_draw_elements_instanced") { gl.drawElementsInstanced(num(args[0]), num(args[1]), gl.UNSIGNED_INT, 0, Math.max(0, Math.floor(num(args[2])))); return null; }
     throw new Error("unknown webgl builtin: " + name);
   }
 

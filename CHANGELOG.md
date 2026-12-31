@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.17.0] - 2026-12-31
+
+### Added
+- **WebGL2 instanced rendering, auto-resize & resource cleanup (`runtime/pano_web.js`, `compiler/checker.pn`):**
+  Added `webgl_attrib_divisor`, `webgl_draw_arrays_instanced`,
+  `webgl_draw_elements_instanced`, `webgl_auto_resize`, `webgl_clear_stencil`,
+  `webgl_delete_shader`, and `webgl_delete_program`.
+- **Instanced mesh renderer (`std/gl3d.pn`):** added `instanced_vertex_src`,
+  `instanced_fragment_src`, `instanced_init`, and `instanced_draw` (resets
+  instance divisors to `0` after drawing to keep subsequent shaders clean).
+- **Showcase (`examples/webgl_instanced.pn`):** 120 orbiting lit cubes rendered
+  in one instanced draw call around a glowing sphere, tested in headless Chrome
+  (`glErr=0`).
+
 ## [1.16.0] - 2026-12-31
 
 ### Added

@@ -840,6 +840,25 @@ EOF
         fail "pano web examples/webgl_terrain.pn build" "$(cat /tmp/pano_t_ter.log 2>/dev/null)"
     fi
     rm -f "$ter_html" "$ter_probe" /tmp/pano_t_ter.log /tmp/pano_t_ter_dom.html /tmp/pano_t_ter_chrome.log
+
+    ins_html="/tmp/pano_t_webgl_ins.html"
+    ins_probe="/tmp/pano_t_webgl_ins_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_instanced.pn" -o "$ins_html" >/tmp/pano_t_ins.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(0.7,0.016);var err=document.getElementById("pano-error");document.body.dataset.panoInsProbe=(!err||!err.textContent)?"ok":"err:"+err.textContent;}catch(e){document.body.dataset.panoInsProbe="exc:"+e}</script></body>#' "$ins_html" > "$ins_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$ins_probe" >/tmp/pano_t_ins_dom.html 2>/tmp/pano_t_ins_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_ins_dom.html \
+            && grep -q 'data-pano-ins-probe="ok"' /tmp/pano_t_ins_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_ins_dom.html; then
+            pass "headless Chrome WebGL2 instanced rendering (120 cubes, glErr=0)"
+        else
+            fail "headless Chrome WebGL2 instanced rendering" "$(grep -oE 'data-pano-ins-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_ins_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_instanced.pn build" "$(cat /tmp/pano_t_ins.log 2>/dev/null)"
+    fi
+    rm -f "$ins_html" "$ins_probe" /tmp/pano_t_ins.log /tmp/pano_t_ins_dom.html /tmp/pano_t_ins_chrome.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

@@ -1536,3 +1536,98 @@ export fn terrain_draw(tr: any, gpu: any, model: array, view: array, proj: array
     webgl_draw_elements(GL_TRIANGLES, gpu["count"])
     return null
 }
+
+// ---------- Instanced lit mesh renderer (one draw call for N objects) ----------
+
+export fn instanced_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 a_pos;",
+        "in vec3 a_norm;",
+        "in vec3 a_offset;",
+        "in vec3 a_color;",
+        "in float a_scale;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "out vec3 v_world;",
+        "out vec3 v_normal;",
+        "out vec3 v_color;",
+        "void main() {",
+        "  vec3 wpos = a_pos * a_scale + a_offset;",
+        "  v_world = wpos;",
+        "  v_normal = a_norm;",
+        "  v_color = a_color;",
+        "  gl_Position = u_proj * u_view * vec4(wpos, 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn instanced_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_normal;",
+        "in vec3 v_color;",
+        "out vec4 frag;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_light_pos;",
+        "void main() {",
+        "  vec3 n = normalize(v_normal);",
+        "  vec3 l = normalize(u_light_pos - v_world);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 h = normalize(l + v);",
+        "  float diff = max(dot(n, l), 0.0);",
+        "  float spec = pow(max(dot(n, h), 0.0), 48.0) * 0.55;",
+        "  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4) * 0.3;",
+        "  vec3 col = v_color * (0.2 + diff * 0.95) + vec3(spec) + v_color * rim;",
+        "  col = col / (col + vec3(1.0));",
+        "  frag = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn instanced_init() -> any {
+    let vs = webgl_shader(GL_VERTEX_SHADER, instanced_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, instanced_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "a_offset": webgl_attrib(prog, "a_offset"),
+        "a_color": webgl_attrib(prog, "a_color"),
+        "a_scale": webgl_attrib(prog, "a_scale"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_light_pos": webgl_uniform(prog, "u_light_pos")
+    }
+}
+
+export fn instanced_draw(ins: any, gpu: any, offsets_buf: int, colors_buf: int, scales_buf: int, instances: int, view: array, proj: array, eye: array, light_pos: array) -> any {
+    webgl_use_program(ins["program"])
+    webgl_uniform_matrix4(ins["u_view"], view)
+    webgl_uniform_matrix4(ins["u_proj"], proj)
+    webgl_uniform3f(ins["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(ins["u_light_pos"], light_pos[0], light_pos[1], light_pos[2])
+    webgl_bind_attrib(ins["a_pos"], gpu["pos"], 3)
+    webgl_attrib_divisor(ins["a_pos"], 0)
+    webgl_bind_attrib(ins["a_norm"], gpu["norm"], 3)
+    webgl_attrib_divisor(ins["a_norm"], 0)
+    webgl_bind_attrib(ins["a_offset"], offsets_buf, 3)
+    webgl_attrib_divisor(ins["a_offset"], 1)
+    webgl_bind_attrib(ins["a_color"], colors_buf, 3)
+    webgl_attrib_divisor(ins["a_color"], 1)
+    webgl_bind_attrib(ins["a_scale"], scales_buf, 1)
+    webgl_attrib_divisor(ins["a_scale"], 1)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements_instanced(GL_TRIANGLES, gpu["count"], instances)
+    webgl_attrib_divisor(ins["a_offset"], 0)
+    webgl_attrib_divisor(ins["a_color"], 0)
+    webgl_attrib_divisor(ins["a_scale"], 0)
+    return null
+}

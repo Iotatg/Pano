@@ -1,0 +1,95 @@
+// examples/webgl_instanced.pn — 120 orbiting cubes rendered in ONE instanced
+// WebGL2 draw call, plus sky dome and central glowing core.
+// Build: ./bin/pano web examples/webgl_instanced.pn -o /tmp/webgl_instanced.html
+
+import {
+    v3, m4_mul, m4_scale, m4_perspective, m4_look_at, camera_orbit,
+    mesh_cube, mesh_sphere,
+    render_init, render_upload, render_begin, render_draw,
+    sky_init, sky_draw, glow_init, glow_draw,
+    instanced_init, instanced_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — 120 Instanced Cubes", 960, 600)
+var g_sky = null
+var g_glow = null
+var g_ins = null
+var g_cube = null
+var g_core = null
+var g_count = 120
+var g_off_buf = -1
+var g_col_buf = -1
+var g_scl_buf = -1
+var g_yaw = 0.45
+var g_pitch = 0.32
+var g_dist = 15.5
+
+fn fill_offsets(t: float) -> array {
+    var out = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i)
+        let ring = float(i % 5)
+        let rad = 3.0 + fi * 0.068
+        let ang = fi * 2.399963229728653 + t * (0.24 + ring * 0.06)
+        let y = sin(t * 1.4 + fi * 0.37) * (0.85 + ring * 0.28)
+        out.push(cos(ang) * rad)
+        out.push(y)
+        out.push(sin(ang) * rad)
+        i = i + 1
+    }
+    return out
+}
+
+if g_r["ok"] {
+    webgl_auto_resize(true)
+    g_sky = sky_init()
+    g_glow = glow_init()
+    g_ins = instanced_init()
+    g_cube = render_upload(g_r, mesh_cube())
+    g_core = render_upload(g_r, mesh_sphere(1.0, 24, 16))
+    var cols = []
+    var scls = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i) / float(g_count)
+        cols.push(0.25 + 0.72 * sin(fi * 6.283185 + 0.0) * 0.5 + 0.36)
+        cols.push(0.25 + 0.72 * sin(fi * 6.283185 + 2.094) * 0.5 + 0.36)
+        cols.push(0.25 + 0.72 * sin(fi * 6.283185 + 4.188) * 0.5 + 0.36)
+        scls.push(0.24 + 0.14 * float(i % 3))
+        i = i + 1
+    }
+    g_off_buf = webgl_buffer_dynamic(fill_offsets(0.0))
+    g_col_buf = webgl_buffer(cols)
+    g_scl_buf = webgl_buffer(scls)
+    webgl_animate("frame")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let sx = webgl_canvas_width()
+    let sy = webgl_canvas_height()
+    if sx <= 0 or sy <= 0 { return null }
+    if webgl_mouse_down() {
+        g_yaw = g_yaw - webgl_mouse_dx() * 0.006
+        g_pitch = g_pitch - webgl_mouse_dy() * 0.006
+        if g_pitch < -1.2 { g_pitch = -1.2 }
+        if g_pitch > 1.2 { g_pitch = 1.2 }
+    }
+    let eye = camera_orbit(v3(0.0, 0.0, 0.0), g_yaw + t * 0.14, g_pitch, g_dist)
+    let view = m4_look_at(eye, v3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.92, float(sx) / float(sy), 0.1, 140.0)
+    let light_pos = v3(0.0, 6.0, 0.0)
+
+    let _bg = render_begin([0.03, 0.035, 0.06, 1.0], eye, light_pos)
+    let _sk = sky_draw(g_sky, [0.04, 0.06, 0.16], [0.16, 0.12, 0.24], [0.03, 0.03, 0.06])
+    let _rc = render_draw(g_r, g_core, m4_scale(1.15, 1.15, 1.15), view, proj, eye, light_pos, [0.98, 0.72, 0.28], 64.0)
+    let _gc = glow_draw(g_glow, g_core, m4_scale(1.75, 1.75, 1.75), view, proj, eye, [1.0, 0.56, 0.18], 0.55, 2.5, t)
+
+    webgl_buffer_update(g_off_buf, fill_offsets(t))
+    let _in = instanced_draw(g_ins, g_cube, g_off_buf, g_col_buf, g_scl_buf, g_count, view, proj, eye, light_pos)
+
+    let err = webgl_gl_error()
+    webgl_log("120 Instanced Cubes · 1 draw call · glErr=" + str(err))
+    return null
+}
