@@ -416,8 +416,8 @@
   }
   function glBindAttrib(locId, bufId, size) {
     var gl = G.gl; if (!gl) return null;
-    var loc = num(locId);
-    if (loc < 0) return null;
+    var loc = G.attribs[num(locId)];
+    if (typeof loc !== "number" || loc < 0) return null;
     var b = G.buffers[num(bufId)];
     if (!b) return null;
     gl.bindBuffer(gl.ARRAY_BUFFER, b.buf);

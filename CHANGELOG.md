@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.1] - 2026-12-31
+
+### Fixed
+- **WebGL attribute binding (`runtime/pano_web.js`):** `webgl_bind_attrib` now
+  resolves the Pano attribute handle through `G.attribs` before calling
+  `vertexAttribPointer`, instead of treating the handle table index as the GL
+  attribute location. Programs with multiple shaders or differing attribute
+  layouts no longer bind geometry to the wrong attributes.
+- **Regression test (`bin/pano-test`):** headless Chrome probe with two shader
+  programs and swapped attribute order verifies program-specific GL locations.
+
 ## [1.5.0] - 2026-12-31
 
 ### Added

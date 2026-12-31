@@ -413,6 +413,48 @@ if [ -n "$chrome_bin" ] && [ -s "$web_html" ]; then
         fail "headless Chrome WebGL2 renders and runs frame" "$(cat /tmp/pano_t_webgl_chrome.log 2>/dev/null | tail -5)"
     fi
     rm -f "$web_probe" /tmp/pano_t_webgl_dom.html /tmp/pano_t_webgl_chrome.log
+
+    attr_pn="/tmp/pano_t_attrib_probe.pn"
+    attr_html="/tmp/pano_t_attrib_probe.html"
+    cat >"$attr_pn" <<'EOF'
+let inited = webgl_init("attrib probe", 64, 64)
+let vs1 = webgl_shader(35633, "#version 300 es\nin vec2 a_pos;\nin vec2 a_norm;\nout vec2 v_uv;\nvoid main(){ v_uv = a_pos + a_norm; gl_Position = vec4(a_pos, 0.0, 1.0); }")
+let fs1 = webgl_shader(35632, "#version 300 es\nprecision mediump float;\nin vec2 v_uv;\nout vec4 o;\nvoid main(){ o = vec4(v_uv, 0.0, 1.0); }")
+let p1 = webgl_program(vs1, fs1)
+let a1p = webgl_attrib(p1, "a_pos")
+let a1n = webgl_attrib(p1, "a_norm")
+let vs2 = webgl_shader(35633, "#version 300 es\nin vec2 a_norm;\nin vec2 a_pos;\nout vec2 v_uv;\nvoid main(){ v_uv = a_pos + a_norm; gl_Position = vec4(a_pos, 0.0, 1.0); }")
+let fs2 = webgl_shader(35632, "#version 300 es\nprecision mediump float;\nin vec2 v_uv;\nout vec4 o;\nvoid main(){ o = vec4(v_uv, 0.0, 1.0); }")
+let p2 = webgl_program(vs2, fs2)
+let a2p = webgl_attrib(p2, "a_pos")
+let a2n = webgl_attrib(p2, "a_norm")
+let b1 = webgl_buffer([0.0, 0.0, 1.0, 0.0, 0.0, 1.0])
+let b2 = webgl_buffer([0.0, 1.0, 1.0, 1.0, 0.5, 0.0])
+if inited {
+    webgl_use_program(p2)
+    webgl_bind_attrib(a2p, b1, 2)
+    webgl_bind_attrib(a2n, b2, 2)
+    webgl_clear_color(0.0, 0.0, 0.0, 1.0)
+    webgl_clear(16384)
+    webgl_draw_arrays(4, 0, 3)
+}
+EOF
+    if "$PANO" web "$attr_pn" -o "$attr_html" >/tmp/pano_t_attrib.log 2>&1; then
+        sed -e 's#<script>#<script>window.__panoAttribCalls=[];if(window.WebGL2RenderingContext){var __o=WebGL2RenderingContext.prototype.vertexAttribPointer;WebGL2RenderingContext.prototype.vertexAttribPointer=function(i){window.__panoAttribCalls.push(i);return __o.apply(this,arguments);};}</script><script>#' \
+            -e 's#</body>#<script>try{var gl=document.getElementById("pano-canvas").getContext("webgl2");var pr=gl.getParameter(gl.CURRENT_PROGRAM);var lp=gl.getAttribLocation(pr,"a_pos");var ln=gl.getAttribLocation(pr,"a_norm");var cs=window.__panoAttribCalls||[];var ok=cs.length===2\&\&cs.indexOf(lp)>=0\&\&cs.indexOf(ln)>=0\&\&lp!==ln;document.body.dataset.panoAttribProbe=ok?"ok":"bad:"+cs.join(",")+":"+lp+","+ln;}catch(e){document.body.dataset.panoAttribProbe="err:"+e;}</script></body>#' \
+            "$attr_html" > /tmp/pano_t_attrib_checked.html
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=2000 --dump-dom "file:///tmp/pano_t_attrib_checked.html" >/tmp/pano_t_attrib_dom.html 2>/tmp/pano_t_attrib_chrome.log \
+            && grep -q 'data-pano-attrib-probe="ok"' /tmp/pano_t_attrib_dom.html; then
+            pass "WebGL attribute handles resolve to program-specific GL locations"
+        else
+            fail "WebGL attribute handles resolve to program-specific GL locations" "$(grep -o 'data-pano-attrib-probe="[^"]*"' /tmp/pano_t_attrib_dom.html 2>/dev/null || cat /tmp/pano_t_attrib_chrome.log 2>/dev/null | tail -3)"
+        fi
+    else
+        fail "WebGL attribute probe build" "$(cat /tmp/pano_t_attrib.log 2>/dev/null)"
+    fi
+    rm -f "$attr_pn" "$attr_html" /tmp/pano_t_attrib_checked.html /tmp/pano_t_attrib_dom.html /tmp/pano_t_attrib_chrome.log /tmp/pano_t_attrib.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi
