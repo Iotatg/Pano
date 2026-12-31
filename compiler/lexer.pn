@@ -4,13 +4,13 @@ import { make_token, is_keyword } from "./token"
 import { report_error } from "./diagnostics"
 
 fn slice_ascii(raw: any, start: int, end: int) -> string {
-    var out = ""
+    var buf = []
     var i = start
     while i < end {
-        out = out + chr(raw[i])
+        buf.push(raw[i])
         i = i + 1
     }
-    return out
+    return utf8_string(buf)
 }
 
 export fn tokenize(ctx: any) -> any {
@@ -86,6 +86,7 @@ export fn tokenize(ctx: any) -> any {
                     if nx == 110 { buf.push(10) }
                     else if nx == 116 { buf.push(9) }
                     else if nx == 114 { buf.push(13) }
+                    else if nx == 48 { buf.push(0) }
                     else if nx == 92 { buf.push(92) }
                     else if nx == 34 { buf.push(34) }
                     else { buf.push(nx) }
@@ -130,6 +131,19 @@ export fn tokenize(ctx: any) -> any {
                 while i < n and raw[i] >= 48 and raw[i] <= 57 {
                     i = i + 1
                     col = col + 1
+                }
+            }
+            if i < n and (raw[i] == 101 or raw[i] == 69) {
+                var ei = i + 1
+                if ei < n and (raw[ei] == 43 or raw[ei] == 45) { ei = ei + 1 }
+                if ei < n and raw[ei] >= 48 and raw[ei] <= 57 {
+                    is_float = true
+                    col = col + (ei - i)
+                    i = ei
+                    while i < n and raw[i] >= 48 and raw[i] <= 57 {
+                        i = i + 1
+                        col = col + 1
+                    }
                 }
             }
             let text = slice_ascii(raw, start, i)

@@ -3,6 +3,40 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.9.0] - 2026-12-31
+
+### Performance
+- **Single-allocation `PStr` & empty-string singleton (`compiler/runtime_c.pn`):**
+  `pn_str_n` now allocates header and string bytes in one contiguous `malloc`,
+  reuses a static singleton for `""`, and `pn_add` writes concatenated strings
+  directly into one allocation (eliminating 2 extra mallocs + 1 copy + free per
+  concat).
+- **O(1) hashed `PDict` (`compiler/runtime_c.pn`):** dicts lazily build an
+  open-addressed hash table at 12+ entries (zero overhead for small AST node
+  dicts), using canonical numeric hashing so `1` and `1.0` match across lookups.
+- **Inlined `PVal` constructors/truthiness (`compiler/runtime_c.pn`):** marked
+  `pn_null`, `pn_bool`, `pn_int`, `pn_float`, and `pn_truthy` as `static inline`.
+- **Single-allocation identifier/number slicing (`compiler/lexer.pn`):**
+  `slice_ascii` now uses a byte array + `utf8_string` instead of per-character
+  string concatenation.
+- **Measured batch-check & CLI speedups:** `compiler/*.pn` (17 files) dropped
+  from ~167 ms to ~100 ms (**1.66× faster**); `std/*.pn` (121 files) dropped
+  from ~262 ms to ~163 ms (**1.61× faster**); single-file `pano check` dropped
+  from `1.73 ms` to **`1.07 ms`** (**19.3× faster** than `rustc --emit=metadata`).
+
+### Added
+- **Scientific notation float literals & `\0` string escape (`compiler/lexer.pn`):**
+  supports `1e-3`, `1.5e2`, `2E+4`, and `\0`.
+
+### Fixed
+- **Embedded `\0` byte string literals (`compiler/codegen_full.pn`, `compiler/runtime_c.pn`):**
+  `codegen_full.pn` now emits `pn_str_n(..., byte_len)` for literals containing
+  `\0` (preventing `strlen()` truncation), and `pn_index_of` uses a length-aware
+  byte search instead of `strstr`.
+- **Full UTF-8 `chr()` in C11 runtime (`compiler/runtime_c.pn`):** `pn_chr`
+  now encodes code points `0..0x10FFFF` as 1–4 UTF-8 bytes instead of truncating
+  to `c & 0xFF`.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added

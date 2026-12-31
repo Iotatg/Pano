@@ -143,7 +143,19 @@ fn emit_full_expr(state: any, e: any) -> string {
     }
     if k == "Int" { return "pn_int(" + str(e["v"]) + "LL)" }
     if k == "Float" { return "pn_float(" + str(e["v"]) + ")" }
-    if k == "Str" { return "pn_str(\"" + c_str_escape(e["v"]) + "\")" }
+    if k == "Str" {
+        let sv = e["v"]
+        let sbytes = utf8_bytes(sv)
+        if len(sbytes) == 0 { return "pn_str(\"\")" }
+        var has_nul = false
+        var bi = 0
+        while bi < len(sbytes) {
+            if sbytes[bi] == 0 { has_nul = true; break }
+            bi = bi + 1
+        }
+        if has_nul { return "pn_str_n(\"" + c_str_escape(sv) + "\", " + str(len(sbytes)) + ")" }
+        return "pn_str(\"" + c_str_escape(sv) + "\")"
+    }
     if k == "Ident" { return c_var(e["name"]) }
     if k == "Array" {
         let items = e["items"]

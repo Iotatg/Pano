@@ -287,6 +287,37 @@ else
 fi
 rm -f "$vm_pn"
 
+rt_pn="$(mktemp /tmp/pano_rt_XXXXXX.pn)"
+cat >"$rt_pn" <<'EOF'
+var d = {}
+var i = 0
+while i < 200 {
+    d["k" + str(i)] = i * 3
+    i = i + 1
+}
+d[1] = "int_one"
+d[2.0] = "two"
+assert(d["k0"] == 0)
+assert(d["k123"] == 369)
+assert(d["k199"] == 597)
+assert(d[1.0] == "int_one")
+assert(d[2] == "two")
+assert(d.has("k50"))
+assert(not d.has("k999"))
+assert(len(chr(945)) == 1 and len(utf8_bytes(chr(945))) == 2)
+assert(len(chr(8212)) == 1 and len(utf8_bytes(chr(8212))) == 3)
+assert(len(chr(128512)) == 1 and len(utf8_bytes(chr(128512))) == 4)
+assert(1e-3 > 0.0009 and 1e-3 < 0.0011)
+assert(1.5e2 == 150.0)
+print("rt_ok")
+EOF
+if [ "$("$PANO" test "$rt_pn" 2>&1 | grep -c 'PASS')" -ge 1 ]; then
+    pass "runtime_c PDict hash, int/float key eq, UTF-8 chr, sci floats"
+else
+    fail "runtime_c PDict hash / UTF-8 chr / sci floats" "$("$PANO" test "$rt_pn" 2>&1 || true)"
+fi
+rm -f "$rt_pn"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
     for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn"; do
