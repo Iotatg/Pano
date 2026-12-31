@@ -1,0 +1,56 @@
+// std/color.pn — ANSI terminal color styling and escape-sequence stripping.
+
+export fn color_wrap(text: string, code: string) -> string {
+    if len(code) == 0 { return text }
+    let esc = chr(27)
+    return esc + "[" + code + "m" + text + esc + "[0m"
+}
+
+export fn color_red(text: string) -> string {
+    return color_wrap(text, "31")
+}
+
+export fn color_green(text: string) -> string {
+    return color_wrap(text, "32")
+}
+
+export fn color_yellow(text: string) -> string {
+    return color_wrap(text, "33")
+}
+
+export fn color_cyan(text: string) -> string {
+    return color_wrap(text, "36")
+}
+
+export fn color_bold(text: string) -> string {
+    return color_wrap(text, "1")
+}
+
+export fn color_dim(text: string) -> string {
+    return color_wrap(text, "2")
+}
+
+export fn color_strip(text: string) -> string {
+    let raw = utf8_bytes(text)
+    let n = len(raw)
+    var out = []
+    var i = 0
+    while i < n {
+        if raw[i] == 27 and i + 1 < n and raw[i + 1] == 91 {
+            i = i + 2
+            while i < n and raw[i] >= 48 and raw[i] <= 63 {
+                i = i + 1
+            }
+            while i < n and raw[i] >= 32 and raw[i] <= 47 {
+                i = i + 1
+            }
+            if i < n and raw[i] >= 64 and raw[i] <= 126 {
+                i = i + 1
+            }
+            continue
+        }
+        out.push(raw[i])
+        i = i + 1
+    }
+    return utf8_string(out)
+}

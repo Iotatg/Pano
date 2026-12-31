@@ -1,0 +1,186 @@
+// std/mime.pn — Pure-Pano multipart/form-data encoder and decoder.
+
+fn mime_escape_param(value: string) -> string {
+    var s = replace(value, "\r", "")
+    s = replace(s, "\n", "")
+    s = replace(s, "\\", "\\\\")
+    s = replace(s, "\"", "\\\"")
+    return s
+}
+
+fn mime_unescape_param(value: string) -> string {
+    var out = ""
+    let n = len(value)
+    var i = 0
+    while i < n {
+        if value[i] == "\\" and i + 1 < n {
+            out = out + value[i + 1]
+            i += 2
+        } else {
+            out = out + value[i]
+            i++
+        }
+    }
+    return out
+}
+
+fn mime_extract_name(headers: string) -> string {
+    let lines = headers.split("\n")
+    var i = 0
+    while i < len(lines) {
+        let line = trim(lines[i])
+        let colon = index_of(line, ":")
+        if colon > 0 {
+            let hname = lower(trim(substring(line, 0, colon)))
+            if hname == "content-disposition" {
+                let hval = substring(line, colon + 1, len(line))
+                let hlen = len(hval)
+                var p = 0
+                while p < hlen {
+                    while p < hlen and (hval[p] == " " or hval[p] == "\t" or hval[p] == ";") {
+                        p++
+                    }
+                    let key_start = p
+                    while p < hlen and hval[p] != "=" and hval[p] != ";" {
+                        p++
+                    }
+                    let key = lower(trim(substring(hval, key_start, p)))
+                    if p >= hlen or hval[p] == ";" {
+                        continue
+                    }
+                    p++
+                    while p < hlen and (hval[p] == " " or hval[p] == "\t") {
+                        p++
+                    }
+                    var val = ""
+                    if p < hlen and hval[p] == "\"" {
+                        p++
+                        var raw = ""
+                        while p < hlen {
+                            let ch = hval[p]
+                            if ch == "\\" and p + 1 < hlen {
+                                raw = raw + ch + hval[p + 1]
+                                p += 2
+                                continue
+                            }
+                            if ch == "\"" {
+                                p++
+                                break
+                            }
+                            raw = raw + ch
+                            p++
+                        }
+                        val = mime_unescape_param(raw)
+                        while p < hlen and hval[p] != ";" {
+                            p++
+                        }
+                    } else {
+                        let vstart = p
+                        while p < hlen and hval[p] != ";" {
+                            p++
+                        }
+                        val = trim(substring(hval, vstart, p))
+                    }
+                    if key == "name" {
+                        return val
+                    }
+                }
+            }
+        }
+        i++
+    }
+    return ""
+}
+
+fn mime_encode_part(boundary: string, name: string, value: string, filename: string, content_type: string) -> string {
+    var out = "--" + boundary + "\r\n"
+    out = out + "Content-Disposition: form-data; name=\"" + mime_escape_param(name) + "\""
+    if len(filename) > 0 {
+        out = out + "; filename=\"" + mime_escape_param(filename) + "\""
+    }
+    out = out + "\r\n"
+    if len(content_type) > 0 {
+        let ct = replace(replace(content_type, "\r", ""), "\n", "")
+        out = out + "Content-Type: " + ct + "\r\n"
+    }
+    out = out + "\r\n" + value + "\r\n"
+    return out
+}
+
+export fn multipart_encode(boundary: string, fields: any) -> string {
+    if len(boundary) == 0 {
+        throw "multipart_encode: empty boundary"
+    }
+    var out = ""
+    let kind = type_of(fields)
+    if kind == "dict" {
+        for k in fields {
+            out = out + mime_encode_part(boundary, str(k), str(fields[k]), "", "")
+        }
+    } else if kind == "array" {
+        var i = 0
+        while i < len(fields) {
+            let item = fields[i]
+            var fname = ""
+            var ctype = ""
+            if item.has("filename") and item["filename"] != null {
+                fname = str(item["filename"])
+            }
+            if item.has("content_type") and item["content_type"] != null {
+                ctype = str(item["content_type"])
+            }
+            out = out + mime_encode_part(boundary, str(item["name"]), str(item["value"]), fname, ctype)
+            i++
+        }
+    } else {
+        throw "multipart_encode: fields must be dict or list"
+    }
+    out = out + "--" + boundary + "--\r\n"
+    return out
+}
+
+export fn multipart_parse(boundary: string, body: string) -> any {
+    if len(boundary) == 0 {
+        throw "multipart_parse: empty boundary"
+    }
+    var out = {}
+    let delim = "--" + boundary
+    let parts = body.split(delim)
+    var i = 1
+    while i < len(parts) {
+        var part = parts[i]
+        if starts_with(part, "--") {
+            break
+        }
+        if starts_with(part, "\r\n") {
+            part = substring(part, 2, len(part))
+        } else if starts_with(part, "\n") {
+            part = substring(part, 1, len(part))
+        }
+        if ends_with(part, "\r\n") {
+            part = substring(part, 0, len(part) - 2)
+        } else if ends_with(part, "\n") {
+            part = substring(part, 0, len(part) - 1)
+        }
+
+        var sep = index_of(part, "\r\n\r\n")
+        var sep_len = 4
+        if sep < 0 {
+            sep = index_of(part, "\n\n")
+            sep_len = 2
+        }
+        if sep < 0 {
+            i++
+            continue
+        }
+
+        let headers = substring(part, 0, sep)
+        let value = substring(part, sep + sep_len, len(part))
+        let name = mime_extract_name(headers)
+        if len(name) > 0 {
+            out[name] = value
+        }
+        i++
+    }
+    return out
+}

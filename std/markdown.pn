@@ -1,0 +1,139 @@
+// std/markdown.pn — Pure-Pano Markdown subset to HTML converter.
+// Supports #..### headings, "- " bullet lists, `inline code`, **bold**,
+// fenced code blocks, and paragraphs.
+
+fn md_escape_html(text: string) -> string {
+    var out = replace(text, "&", "&amp;")
+    out = replace(out, "<", "&lt;")
+    out = replace(out, ">", "&gt;")
+    return out
+}
+
+fn md_split_lines(source: string) -> any {
+    if len(source) == 0 { return [] }
+    var normalized = replace(source, "\r\n", "\n")
+    normalized = replace(normalized, "\r", "\n")
+    return split(normalized, "\n")
+}
+
+fn md_heading_level(line: string) -> int {
+    let n = len(line)
+    var level = 0
+    while level < n and level < 3 and line[level] == "#" {
+        level = level + 1
+    }
+    if level > 0 and level < n and line[level] == " " {
+        return level
+    }
+    return 0
+}
+
+fn md_render_inline(text: string) -> string {
+    let n = len(text)
+    var out = ""
+    var i = 0
+    var in_bold = false
+    while i < n {
+        if text[i] == "`" {
+            var end = i + 1
+            while end < n and text[end] != "`" {
+                end = end + 1
+            }
+            if end < n {
+                out = out + "<code>" + md_escape_html(substring(text, i + 1, end)) + "</code>"
+                i = end + 1
+                continue
+            }
+        }
+        if text[i] == "*" and i + 1 < n and text[i + 1] == "*" {
+            if in_bold {
+                out = out + "</strong>"
+                in_bold = false
+            } else {
+                out = out + "<strong>"
+                in_bold = true
+            }
+            i = i + 2
+            continue
+        }
+        out = out + md_escape_html(text[i])
+        i = i + 1
+    }
+    if in_bold {
+        out = out + "</strong>"
+    }
+    return out
+}
+
+export fn md_to_html(source: string) -> string {
+    let lines = md_split_lines(source)
+    let n = len(lines)
+    var blocks = []
+    var i = 0
+
+    while i < n {
+        let line = lines[i]
+        let trimmed = trim(line)
+
+        if len(trimmed) == 0 {
+            i = i + 1
+            continue
+        }
+
+        if starts_with(trimmed, "```") {
+            let lang = trim(substring(trimmed, 3, len(trimmed)))
+            var code_lines = []
+            i = i + 1
+            while i < n {
+                if starts_with(trim(lines[i]), "```") {
+                    i = i + 1
+                    break
+                }
+                code_lines.push(md_escape_html(lines[i]))
+                i = i + 1
+            }
+            let body = code_lines.join("\n")
+            if len(lang) > 0 {
+                blocks.push("<pre><code class=\"language-" + md_escape_html(lang) + "\">" + body + "</code></pre>")
+            } else {
+                blocks.push("<pre><code>" + body + "</code></pre>")
+            }
+            continue
+        }
+
+        let hlevel = md_heading_level(line)
+        if hlevel > 0 {
+            let tag = "h" + str(hlevel)
+            let content = trim(substring(line, hlevel + 1, len(line)))
+            blocks.push("<" + tag + ">" + md_render_inline(content) + "</" + tag + ">")
+            i = i + 1
+            continue
+        }
+
+        if starts_with(line, "- ") {
+            var items = []
+            while i < n and starts_with(lines[i], "- ") {
+                let item_text = substring(lines[i], 2, len(lines[i]))
+                items.push("<li>" + md_render_inline(item_text) + "</li>")
+                i = i + 1
+            }
+            blocks.push("<ul>\n" + items.join("\n") + "\n</ul>")
+            continue
+        }
+
+        var para_lines = []
+        while i < n {
+            let cur = lines[i]
+            let cur_trimmed = trim(cur)
+            if len(cur_trimmed) == 0 { break }
+            if starts_with(cur_trimmed, "```") { break }
+            if md_heading_level(cur) > 0 { break }
+            if starts_with(cur, "- ") { break }
+            para_lines.push(cur_trimmed)
+            i = i + 1
+        }
+        blocks.push("<p>" + md_render_inline(para_lines.join(" ")) + "</p>")
+    }
+
+    return blocks.join("\n")
+}

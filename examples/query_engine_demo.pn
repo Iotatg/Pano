@@ -1,0 +1,338 @@
+// examples/query_engine_demo.pn — In-memory relational table query engine in pure Pano.
+// Supports table creation, inserts, predicate filtering, sorting, projection,
+// count/sum aggregation, and formatted table output.
+
+fn repeat_char(ch: string, count: int) -> string {
+    var out = ""
+    var i = 0
+    while i < count {
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn pad_left(text: string, width: int) -> string {
+    let needed = width - len(text)
+    if needed <= 0 {
+        return text
+    }
+    return repeat_char(" ", needed) + text
+}
+
+fn pad_right(text: string, width: int) -> string {
+    let needed = width - len(text)
+    if needed <= 0 {
+        return text
+    }
+    return text + repeat_char(" ", needed)
+}
+
+fn is_numeric_value(val: any) -> bool {
+    let t = type_of(val)
+    return t == "int" or t == "float"
+}
+
+fn create_table(name: string, columns: any) -> any {
+    return {
+        "name": name,
+        "columns": columns,
+        "rows": [],
+    }
+}
+
+fn insert_row(table: any, row: any) {
+    let cols = table["columns"]
+    var normalized = {}
+    var i = 0
+    while i < len(cols) {
+        let col = cols[i]
+        if row.has(col) {
+            normalized[col] = row[col]
+        } else {
+            normalized[col] = null
+        }
+        i = i + 1
+    }
+    table["rows"].push(normalized)
+}
+
+fn pred_cmp(col: string, op: string, val: any) -> any {
+    return {"kind": "cmp", "col": col, "op": op, "val": val}
+}
+
+fn pred_and(left: any, right: any) -> any {
+    return {"kind": "and", "left": left, "right": right}
+}
+
+fn pred_or(left: any, right: any) -> any {
+    return {"kind": "or", "left": left, "right": right}
+}
+
+fn pred_not(inner: any) -> any {
+    return {"kind": "not", "inner": inner}
+}
+
+fn eval_predicate(row: any, pred: any) -> bool {
+    let kind = pred["kind"]
+    if kind == "and" {
+        return eval_predicate(row, pred["left"]) and eval_predicate(row, pred["right"])
+    }
+    if kind == "or" {
+        return eval_predicate(row, pred["left"]) or eval_predicate(row, pred["right"])
+    }
+    if kind == "not" {
+        return not eval_predicate(row, pred["inner"])
+    }
+    let col = pred["col"]
+    if not row.has(col) {
+        return false
+    }
+    let cell = row[col]
+    let op = pred["op"]
+    let target = pred["val"]
+    if op == "==" { return cell == target }
+    if op == "!=" { return cell != target }
+    if op == "<" { return cell < target }
+    if op == "<=" { return cell <= target }
+    if op == ">" { return cell > target }
+    if op == ">=" { return cell >= target }
+    if op == "contains" {
+        if type_of(cell) != "string" or type_of(target) != "string" {
+            return false
+        }
+        return index_of(lower(cell), lower(target)) >= 0
+    }
+    throw "unknown predicate operator: " + op
+}
+
+fn filter_rows(rows: any, pred: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(rows) {
+        if eval_predicate(rows[i], pred) {
+            out.push(rows[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn compare_values(a: any, b: any) -> int {
+    if a == b {
+        return 0
+    }
+    if a < b {
+        return -1
+    }
+    return 1
+}
+
+fn sort_rows(rows: any, col: string, descending: bool) -> any {
+    var sorted = []
+    var i = 0
+    while i < len(rows) {
+        sorted.push(rows[i])
+        i = i + 1
+    }
+
+    // Stable insertion sort on the requested column.
+    var j = 1
+    while j < len(sorted) {
+        let key_row = sorted[j]
+        let key_val = key_row[col]
+        var k = j - 1
+        while k >= 0 {
+            let cmp = compare_values(sorted[k][col], key_val)
+            var should_shift = false
+            if descending {
+                should_shift = cmp < 0
+            } else {
+                should_shift = cmp > 0
+            }
+            if should_shift {
+                sorted[k + 1] = sorted[k]
+                k = k - 1
+            } else {
+                break
+            }
+        }
+        sorted[k + 1] = key_row
+        j = j + 1
+    }
+    return sorted
+}
+
+fn project_rows(rows: any, columns: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(rows) {
+        let row = rows[i]
+        var projected = {}
+        var j = 0
+        while j < len(columns) {
+            let col = columns[j]
+            if row.has(col) {
+                projected[col] = row[col]
+            } else {
+                projected[col] = null
+            }
+            j = j + 1
+        }
+        out.push(projected)
+        i = i + 1
+    }
+    return out
+}
+
+fn agg_count(rows: any) -> int {
+    return len(rows)
+}
+
+fn agg_sum(rows: any, col: string) -> int {
+    var total = 0
+    var i = 0
+    while i < len(rows) {
+        let row = rows[i]
+        if row.has(col) and is_numeric_value(row[col]) {
+            total = total + row[col]
+        }
+        i = i + 1
+    }
+    return total
+}
+
+fn print_table(title: string, columns: any, rows: any) {
+    print("")
+    print(title)
+
+    var widths = []
+    var numeric_cols = []
+    var c = 0
+    while c < len(columns) {
+        let col = columns[c]
+        var w = len(col)
+        var all_num = len(rows) > 0
+        var r = 0
+        while r < len(rows) {
+            let val = rows[r][col]
+            let s = str(val)
+            if len(s) > w {
+                w = len(s)
+            }
+            if not is_numeric_value(val) {
+                all_num = false
+            }
+            r = r + 1
+        }
+        widths.push(w)
+        numeric_cols.push(all_num)
+        c = c + 1
+    }
+
+    var border_parts = []
+    var header_parts = []
+    c = 0
+    while c < len(columns) {
+        border_parts.push(repeat_char("-", widths[c] + 2))
+        header_parts.push(" " + pad_right(columns[c], widths[c]) + " ")
+        c = c + 1
+    }
+    let border = "+" + join(border_parts, "+") + "+"
+    print(border)
+    print("|" + join(header_parts, "|") + "|")
+    print(border)
+
+    var r = 0
+    while r < len(rows) {
+        var row_parts = []
+        c = 0
+        while c < len(columns) {
+            let col = columns[c]
+            let text = str(rows[r][col])
+            if numeric_cols[c] {
+                row_parts.push(" " + pad_left(text, widths[c]) + " ")
+            } else {
+                row_parts.push(" " + pad_right(text, widths[c]) + " ")
+            }
+            c = c + 1
+        }
+        print("|" + join(row_parts, "|") + "|")
+        r = r + 1
+    }
+    print(border)
+}
+
+fn main() {
+    print("=== Pano In-Memory Relational Query Engine Demo ===")
+
+    let employees = create_table("employees", ["id", "name", "dept", "role", "salary", "active"])
+    insert_row(employees, {"id": 101, "name": "Alice Chen", "dept": "Engineering", "role": "Staff Engineer", "salary": 185000, "active": true})
+    insert_row(employees, {"id": 102, "name": "Bob Patel", "dept": "Engineering", "role": "Senior Engineer", "salary": 152000, "active": true})
+    insert_row(employees, {"id": 103, "name": "Carol Diaz", "dept": "Sales", "role": "Account Exec", "salary": 118000, "active": true})
+    insert_row(employees, {"id": 104, "name": "David Kim", "dept": "Engineering", "role": "Backend Engineer", "salary": 136000, "active": false})
+    insert_row(employees, {"id": 105, "name": "Eva Nowak", "dept": "Product", "role": "Product Manager", "salary": 144000, "active": true})
+    insert_row(employees, {"id": 106, "name": "Frank Miller", "dept": "Sales", "role": "Sales Director", "salary": 168000, "active": true})
+    insert_row(employees, {"id": 107, "name": "Grace Lee", "dept": "Engineering", "role": "Systems Engineer", "salary": 162000, "active": true})
+
+    let all_rows = employees["rows"]
+    let total_count = agg_count(all_rows)
+    let total_payroll = agg_sum(all_rows, "salary")
+    print("table=" + employees["name"] + " total_rows=" + str(total_count) + " total_payroll=" + str(total_payroll))
+    print_table("All Employees", employees["columns"], all_rows)
+
+    // Query 1: Active Engineering employees sorted by salary DESC, projected to (name, role, salary).
+    let q1_pred = pred_and(pred_cmp("dept", "==", "Engineering"), pred_cmp("active", "==", true))
+    let q1_filtered = filter_rows(all_rows, q1_pred)
+    let q1_sorted = sort_rows(q1_filtered, "salary", true)
+    let q1_cols = ["name", "role", "salary"]
+    let q1_projected = project_rows(q1_sorted, q1_cols)
+    let q1_count = agg_count(q1_filtered)
+    let q1_sum = agg_sum(q1_filtered, "salary")
+    print_table("Query 1: Active Engineering (ORDER BY salary DESC)", q1_cols, q1_projected)
+    print("summary count=" + str(q1_count) + " sum_salary=" + str(q1_sum))
+
+    // Query 2: Active non-Engineering employees earning >= 140000, sorted by name ASC.
+    let q2_non_eng = pred_not(pred_cmp("dept", "==", "Engineering"))
+    let q2_pred = pred_and(pred_and(q2_non_eng, pred_cmp("active", "==", true)), pred_cmp("salary", ">=", 140000))
+    let q2_filtered = filter_rows(all_rows, q2_pred)
+    let q2_sorted = sort_rows(q2_filtered, "name", false)
+    let q2_cols = ["id", "name", "dept", "salary"]
+    let q2_projected = project_rows(q2_sorted, q2_cols)
+    let q2_count = agg_count(q2_filtered)
+    let q2_sum = agg_sum(q2_filtered, "salary")
+    print_table("Query 2: Active Non-Engineering >= 140000 (ORDER BY name ASC)", q2_cols, q2_projected)
+    print("summary count=" + str(q2_count) + " sum_salary=" + str(q2_sum))
+
+    // Query 3: Department roll-up for active employees using OR + contains predicates.
+    let q3_role = pred_or(pred_cmp("role", "contains", "engineer"), pred_cmp("role", "contains", "director"))
+    let q3_pred = pred_and(pred_cmp("active", "==", true), q3_role)
+    let q3_filtered = filter_rows(all_rows, q3_pred)
+    let q3_sorted = sort_rows(q3_filtered, "salary", true)
+    let q3_cols = ["name", "dept", "role", "salary"]
+    let q3_projected = project_rows(q3_sorted, q3_cols)
+    let q3_count = agg_count(q3_filtered)
+    let q3_sum = agg_sum(q3_filtered, "salary")
+    print_table("Query 3: Active Engineers & Directors (ORDER BY salary DESC)", q3_cols, q3_projected)
+    print("summary count=" + str(q3_count) + " sum_salary=" + str(q3_sum))
+
+    let checks_ok = total_count == 7
+        and total_payroll == 1065000
+        and q1_count == 3
+        and q1_sum == 499000
+        and q1_projected[0]["name"] == "Alice Chen"
+        and q1_projected[2]["name"] == "Bob Patel"
+        and q2_count == 2
+        and q2_sum == 312000
+        and q2_projected[0]["name"] == "Eva Nowak"
+        and q2_projected[1]["name"] == "Frank Miller"
+        and q3_count == 4
+        and q3_sum == 667000
+    print("")
+    print("all_ok=" + str(checks_ok))
+    if not checks_ok {
+        exit(1)
+    }
+}
+
+main()

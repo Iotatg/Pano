@@ -1,0 +1,61 @@
+// std/ring.pn — Fixed-capacity FIFO ring buffer.
+
+export fn ring_new(capacity: int) -> any {
+    if capacity <= 0 {
+        throw "ring_new: capacity must be > 0"
+    }
+    var buf = []
+    var i = 0
+    while i < capacity {
+        buf.push(null)
+        i = i + 1
+    }
+    return {"buf": buf, "cap": capacity, "head": 0, "tail": 0, "size": 0}
+}
+
+export fn ring_len(r: any) -> int {
+    return r["size"]
+}
+
+export fn ring_is_full(r: any) -> bool {
+    return r["size"] >= r["cap"]
+}
+
+export fn ring_push(r: any, value: any) -> bool {
+    if r["size"] >= r["cap"] {
+        return false
+    }
+    let tail = r["tail"]
+    let buf = r["buf"]
+    buf[tail] = value
+    r["tail"] = (tail + 1) % r["cap"]
+    r["size"] = r["size"] + 1
+    return true
+}
+
+export fn ring_pop(r: any) -> any {
+    if r["size"] == 0 {
+        throw "ring_pop on empty ring buffer"
+    }
+    let head = r["head"]
+    let buf = r["buf"]
+    let value = buf[head]
+    buf[head] = null
+    r["head"] = (head + 1) % r["cap"]
+    r["size"] = r["size"] - 1
+    return value
+}
+
+export fn ring_to_list(r: any) -> any {
+    var out = []
+    let buf = r["buf"]
+    let head = r["head"]
+    let cap = r["cap"]
+    let size = r["size"]
+    var i = 0
+    while i < size {
+        out.push(buf[(head + i) % cap])
+        i = i + 1
+    }
+    return out
+}

@@ -301,6 +301,11 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "tcp_write" { return "pn_tcp_write(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_read" { return "pn_tcp_read(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_close" { return "pn_tcp_close(" + ac[0] + ")" }
+            if name == "tcp_set_timeout" { return "pn_tcp_set_timeout(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "sleep_ms" { return "pn_sleep_ms(" + ac[0] + ")" }
+            if name == "fs_remove" { return "pn_fs_remove(" + ac[0] + ")" }
+            if name == "fs_size" { return "pn_fs_size(" + ac[0] + ")" }
+            if name == "stdin_line" { return "pn_stdin_line()" }
             if name == "process_run" { return "pn_process_run(" + ac[0] + ")" }
             if name == "file_exists" { return "pn_file_exists(" + ac[0] + ")" }
             if name == "args" { return "pn_args()" }

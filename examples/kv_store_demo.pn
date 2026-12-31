@@ -1,0 +1,317 @@
+// examples/kv_store_demo.pn — Append-only WAL key-value database in pure Pano.
+// Uses std/fs.pn and std/json.pn for durable persistence, crash-safe replay, and compaction.
+
+import { read_text, write_text, append_text, exists } from "../std/fs"
+import { stringify, parse } from "../std/json"
+import { proc_ok } from "../std/process"
+
+let WAL_PATH = "/tmp/pano_kv_demo.wal"
+
+fn dict_without_key(src: any, drop_key: string) -> any {
+    var out = {}
+    for k in src {
+        if k != drop_key {
+            out[k] = src[k]
+        }
+    }
+    return out
+}
+
+fn dict_key_count(src: any) -> int {
+    var count = 0
+    for _k in src {
+        count = count + 1
+    }
+    return count
+}
+
+fn is_valid_record(rec: any) -> bool {
+    if type_of(rec) != "dict" {
+        return false
+    }
+    if not rec.has("op") or not rec.has("key") {
+        return false
+    }
+    if type_of(rec["op"]) != "string" or type_of(rec["key"]) != "string" {
+        return false
+    }
+    let op = rec["op"]
+    if op == "set" {
+        return rec.has("val")
+    }
+    if op == "del" {
+        return true
+    }
+    return false
+}
+
+fn is_balanced_json_object(line: string) -> bool {
+    let n = len(line)
+    if n < 2 {
+        return false
+    }
+    if line[0] != "{" or line[n - 1] != "}" {
+        return false
+    }
+    var depth = 0
+    var in_str = false
+    var escaped = false
+    var i = 0
+    while i < n {
+        let ch = line[i]
+        if in_str {
+            if escaped {
+                escaped = false
+            } else if ch == "\\" {
+                escaped = true
+            } else if ch == "\"" {
+                in_str = false
+            }
+        } else {
+            if ch == "\"" {
+                in_str = true
+            } else if ch == "{" {
+                depth = depth + 1
+            } else if ch == "}" {
+                depth = depth - 1
+                if depth < 0 {
+                    return false
+                }
+            }
+        }
+        i = i + 1
+    }
+    return not in_str and depth == 0
+}
+
+fn apply_record(db: any, rec: any) {
+    let op = rec["op"]
+    let key = rec["key"]
+    let data = db["data"]
+    if op == "set" {
+        data[key] = rec["val"]
+    } else if op == "del" {
+        if data.has(key) {
+            db["data"] = dict_without_key(data, key)
+        }
+    }
+}
+
+fn kv_replay(db: any) -> any {
+    let wal_path = db["path"]
+    db["data"] = {}
+    db["wal_entries"] = 0
+    db["replayed"] = 0
+    db["skipped_corrupt"] = 0
+
+    if not exists(wal_path) {
+        return db
+    }
+
+    let raw = read_text(wal_path)
+    if len(raw) == 0 {
+        return db
+    }
+
+    let lines = split(raw, "\n")
+    var i = 0
+    while i < len(lines) {
+        let line = trim(lines[i])
+        if len(line) == 0 {
+            i = i + 1
+            continue
+        }
+        if not is_balanced_json_object(line) {
+            db["skipped_corrupt"] = db["skipped_corrupt"] + 1
+            i = i + 1
+            continue
+        }
+        var parsed_ok = false
+        var rec: any = null
+        try {
+            rec = parse(line)
+            parsed_ok = true
+        } catch _err {
+            parsed_ok = false
+        }
+        if not parsed_ok or not is_valid_record(rec) {
+            db["skipped_corrupt"] = db["skipped_corrupt"] + 1
+            i = i + 1
+            continue
+        }
+        apply_record(db, rec)
+        db["replayed"] = db["replayed"] + 1
+        db["wal_entries"] = db["wal_entries"] + 1
+        i = i + 1
+    }
+    return db
+}
+
+fn kv_open(wal_path: string) -> any {
+    let db = {
+        "path": wal_path,
+        "data": {},
+        "wal_entries": 0,
+        "replayed": 0,
+        "skipped_corrupt": 0,
+    }
+    return kv_replay(db)
+}
+
+fn kv_set(db: any, key: string, val: any) {
+    let rec = {"op": "set", "key": key, "val": val}
+    append_text(db["path"], stringify(rec) + "\n")
+    db["data"][key] = val
+    db["wal_entries"] = db["wal_entries"] + 1
+}
+
+fn kv_has(db: any, key: string) -> bool {
+    return db["data"].has(key)
+}
+
+fn kv_get(db: any, key: string, fallback: any) -> any {
+    let data = db["data"]
+    if not data.has(key) {
+        return fallback
+    }
+    return data[key]
+}
+
+fn kv_del(db: any, key: string) -> bool {
+    let rec = {"op": "del", "key": key}
+    append_text(db["path"], stringify(rec) + "\n")
+    db["wal_entries"] = db["wal_entries"] + 1
+    let data = db["data"]
+    if data.has(key) {
+        db["data"] = dict_without_key(data, key)
+        return true
+    }
+    return false
+}
+
+fn kv_count(db: any) -> int {
+    return dict_key_count(db["data"])
+}
+
+fn wal_byte_size(wal_path: string) -> int {
+    if not exists(wal_path) {
+        return 0
+    }
+    return len(read_text(wal_path))
+}
+
+fn remove_wal_file(path: string) -> bool {
+    if not exists(path) {
+        return true
+    }
+    proc_ok("rm -f " + path)
+    return not exists(path)
+}
+
+fn kv_compact(db: any) -> any {
+    let wal_path = db["path"]
+    let tmp_path = wal_path + ".tmp"
+    let before_entries = db["wal_entries"]
+    let before_bytes = wal_byte_size(wal_path)
+
+    var lines = []
+    let data = db["data"]
+    for k in data {
+        let rec = {"op": "set", "key": k, "val": data[k]}
+        lines.push(stringify(rec))
+    }
+
+    var payload = ""
+    if len(lines) > 0 {
+        payload = join(lines, "\n") + "\n"
+    }
+
+    // Stage compacted snapshot to a temp file and verify before rewriting WAL.
+    write_text(tmp_path, payload)
+    let staged = read_text(tmp_path)
+    if staged != payload {
+        remove_wal_file(tmp_path)
+        throw "kv_compact: staged snapshot verification failed"
+    }
+    write_text(wal_path, payload)
+    remove_wal_file(tmp_path)
+
+    db["wal_entries"] = len(lines)
+    let after_bytes = wal_byte_size(wal_path)
+    return {
+        "before_entries": before_entries,
+        "after_entries": len(lines),
+        "before_bytes": before_bytes,
+        "after_bytes": after_bytes,
+    }
+}
+
+fn main() {
+    remove_wal_file(WAL_PATH)
+
+    print("=== Pano Append-Only WAL KV Store Demo ===")
+    print("wal_path=" + WAL_PATH)
+
+    // 1. Open fresh store and perform writes, overwrites, and deletes.
+    let db = kv_open(WAL_PATH)
+    kv_set(db, "user:1", "alice")
+    kv_set(db, "user:2", "bob")
+    kv_set(db, "user:3", "carol")
+    kv_set(db, "config:mode", "production")
+    kv_set(db, "counter:visits", 10)
+    kv_set(db, "user:1", "alice-admin")
+    kv_set(db, "counter:visits", 42)
+    kv_set(db, "temp:session", "ephemeral-token")
+    let deleted_temp = kv_del(db, "temp:session")
+    let deleted_missing = kv_del(db, "user:999")
+    let deleted_bob = kv_del(db, "user:2")
+
+    let live_before = kv_count(db)
+    print("phase1_writes wal_entries=" + str(db["wal_entries"]) + " live_keys=" + str(live_before) + " wal_bytes=" + str(wal_byte_size(WAL_PATH)))
+    print("  get user:1=" + str(kv_get(db, "user:1", "<missing>")))
+    print("  get user:2=" + str(kv_get(db, "user:2", "<missing>")))
+    print("  get user:3=" + str(kv_get(db, "user:3", "<missing>")))
+    print("  get counter:visits=" + str(kv_get(db, "counter:visits", -1)))
+    print("  del temp=" + str(deleted_temp) + " missing=" + str(deleted_missing) + " bob=" + str(deleted_bob))
+
+    // 2. Simulate a torn trailing WAL write caused by a crash mid-append.
+    append_text(WAL_PATH, "{\"op\":\"set\",\"key\":\"torn:record\",\"val\":\"incomp")
+    let recovered = kv_open(WAL_PATH)
+    print("phase2_recovery replayed=" + str(recovered["replayed"]) + " skipped_corrupt=" + str(recovered["skipped_corrupt"]) + " live_keys=" + str(kv_count(recovered)))
+    let recovery_ok = kv_get(recovered, "user:1", "") == "alice-admin"
+        and not kv_has(recovered, "user:2")
+        and kv_get(recovered, "user:3", "") == "carol"
+        and kv_get(recovered, "config:mode", "") == "production"
+        and kv_get(recovered, "counter:visits", -1) == 42
+        and not kv_has(recovered, "temp:session")
+        and not kv_has(recovered, "torn:record")
+        and recovered["skipped_corrupt"] == 1
+    print("  recovery_ok=" + str(recovery_ok))
+
+    // 3. Compact WAL to eliminate overwritten, deleted, and corrupt records.
+    let stats = kv_compact(recovered)
+    print("phase3_compact entries=" + str(stats["before_entries"]) + "->" + str(stats["after_entries"]) + " bytes=" + str(stats["before_bytes"]) + "->" + str(stats["after_bytes"]))
+
+    // 4. Reopen compacted WAL and confirm identical state with zero corrupt records.
+    let reopened = kv_open(WAL_PATH)
+    let compact_ok = reopened["replayed"] == 4
+        and reopened["skipped_corrupt"] == 0
+        and kv_count(reopened) == 4
+        and kv_get(reopened, "user:1", "") == "alice-admin"
+        and kv_get(reopened, "user:3", "") == "carol"
+        and kv_get(reopened, "config:mode", "") == "production"
+        and kv_get(reopened, "counter:visits", -1) == 42
+    print("phase4_reopen replayed=" + str(reopened["replayed"]) + " skipped_corrupt=" + str(reopened["skipped_corrupt"]) + " compact_ok=" + str(compact_ok))
+
+    // 5. Remove temporary WAL file.
+    let cleaned = remove_wal_file(WAL_PATH)
+    print("phase5_cleanup removed=" + str(cleaned))
+
+    let all_ok = recovery_ok and compact_ok and cleaned and deleted_temp and not deleted_missing and deleted_bob
+    print("all_ok=" + str(all_ok))
+    if not all_ok {
+        exit(1)
+    }
+}
+
+main()

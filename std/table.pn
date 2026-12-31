@@ -1,0 +1,154 @@
+// std/table.pn — Pure-Pano ASCII and Markdown table renderers.
+
+fn table_repeat(ch: string, count: int) -> string {
+    var out = ""
+    var i = 0
+    while i < count {
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn table_pad_right(text: string, width: int) -> string {
+    let needed = width - len(text)
+    if needed <= 0 { return text }
+    return text + table_repeat(" ", needed)
+}
+
+fn table_cell_str(value: any) -> string {
+    if value == null { return "" }
+    return str(value)
+}
+
+fn table_md_cell(value: any) -> string {
+    var s = table_cell_str(value)
+    s = replace(s, "\r\n", " ")
+    s = replace(s, "\n", " ")
+    s = replace(s, "\r", " ")
+    s = replace(s, "|", "\\|")
+    return s
+}
+
+fn table_col_widths(headers: any, rows: any, escape_md: bool) -> any {
+    var col_count = len(headers)
+    var r = 0
+    while r < len(rows) {
+        if len(rows[r]) > col_count {
+            col_count = len(rows[r])
+        }
+        r = r + 1
+    }
+    var widths = []
+    var c = 0
+    while c < col_count {
+        var w = 0
+        if c < len(headers) {
+            var hs = ""
+            if escape_md { hs = table_md_cell(headers[c]) } else { hs = table_cell_str(headers[c]) }
+            if len(hs) > w { w = len(hs) }
+        }
+        var ri = 0
+        while ri < len(rows) {
+            let row = rows[ri]
+            if c < len(row) {
+                var cs = ""
+                if escape_md { cs = table_md_cell(row[c]) } else { cs = table_cell_str(row[c]) }
+                if len(cs) > w { w = len(cs) }
+            }
+            ri = ri + 1
+        }
+        widths.push(w)
+        c = c + 1
+    }
+    return widths
+}
+
+fn table_ascii_border(widths: any) -> string {
+    var out = "+"
+    var c = 0
+    while c < len(widths) {
+        out = out + table_repeat("-", widths[c] + 2) + "+"
+        c = c + 1
+    }
+    return out
+}
+
+fn table_ascii_row(cells: any, widths: any) -> string {
+    var out = "|"
+    var c = 0
+    while c < len(widths) {
+        var val = ""
+        if c < len(cells) {
+            val = table_cell_str(cells[c])
+        }
+        out = out + " " + table_pad_right(val, widths[c]) + " |"
+        c = c + 1
+    }
+    return out
+}
+
+export fn table_render_ascii(headers: any, rows: any) -> string {
+    let widths = table_col_widths(headers, rows, false)
+    if len(widths) == 0 { return "" }
+    let border = table_ascii_border(widths)
+    var lines = [border]
+    if len(headers) > 0 {
+        lines.push(table_ascii_row(headers, widths))
+        lines.push(border)
+    }
+    var r = 0
+    while r < len(rows) {
+        lines.push(table_ascii_row(rows[r], widths))
+        r = r + 1
+    }
+    lines.push(border)
+    return lines.join("\n")
+}
+
+export fn table_render_md(headers: any, rows: any) -> string {
+    let widths = table_col_widths(headers, rows, true)
+    if len(widths) == 0 { return "" }
+    var col_w = []
+    var c = 0
+    while c < len(widths) {
+        var w = widths[c]
+        if w < 3 { w = 3 }
+        col_w.push(w)
+        c = c + 1
+    }
+
+    var lines = []
+    var hline = "|"
+    var sline = "|"
+    var ci = 0
+    while ci < len(col_w) {
+        var hval = ""
+        if ci < len(headers) {
+            hval = table_md_cell(headers[ci])
+        }
+        hline = hline + " " + table_pad_right(hval, col_w[ci]) + " |"
+        sline = sline + " " + table_repeat("-", col_w[ci]) + " |"
+        ci = ci + 1
+    }
+    lines.push(hline)
+    lines.push(sline)
+
+    var r = 0
+    while r < len(rows) {
+        let row = rows[r]
+        var rline = "|"
+        var cj = 0
+        while cj < len(col_w) {
+            var rval = ""
+            if cj < len(row) {
+                rval = table_md_cell(row[cj])
+            }
+            rline = rline + " " + table_pad_right(rval, col_w[cj]) + " |"
+            cj = cj + 1
+        }
+        lines.push(rline)
+        r = r + 1
+    }
+    return lines.join("\n")
+}

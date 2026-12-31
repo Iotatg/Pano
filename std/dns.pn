@@ -1,0 +1,189 @@
+// std/dns.pn — Pure-Pano RFC 1035 DNS wire name codec, query builder, and /etc/hosts parser.
+
+fn dns_push_u16_be(out: any, value: int) {
+    out.push(bit_and(bit_shr(value, 8), 255))
+    out.push(bit_and(value, 255))
+}
+
+fn dns_split_ws(line: string) -> any {
+    var tokens = []
+    let n = len(line)
+    var i = 0
+    while i < n {
+        while i < n and (line[i] == " " or line[i] == "\t") {
+            i++
+        }
+        if i >= n { break }
+        let start = i
+        while i < n and line[i] != " " and line[i] != "\t" {
+            i++
+        }
+        tokens.push(substring(line, start, i))
+    }
+    return tokens
+}
+
+export fn dns_encode_name(name: string) -> any {
+    var out = []
+    var s = name
+    if len(s) == 0 or s == "." {
+        out.push(0)
+        return out
+    }
+    if ends_with(s, ".") {
+        s = substring(s, 0, len(s) - 1)
+    }
+    if starts_with(s, ".") {
+        throw "dns_encode_name: empty leading label"
+    }
+
+    let labels = s.split(".")
+    var total = 1
+    var i = 0
+    while i < len(labels) {
+        let lb = utf8_bytes(labels[i])
+        let n = len(lb)
+        if n == 0 {
+            throw "dns_encode_name: empty label"
+        }
+        if n > 63 {
+            throw "dns_encode_name: label exceeds 63 bytes"
+        }
+        total += 1 + n
+        if total > 255 {
+            throw "dns_encode_name: name exceeds 255 bytes"
+        }
+        out.push(n)
+        var j = 0
+        while j < n {
+            out.push(bit_and(lb[j], 255))
+            j++
+        }
+        i++
+    }
+    out.push(0)
+    return out
+}
+
+export fn dns_decode_name(packet: any, offset: int) -> any {
+    let plen = len(packet)
+    if offset < 0 or offset >= plen {
+        throw "dns_decode_name: offset out of bounds"
+    }
+
+    var labels = []
+    var pos = offset
+    var next_offset = -1
+    var jumped = false
+    var steps = 0
+
+    while true {
+        if pos < 0 or pos >= plen {
+            throw "dns_decode_name: unexpected end of packet"
+        }
+        steps++
+        if steps > plen {
+            throw "dns_decode_name: compression pointer loop"
+        }
+
+        let length = bit_and(packet[pos], 255)
+        if length == 0 {
+            if not jumped {
+                next_offset = pos + 1
+            }
+            break
+        }
+
+        let tag = bit_and(length, 192)
+        if tag == 192 {
+            if pos + 1 >= plen {
+                throw "dns_decode_name: truncated compression pointer"
+            }
+            let ptr = bit_or(bit_shl(bit_and(length, 63), 8), bit_and(packet[pos + 1], 255))
+            if ptr >= plen {
+                throw "dns_decode_name: compression pointer out of bounds"
+            }
+            if not jumped {
+                next_offset = pos + 2
+                jumped = true
+            }
+            pos = ptr
+            continue
+        }
+
+        if tag != 0 {
+            throw "dns_decode_name: invalid label length flags"
+        }
+
+        if pos + 1 + length > plen {
+            throw "dns_decode_name: truncated label"
+        }
+        var label_bytes = []
+        var j = 0
+        while j < length {
+            label_bytes.push(bit_and(packet[pos + 1 + j], 255))
+            j++
+        }
+        labels.push(utf8_string(label_bytes))
+        pos += 1 + length
+    }
+
+    return {"name": labels.join("."), "next_offset": next_offset}
+}
+
+export fn dns_build_query(tx_id: int, name: string, qtype: int) -> any {
+    var pkt = []
+    // RFC 1035 12-byte header: ID, Flags (RD=1 -> 0x0100), QDCOUNT=1, AN=0, NS=0, AR=0
+    dns_push_u16_be(pkt, tx_id)
+    dns_push_u16_be(pkt, 256)
+    dns_push_u16_be(pkt, 1)
+    dns_push_u16_be(pkt, 0)
+    dns_push_u16_be(pkt, 0)
+    dns_push_u16_be(pkt, 0)
+
+    let qname = dns_encode_name(name)
+    var i = 0
+    while i < len(qname) {
+        pkt.push(qname[i])
+        i++
+    }
+    dns_push_u16_be(pkt, qtype)
+    // QCLASS = IN (1)
+    dns_push_u16_be(pkt, 1)
+    return pkt
+}
+
+export fn dns_parse_hosts(content: string) -> any {
+    var hosts = {}
+    let lines = content.split("\n")
+    var i = 0
+    while i < len(lines) {
+        var line = lines[i]
+        if ends_with(line, "\r") {
+            line = substring(line, 0, len(line) - 1)
+        }
+        let hash = index_of(line, "#")
+        if hash >= 0 {
+            line = substring(line, 0, hash)
+        }
+        line = trim(line)
+        if len(line) == 0 {
+            i++
+            continue
+        }
+        let tokens = dns_split_ws(line)
+        if len(tokens) >= 2 {
+            let ip = tokens[0]
+            var j = 1
+            while j < len(tokens) {
+                let host = lower(tokens[j])
+                if not hosts.has(host) {
+                    hosts[host] = ip
+                }
+                j++
+            }
+        }
+        i++
+    }
+    return hosts
+}

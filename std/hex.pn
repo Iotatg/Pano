@@ -1,0 +1,107 @@
+// std/hex.pn — Pure-Pano hexadecimal codec and xxd-style hexdump formatter.
+
+let HEX_CODEC_DIGITS = "0123456789abcdef"
+
+fn hex_codec_val(ch: string) -> int {
+    let c = ord(ch)
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    return -1
+}
+
+fn hex_format_byte(b: int) -> string {
+    let v = bit_and(b, 255)
+    return HEX_CODEC_DIGITS[bit_shr(v, 4)] + HEX_CODEC_DIGITS[bit_and(v, 15)]
+}
+
+fn hex_format_u32(val: int) -> string {
+    var out = ""
+    var shift = 28
+    while shift >= 0 {
+        out = out + HEX_CODEC_DIGITS[bit_and(bit_shr(val, shift), 15)]
+        shift -= 4
+    }
+    return out
+}
+
+export fn hex_encode(bytes: any) -> string {
+    var out = ""
+    let n = len(bytes)
+    var i = 0
+    while i < n {
+        out = out + hex_format_byte(bytes[i])
+        i++
+    }
+    return out
+}
+
+export fn hex_decode(text: string) -> any {
+    let n = len(text)
+    if n % 2 != 0 {
+        throw "hex_decode: odd hex string length"
+    }
+    var out = []
+    var i = 0
+    while i < n {
+        let hi = hex_codec_val(text[i])
+        let lo = hex_codec_val(text[i + 1])
+        if hi < 0 or lo < 0 {
+            throw "hex_decode: invalid hex character"
+        }
+        out.push(bit_or(bit_shl(hi, 4), lo))
+        i += 2
+    }
+    return out
+}
+
+export fn hex_to_ascii_safe(bytes: any) -> string {
+    var out = ""
+    let n = len(bytes)
+    var i = 0
+    while i < n {
+        let b = bit_and(bytes[i], 255)
+        if b >= 32 and b <= 126 {
+            out = out + chr(b)
+        } else {
+            out = out + "."
+        }
+        i++
+    }
+    return out
+}
+
+export fn hexdump_bytes(bytes: any, width: int) -> string {
+    let n = len(bytes)
+    if n == 0 { return "" }
+    var w = width
+    if w <= 0 { w = 16 }
+
+    var lines = []
+    var offset = 0
+    while offset < n {
+        var line = hex_format_u32(offset) + ": "
+        var row = []
+        var j = 0
+        while j < w {
+            if offset + j < n {
+                let b = bit_and(bytes[offset + j], 255)
+                row.push(b)
+                line = line + hex_format_byte(b)
+            } else {
+                line = line + "  "
+            }
+            if j % 2 == 1 {
+                line = line + " "
+            }
+            j++
+        }
+        if w % 2 == 1 {
+            line = line + " "
+        }
+        line = line + " " + hex_to_ascii_safe(row)
+        lines.push(line)
+        offset += w
+    }
+    return lines.join("\n")
+}

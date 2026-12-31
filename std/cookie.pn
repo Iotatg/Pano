@@ -1,0 +1,72 @@
+// std/cookie.pn — Pure-Pano RFC 6265 Set-Cookie header builder.
+
+fn cookie_has_bad_chars(value: string, reject_eq_and_ws: bool) -> bool {
+    var i = 0
+    let n = len(value)
+    while i < n {
+        let ch = value[i]
+        if ch == ";" or ch == "\r" or ch == "\n" {
+            return true
+        }
+        if reject_eq_and_ws {
+            if ch == "=" or ch == " " or ch == "\t" {
+                return true
+            }
+        }
+        i++
+    }
+    return false
+}
+
+fn cookie_normalize_same_site(value: string) -> string {
+    let low = lower(trim(value))
+    if low == "strict" { return "Strict" }
+    if low == "lax" { return "Lax" }
+    if low == "none" { return "None" }
+    throw "cookie_format_set: invalid same_site value"
+}
+
+export fn cookie_format_set(name: string, value: string, opts: any) -> string {
+    if len(name) == 0 or cookie_has_bad_chars(name, true) {
+        throw "cookie_format_set: invalid cookie name"
+    }
+    if cookie_has_bad_chars(value, false) {
+        throw "cookie_format_set: invalid cookie value"
+    }
+
+    var out = name + "=" + value
+    if opts == null or type_of(opts) != "dict" {
+        return out
+    }
+
+    if opts.has("path") and opts["path"] != null {
+        let p = str(opts["path"])
+        if len(p) > 0 {
+            if cookie_has_bad_chars(p, false) {
+                throw "cookie_format_set: invalid path"
+            }
+            out = out + "; Path=" + p
+        }
+    }
+
+    if opts.has("max_age") and opts["max_age"] != null {
+        out = out + "; Max-Age=" + str(int(opts["max_age"]))
+    }
+
+    if opts.has("http_only") and opts["http_only"] == true {
+        out = out + "; HttpOnly"
+    }
+
+    if opts.has("secure") and opts["secure"] == true {
+        out = out + "; Secure"
+    }
+
+    if opts.has("same_site") and opts["same_site"] != null {
+        let ss = str(opts["same_site"])
+        if len(trim(ss)) > 0 {
+            out = out + "; SameSite=" + cookie_normalize_same_site(ss)
+        }
+    }
+
+    return out
+}

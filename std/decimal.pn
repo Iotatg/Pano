@@ -1,0 +1,139 @@
+// std/decimal.pn — Exact fixed-point decimal arithmetic stored as value * 10^(-scale).
+
+fn dec_pow10(n: int) -> int {
+    var result = 1
+    var i = 0
+    while i < n {
+        result = result * 10
+        i = i + 1
+    }
+    return result
+}
+
+fn dec_pad_left_zeros(text: string, width: int) -> string {
+    var out = text
+    while len(out) < width {
+        out = "0" + out
+    }
+    return out
+}
+
+export fn dec_from_str(text: string) -> any {
+    let s = trim(text)
+    if len(s) == 0 {
+        throw "dec_from_str: empty string"
+    }
+    var i = 0
+    var neg = false
+    if s[0] == "-" {
+        neg = true
+        i = 1
+    } else if s[0] == "+" {
+        i = 1
+    }
+    if i >= len(s) {
+        throw "dec_from_str: missing digits"
+    }
+    var value = 0
+    var scale = 0
+    var seen_dot = false
+    var seen_digit = false
+    while i < len(s) {
+        let ch = s[i]
+        if ch == "." {
+            if seen_dot {
+                throw "dec_from_str: multiple decimal points"
+            }
+            seen_dot = true
+        } else {
+            let code = ord(ch)
+            if code < 48 or code > 57 {
+                throw "dec_from_str: invalid character '" + ch + "'"
+            }
+            seen_digit = true
+            value = value * 10 + (code - 48)
+            if seen_dot {
+                scale = scale + 1
+            }
+        }
+        i = i + 1
+    }
+    if not seen_digit {
+        throw "dec_from_str: missing digits"
+    }
+    if neg and value != 0 {
+        value = -value
+    }
+    return {"value": value, "scale": scale}
+}
+
+export fn dec_add(a: any, b: any) -> any {
+    let sa = a["scale"]
+    let sb = b["scale"]
+    let scale = max(sa, sb)
+    var va = a["value"]
+    var vb = b["value"]
+    if sa < scale {
+        va = va * dec_pow10(scale - sa)
+    }
+    if sb < scale {
+        vb = vb * dec_pow10(scale - sb)
+    }
+    return {"value": va + vb, "scale": scale}
+}
+
+export fn dec_sub(a: any, b: any) -> any {
+    let sa = a["scale"]
+    let sb = b["scale"]
+    let scale = max(sa, sb)
+    var va = a["value"]
+    var vb = b["value"]
+    if sa < scale {
+        va = va * dec_pow10(scale - sa)
+    }
+    if sb < scale {
+        vb = vb * dec_pow10(scale - sb)
+    }
+    return {"value": va - vb, "scale": scale}
+}
+
+export fn dec_mul(a: any, b: any) -> any {
+    return {"value": a["value"] * b["value"], "scale": a["scale"] + b["scale"]}
+}
+
+export fn dec_eq(a: any, b: any) -> bool {
+    let sa = a["scale"]
+    let sb = b["scale"]
+    let scale = max(sa, sb)
+    var va = a["value"]
+    var vb = b["value"]
+    if sa < scale {
+        va = va * dec_pow10(scale - sa)
+    }
+    if sb < scale {
+        vb = vb * dec_pow10(scale - sb)
+    }
+    return va == vb
+}
+
+export fn dec_to_str(d: any) -> string {
+    let v = d["value"]
+    let scale = d["scale"]
+    if scale <= 0 {
+        if scale == 0 {
+            return str(v)
+        }
+        return str(v * dec_pow10(-scale))
+    }
+    let neg = v < 0
+    let mag = abs(v)
+    let factor = dec_pow10(scale)
+    let whole = mag div factor
+    let frac = mag % factor
+    let frac_s = dec_pad_left_zeros(str(frac), scale)
+    var prefix = ""
+    if neg and v != 0 {
+        prefix = "-"
+    }
+    return prefix + str(whole) + "." + frac_s
+}

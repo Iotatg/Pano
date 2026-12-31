@@ -1,0 +1,95 @@
+// tests/test_sprint2.pn — Native Stage-2 tests for 12 Sprint 2 modules + 5 runtime builtins.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { dec_from_str, dec_add, dec_sub, dec_mul, dec_eq, dec_to_str } from "../std/decimal"
+import { big_from_str, big_add, big_sub, big_mul, big_cmp, big_to_str } from "../std/bigint"
+import { date_parse_iso, date_weekday_name, date_diff_days, date_add_days } from "../std/date"
+import { ring_new, ring_push, ring_pop, ring_len, ring_is_full, ring_to_list } from "../std/ring"
+import { color_red, color_bold, color_strip } from "../std/color"
+import { table_render_ascii, table_render_md } from "../std/table"
+import { diff_lines, diff_unified } from "../std/diff"
+import { md_to_html } from "../std/markdown"
+import { dns_encode_name, dns_decode_name, dns_build_query, dns_parse_hosts } from "../std/dns"
+import { multipart_encode, multipart_parse } from "../std/mime"
+import { cookie_format_set } from "../std/cookie"
+import { hex_encode, hex_decode, hexdump_bytes, hex_to_ascii_safe } from "../std/hex"
+
+let s = new_suite("pano-production-sprint2")
+
+// decimal (exact 0.1 + 0.2 == 0.3!)
+let d1 = dec_from_str("0.1")
+let d2 = dec_from_str("0.2")
+let d3 = dec_from_str("0.3")
+assert_true(s, "dec 0.1+0.2==0.3", dec_eq(dec_add(d1, d2), d3))
+assert_eq(s, "dec to_str", dec_to_str(dec_add(d1, d2)), "0.3")
+assert_eq(s, "dec sub", dec_to_str(dec_sub(d3, d1)), "0.2")
+assert_eq(s, "dec mul", dec_to_str(dec_mul(dec_from_str("1.5"), dec_from_str("2.0"))), "3.00")
+
+// bigint
+let b1 = big_from_str("99999999999999999999")
+let b2 = big_from_str("1")
+assert_eq(s, "big add carry", big_to_str(big_add(b1, b2)), "100000000000000000000")
+assert_eq(s, "big sub", big_to_str(big_sub(big_from_str("1000"), big_from_str("1"))), "999")
+assert_eq(s, "big mul", big_to_str(big_mul(big_from_str("12345678901234567890"), big_from_str("2"))), "24691357802469135780")
+assert_eq(s, "big cmp", big_cmp(big_from_str("99"), big_from_str("100")), -1)
+
+// date
+let dt = date_parse_iso("2026-12-31")
+assert_eq(s, "date weekday", date_weekday_name(dt), "Thursday")
+assert_eq(s, "date diff", date_diff_days("2026-01-11", "2026-01-01"), 10)
+assert_eq(s, "date add", date_add_days("2026-12-31", 1)["year"], 2027)
+
+// ring buffer
+let rg = ring_new(2)
+assert_true(s, "ring push 1", ring_push(rg, "a"))
+assert_true(s, "ring push 2", ring_push(rg, "b"))
+assert_true(s, "ring full", ring_is_full(rg))
+assert_true(s, "ring push full deny", not ring_push(rg, "c"))
+assert_eq(s, "ring pop", ring_pop(rg), "a")
+assert_eq(s, "ring len", ring_len(rg), 1)
+assert_eq(s, "ring to_list", ring_to_list(rg), ["b"])
+
+// color, table, diff, markdown
+assert_eq(s, "color strip", color_strip(color_bold(color_red("err"))), "err")
+let tbl = table_render_ascii(["k", "v"], [["a", "1"]])
+assert_true(s, "table ascii", index_of(tbl, "| a | 1 |") >= 0)
+let md_tbl = table_render_md(["k", "v"], [["a", "1"]])
+assert_true(s, "table md", index_of(md_tbl, "| --- | --- |") >= 0)
+let dl = diff_lines("a\nb\nc", "a\nx\nc")
+assert_true(s, "diff non-empty", len(dl) >= 4)
+assert_true(s, "diff unified", index_of(diff_unified("a\nb", "a\nc"), "-b") >= 0)
+let html = md_to_html("# Hi\n\n**ok** and `code`\n\n- one\n")
+assert_true(s, "md h1", index_of(html, "<h1>Hi</h1>") >= 0)
+assert_true(s, "md bold", index_of(html, "<strong>ok</strong>") >= 0)
+assert_true(s, "md code", index_of(html, "<code>code</code>") >= 0)
+
+// dns, mime, cookie, hex
+let wire = dns_encode_name("example.com")
+let dec = dns_decode_name(wire, 0)
+assert_eq(s, "dns roundtrip", dec["name"], "example.com")
+assert_true(s, "dns query len", len(dns_build_query(42, "example.com", 1)) > 12)
+let hosts = dns_parse_hosts("# c\n127.0.0.1 localhost local.dev\n")
+assert_eq(s, "dns hosts", hosts["localhost"], "127.0.0.1")
+let mp = multipart_encode("BOUND", {"name": "pano", "lang": "pn"})
+let parts = multipart_parse("BOUND", mp)
+assert_eq(s, "multipart count", len(parts), 2)
+let ck = cookie_format_set("sid", "xyz", {"path": "/", "http_only": true, "same_site": "lax"})
+assert_true(s, "cookie httponly", index_of(ck, "HttpOnly") >= 0)
+assert_true(s, "cookie samesite", index_of(ck, "SameSite=Lax") >= 0)
+let hx = hex_encode([0, 65, 255])
+assert_eq(s, "hex_encode", hx, "0041ff")
+assert_eq(s, "hex_decode", hex_decode(hx), [0, 65, 255])
+assert_eq(s, "hex ascii safe", hex_to_ascii_safe([65, 0, 66]), "A.B")
+assert_true(s, "hexdump", index_of(hexdump_bytes([65, 66], 4), "4142") >= 0)
+
+// new Stage-2 runtime builtins (fs_size, fs_remove, sleep_ms)
+let tmpf = "/tmp/pano_s2_builtin_test.txt"
+write_file(tmpf, "12345")
+assert_eq(s, "fs_size", fs_size(tmpf), 5)
+assert_true(s, "fs_remove", fs_remove(tmpf))
+assert_eq(s, "fs_size missing", fs_size(tmpf), -1)
+sleep_ms(1)
+
+if not report(s) {
+    exit(1)
+}

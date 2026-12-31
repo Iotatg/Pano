@@ -126,7 +126,7 @@ fi
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -181,6 +181,26 @@ if command -v gcc >/dev/null 2>&1; then
         fi
     else
         fail "examples/task_cli_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/kv_store_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        kout="$("$sb" 2>&1 || true)"
+        if echo "$kout" | grep -q "recovery_ok=true" && echo "$kout" | grep -q "compact_ok=true" && echo "$kout" | grep -q "all_ok=true"; then
+            pass "examples/kv_store_demo.pn (Stage-2 native)"
+        else
+            fail "examples/kv_store_demo.pn" "$kout"
+        fi
+    else
+        fail "examples/kv_store_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/query_engine_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        qout="$("$sb" 2>&1 || true)"
+        if echo "$qout" | grep -q "total_payroll=1065000" && echo "$qout" | grep -q "all_ok=true"; then
+            pass "examples/query_engine_demo.pn (Stage-2 native)"
+        else
+            fail "examples/query_engine_demo.pn" "$qout"
+        fi
+    else
+        fail "examples/query_engine_demo.pn" "Stage-2 compile failed"
     fi
     rm -f "$sc" "$sb"
 fi

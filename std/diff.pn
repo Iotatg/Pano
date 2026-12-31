@@ -1,0 +1,163 @@
+// std/diff.pn — Pure-Pano line-by-line LCS diff and unified diff formatter.
+
+fn diff_split_lines(text: string) -> any {
+    if len(text) == 0 { return [] }
+    var normalized = replace(text, "\r\n", "\n")
+    normalized = replace(normalized, "\r", "\n")
+    let parts = split(normalized, "\n")
+    if len(parts) > 0 and parts[len(parts) - 1] == "" {
+        var trimmed = []
+        var i = 0
+        while i < len(parts) - 1 {
+            trimmed.push(parts[i])
+            i = i + 1
+        }
+        return trimmed
+    }
+    return parts
+}
+
+export fn diff_lines(before: string, after: string) -> any {
+    let a = diff_split_lines(before)
+    let b = diff_split_lines(after)
+    let m = len(a)
+    let n = len(b)
+    let cols = n + 1
+
+    var dp = []
+    var total = (m + 1) * cols
+    var k = 0
+    while k < total {
+        dp.push(0)
+        k = k + 1
+    }
+
+    var i = m - 1
+    while i >= 0 {
+        var j = n - 1
+        while j >= 0 {
+            if a[i] == b[j] {
+                dp[i * cols + j] = dp[(i + 1) * cols + (j + 1)] + 1
+            } else {
+                let down = dp[(i + 1) * cols + j]
+                let right = dp[i * cols + (j + 1)]
+                if down >= right {
+                    dp[i * cols + j] = down
+                } else {
+                    dp[i * cols + j] = right
+                }
+            }
+            j = j - 1
+        }
+        i = i - 1
+    }
+
+    var ops = []
+    var ai = 0
+    var bj = 0
+    while ai < m and bj < n {
+        if a[ai] == b[bj] {
+            ops.push({"kind": "equal", "line": a[ai], "old_line": ai + 1, "new_line": bj + 1})
+            ai = ai + 1
+            bj = bj + 1
+        } else if dp[(ai + 1) * cols + bj] >= dp[ai * cols + (bj + 1)] {
+            ops.push({"kind": "delete", "line": a[ai], "old_line": ai + 1, "new_line": -1})
+            ai = ai + 1
+        } else {
+            ops.push({"kind": "insert", "line": b[bj], "old_line": -1, "new_line": bj + 1})
+            bj = bj + 1
+        }
+    }
+    while ai < m {
+        ops.push({"kind": "delete", "line": a[ai], "old_line": ai + 1, "new_line": -1})
+        ai = ai + 1
+    }
+    while bj < n {
+        ops.push({"kind": "insert", "line": b[bj], "old_line": -1, "new_line": bj + 1})
+        bj = bj + 1
+    }
+    return ops
+}
+
+fn diff_format_hunk_header(ops: any, start: int, end: int) -> string {
+    var old_count = 0
+    var new_count = 0
+    var old_start = 0
+    var new_start = 0
+    var idx = start
+    while idx < end {
+        let op = ops[idx]
+        if op["kind"] == "equal" {
+            if old_start == 0 { old_start = op["old_line"] }
+            if new_start == 0 { new_start = op["new_line"] }
+            old_count = old_count + 1
+            new_count = new_count + 1
+        } else if op["kind"] == "delete" {
+            if old_start == 0 { old_start = op["old_line"] }
+            old_count = old_count + 1
+        } else {
+            if new_start == 0 { new_start = op["new_line"] }
+            new_count = new_count + 1
+        }
+        idx = idx + 1
+    }
+    if old_count == 0 { old_start = 0 }
+    if new_count == 0 { new_start = 0 }
+    return "@@ -" + str(old_start) + "," + str(old_count) + " +" + str(new_start) + "," + str(new_count) + " @@"
+}
+
+export fn diff_unified(before: string, after: string) -> string {
+    let ops = diff_lines(before, after)
+    let total = len(ops)
+    let context = 3
+
+    var has_change = false
+    var scan = 0
+    while scan < total {
+        if ops[scan]["kind"] != "equal" {
+            has_change = true
+            break
+        }
+        scan = scan + 1
+    }
+    if not has_change { return "" }
+
+    var lines = ["--- a", "+++ b"]
+    var i = 0
+    while i < total {
+        if ops[i]["kind"] == "equal" {
+            i = i + 1
+            continue
+        }
+        var hunk_start = i - context
+        if hunk_start < 0 { hunk_start = 0 }
+        var last_change = i
+        var j = i
+        while j < total {
+            if ops[j]["kind"] != "equal" {
+                last_change = j
+            } else if j - last_change > context * 2 {
+                break
+            }
+            j = j + 1
+        }
+        var hunk_end = last_change + context + 1
+        if hunk_end > total { hunk_end = total }
+
+        lines.push(diff_format_hunk_header(ops, hunk_start, hunk_end))
+        var k = hunk_start
+        while k < hunk_end {
+            let op = ops[k]
+            if op["kind"] == "equal" {
+                lines.push(" " + op["line"])
+            } else if op["kind"] == "delete" {
+                lines.push("-" + op["line"])
+            } else {
+                lines.push("+" + op["line"])
+            }
+            k = k + 1
+        }
+        i = hunk_end
+    }
+    return lines.join("\n")
+}
