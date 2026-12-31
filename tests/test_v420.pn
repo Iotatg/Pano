@@ -1,0 +1,25 @@
+// tests/test_v420.pn — Pano v4.2.0 tests: CIDR overlaps/private & date format_iso/weekend.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { cidr_overlaps, cidr_is_private } from "../std/cidr"
+import { date_format_iso, date_add_days, date_is_weekend, date_weekday_name } from "../std/date"
+
+let s = new_suite("pano-v4.2.0")
+
+// 1. CIDR overlaps & RFC 1918 / loopback private check
+assert_true(s, "cidr_overlaps subnet", cidr_overlaps("10.0.0.0/16", "10.0.5.0/24"))
+assert_true(s, "cidr_overlaps disjoint", not cidr_overlaps("10.0.0.0/24", "10.0.1.0/24"))
+assert_true(s, "cidr_is_private 10/8", cidr_is_private("10.20.30.40"))
+assert_true(s, "cidr_is_private 172.16/12", cidr_is_private("172.20.0.1"))
+assert_true(s, "cidr_is_private 192.168/16", cidr_is_private("192.168.1.1"))
+assert_true(s, "cidr_is_private loopback", cidr_is_private("127.0.0.1"))
+assert_true(s, "cidr_is_private public false", not cidr_is_private("8.8.8.8"))
+
+// 2. Date ISO formatting & weekend check
+assert_eq(s, "date_format_iso padded", date_format_iso({"year": 2026, "month": 1, "day": 5}), "2026-01-05")
+assert_eq(s, "date_format_iso add_days", date_format_iso(date_add_days("2026-12-30", 2)), "2027-01-01")
+assert_eq(s, "date_weekday_name 2026-12-26", date_weekday_name("2026-12-26"), "Saturday")
+assert_true(s, "date_is_weekend sat", date_is_weekend("2026-12-26"))
+assert_true(s, "date_is_weekend mon false", not date_is_weekend("2026-12-28"))
+
+report(s)

@@ -127,3 +127,30 @@ export fn date_diff_days(a: any, b: any) -> int {
 export fn date_add_days(d: any, delta: int) -> any {
     return date_from_days(date_coerce_days(d) + delta)
 }
+
+fn date_pad_num(n: int, width: int) -> string {
+    var s = str(n)
+    while len(s) < width {
+        s = "0" + s
+    }
+    return s
+}
+
+export fn date_format_iso(d: any) -> string {
+    var obj = d
+    if type_of(d) == "string" {
+        obj = date_parse_iso(d)
+    }
+    var y = obj["year"]
+    var prefix = ""
+    if y < 0 {
+        prefix = "-"
+        y = -y
+    }
+    return prefix + date_pad_num(y, 4) + "-" + date_pad_num(obj["month"], 2) + "-" + date_pad_num(obj["day"], 2)
+}
+
+export fn date_is_weekend(d: any) -> bool {
+    let w = date_weekday_name(d)
+    return w == "Saturday" or w == "Sunday"
+}

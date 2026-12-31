@@ -105,3 +105,16 @@ export fn cidr_host_count(spec: string) -> int {
     let parsed = cidr_parse(spec)
     return parsed["host_count"]
 }
+
+export fn cidr_overlaps(a: string, b: string) -> bool {
+    let pa = cidr_parse(a)
+    let pb = cidr_parse(b)
+    return pa["network_int"] <= pb["broadcast_int"] and pb["network_int"] <= pa["broadcast_int"]
+}
+
+export fn cidr_is_private(ip: string) -> bool {
+    return cidr_contains("10.0.0.0/8", ip)
+        or cidr_contains("172.16.0.0/12", ip)
+        or cidr_contains("192.168.0.0/16", ip)
+        or cidr_contains("127.0.0.0/8", ip)
+}

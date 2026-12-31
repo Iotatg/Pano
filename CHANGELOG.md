@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.2.0] - 2026-12-31
+
+### Added
+- **`std/cidr.pn`:** adds `cidr_overlaps(a, b)` and RFC 1918/loopback
+  `cidr_is_private(ip)`.
+- **`std/date.pn`:** adds zero-padded `date_format_iso(d)` and
+  `date_is_weekend(d)`.
+- **Tests:** `tests/test_v420.pn`.
+
 ## [4.1.0] - 2026-12-31
 
 ### Fixed
