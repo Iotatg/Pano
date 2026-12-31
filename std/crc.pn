@@ -1,0 +1,50 @@
+// std/crc.pn — Pure-Pano IEEE 802.3 CRC-32 and RFC 1950 Adler-32 checksums.
+
+let CRC32_POLY = 3988292384
+let CRC32_MASK = 4294967295
+let CRC32_HEX = "0123456789abcdef"
+let ADLER32_MOD = 65521
+
+export fn crc32_bytes(data: any) -> int {
+    var crc = CRC32_MASK
+    var i = 0
+    while i < len(data) {
+        let b = bit_and(data[i], 255)
+        crc = bit_xor(crc, b)
+        var bit = 0
+        while bit < 8 {
+            if bit_and(crc, 1) != 0 {
+                crc = bit_xor(bit_shr(crc, 1), CRC32_POLY)
+            } else {
+                crc = bit_shr(crc, 1)
+            }
+            bit++
+        }
+        i++
+    }
+    return bit_and(bit_xor(crc, CRC32_MASK), CRC32_MASK)
+}
+
+export fn crc32_hex(text: string) -> string {
+    let val = crc32_bytes(utf8_bytes(text))
+    var out = ""
+    var shift = 28
+    while shift >= 0 {
+        let nibble = bit_and(bit_shr(val, shift), 15)
+        out = out + CRC32_HEX[nibble]
+        shift -= 4
+    }
+    return out
+}
+
+export fn adler32_bytes(data: any) -> int {
+    var a = 1
+    var b = 0
+    var i = 0
+    while i < len(data) {
+        a = (a + bit_and(data[i], 255)) % ADLER32_MOD
+        b = (b + a) % ADLER32_MOD
+        i++
+    }
+    return bit_and(bit_or(bit_shl(b, 16), a), CRC32_MASK)
+}

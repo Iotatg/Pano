@@ -1,0 +1,158 @@
+// examples/http_server_demo.pn — Real loopback HTTP/1.1 router demo.
+// Uses std/web, std/http, std/json, and std/net over real POSIX TCP sockets.
+
+import { new_router, add_route, match_route, cors_headers, mime_from_path } from "../std/web"
+import { parse_query, build_response, security_headers } from "../std/http"
+import { stringify, parse } from "../std/json"
+import { net_addr, net_format_addr, net_is_loopback, net_listen, net_accept, net_connect, net_send, net_recv, net_close } from "../std/net"
+
+fn split_target(target: string) -> any {
+    let qpos = index_of(target, "?")
+    if qpos < 0 {
+        return {"path": target, "query": ""}
+    }
+    return {
+        "path": substring(target, 0, qpos),
+        "query": substring(target, qpos + 1, len(target)),
+    }
+}
+
+fn attach_headers(response: string, extra: any) -> string {
+    let sep = index_of(response, "\r\n\r\n")
+    if sep < 0 {
+        return response
+    }
+    var header_lines = ""
+    for k in extra {
+        header_lines = header_lines + "\r\n" + str(k) + ": " + str(extra[k])
+    }
+    return substring(response, 0, sep) + header_lines + substring(response, sep, len(response))
+}
+
+fn build_json_response(status: int, payload: any) -> string {
+    let body = stringify(payload)
+    let base = build_response(status, mime_from_path("response.json"), body)
+    let with_cors = attach_headers(base, cors_headers("*"))
+    return attach_headers(with_cors, security_headers())
+}
+
+fn handle_request(router: any, raw_req: string) -> string {
+    let lines = raw_req.split("\r\n")
+    if len(lines) == 0 {
+        return build_json_response(400, {"error": "empty request"})
+    }
+    let parts = lines[0].split(" ")
+    if len(parts) < 2 {
+        return build_json_response(400, {"error": "malformed request line"})
+    }
+    let method = parts[0]
+    let target = split_target(parts[1])
+    let path = target["path"]
+    let query = parse_query(target["query"])
+    let route = match_route(router, method, path)
+    if not route["matched"] {
+        return build_json_response(404, {"error": "not found", "path": path})
+    }
+    let handler = route["handler"]
+    if handler == "health" {
+        return build_json_response(200, {"status": "ok", "service": "pano-http-demo"})
+    }
+    if handler == "get_item" {
+        var fmt = "compact"
+        if query.has("format") {
+            fmt = query["format"]
+        }
+        return build_json_response(200, {
+            "id": route["params"]["id"],
+            "name": "widget",
+            "in_stock": true,
+            "format": fmt,
+        })
+    }
+    return build_json_response(500, {"error": "unhandled route", "handler": handler})
+}
+
+fn parse_http_response(raw_resp: string) -> any {
+    let sep = index_of(raw_resp, "\r\n\r\n")
+    var head = raw_resp
+    var body = ""
+    if sep >= 0 {
+        head = substring(raw_resp, 0, sep)
+        body = substring(raw_resp, sep + 4, len(raw_resp))
+    }
+    let lines = head.split("\r\n")
+    var status = 0
+    var reason = ""
+    if len(lines) > 0 {
+        let first = lines[0].split(" ")
+        if len(first) >= 2 {
+            status = int(first[1])
+        }
+        if len(first) >= 3 {
+            reason = first[2]
+        }
+    }
+    var content_type = ""
+    var i = 1
+    while i < len(lines) {
+        let line = lines[i]
+        let colon = index_of(line, ":")
+        if colon > 0 {
+            let key = lower(trim(substring(line, 0, colon)))
+            let val = trim(substring(line, colon + 1, len(line)))
+            if key == "content-type" {
+                content_type = val
+            }
+        }
+        i++
+    }
+    return {
+        "status": status,
+        "reason": reason,
+        "content_type": content_type,
+        "body": body,
+        "json": parse(body),
+    }
+}
+
+let host = "127.0.0.1"
+let port = 18087
+let addr = net_addr(host, port)
+if not net_is_loopback(addr["host"]) {
+    print("error: demo must bind to a loopback address")
+    exit(1)
+}
+
+let router = new_router()
+add_route(router, "GET", "/health", "health")
+add_route(router, "GET", "/api/items/:id", "get_item")
+
+let req_path = "/api/items/42?format=json"
+let raw_request = "GET " + req_path + " HTTP/1.1\r\nHost: " + net_format_addr(addr) + "\r\nConnection: close\r\n\r\n"
+
+// Start a real loopback TCP listener, connect, accept, exchange HTTP/1.1, and close cleanly.
+let listener_fd = net_listen(addr["host"], addr["port"])
+print("listening=" + net_format_addr(addr))
+
+let client_fd = net_connect(addr["host"], addr["port"])
+let server_fd = net_accept(listener_fd)
+
+net_send(client_fd, raw_request)
+let received_request = net_recv(server_fd, 4096)
+
+let raw_response = handle_request(router, received_request)
+net_send(server_fd, raw_response)
+net_close(server_fd)
+
+let received_response = net_recv(client_fd, 4096)
+net_close(client_fd)
+net_close(listener_fd)
+
+let resp = parse_http_response(received_response)
+let data = resp["json"]
+print("request=GET " + req_path)
+print("status=" + str(resp["status"]) + " " + resp["reason"])
+print("content_type=" + resp["content_type"])
+print("body=" + resp["body"])
+print("parsed_item id=" + str(data["id"]) + " name=" + data["name"] + " in_stock=" + str(data["in_stock"]) + " format=" + data["format"])
+print("closed=true")

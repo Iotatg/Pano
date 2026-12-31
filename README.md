@@ -1,66 +1,62 @@
 # Pano
 
-Pano (`.pn`) is a fast, clean, self-hosted programming language written in pure
-Pano with English-named standard libraries, instant pre-compile static error
-checking, and compact native C11 builds.
+[![CI](https://github.com/Iotatg/Pano/actions/workflows/ci.yml/badge.svg)](https://github.com/Iotatg/Pano/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Pano (`.pn`) is a self-hosted programming language written in pure Pano with
+55+ pure-English standard library modules, pre-compile static error checking,
+and compact native C11 builds — zero Python runtime required.
 
 ## Layout
 
 ```text
-compiler/   Self-hosted Pano compiler (100% .pn)
+compiler/   Self-hosted Pano compiler (12 pure .pn modules)
   token.pn        Token types and keyword table
   diagnostics.pn  Structured errors/warnings, JSON output, typo suggestions
   lexer.pn        Single-pass O(n) byte-array tokenizer (UTF-8 safe)
   ast.pn          AST summary helpers
   parser.pn       Recursive-descent parser
   checker.pn      Pre-compile static checker (types, scope, mutability, returns)
-  codegen.pn      Minimal C11 emitter for fast native compilation
+  codegen.pn      Header-free scalar C11 emitter for fast native builds
+  codegen_full.pn Boxed PVal C11 emitter + recursive multi-file bundler
+  runtime_c.pn    Self-contained C11/POSIX runtime (PVal, TCP sockets, process_run)
   vm.pn           Direct AST evaluator for instant `pano run`
   fmt.pn          Idempotent source formatter
   main.pn         Unified CLI entrypoint
 
-std/        Standard library (100% English names, pure .pn)
-  math.pn         Numeric constants and helpers
-  text.pn         String helpers and casing transforms
-  collections.pn  List/functional helpers
-  path.pn         POSIX path manipulation
-  fs.pn           Synchronous filesystem helpers
-  guard.pn        Contracts, budgets, diffs, typed tool specs, redaction
-  safety.pn       Capability checks, bounds guards, secret wrappers
-  concurrency.pn  Bounded channels and lock state
-  policy.pn       Circuit breakers, deadlines, retry policies
-  os.pn           Deterministic userspace microkernel model
-  sys.pn          Binary LE encoding, checksums, ELF64 magic
-  test.pn         Lightweight assertion suite
-
-examples/   Runnable .pn programs
-tests/      100% pure-Pano test suites & benchmarks (`test_all.pn`, `test_compiler.pn`, `bench.pn`)
-docs/       Language reference
-bin/        Compiled native `pano` binary plus `pano-build`, `pano-test`, and `pano-bench`
+bootstrap/  Verified Stage-2 C11 snapshot (`pano.c`) for zero-Python fresh builds
+std/        55+ pure-English standard library modules (100% .pn)
+examples/   Runnable .pn programs (`hello.pn`, `fib.pn`, `errors_demo.pn`, ...)
+tests/      Pure-Pano test suites & benchmarks
+docs/       Language spec, compiler architecture, and stdlib reference
+bin/        Compiled native `pano` binary plus `pano-build`, `pano-test`, `pano-bench`
 ```
 
 ## Quick Start
 
 ```sh
-# Build / verify true Stage-2 self-hosting (zero Python, zero legacy repo!)
-make selfhost
-make build
+# Fresh-clone bootstrap (gcc only, zero Python runtime)
+make bootstrap
 
-# Pre-compile static error checking (native 258 KB binary, ~1 ms cold)
+# Verify true Stage-2 self-hosting fixed point (Stage-1.c == Stage-2.c)
+make selfhost
+
+# Pre-compile static error checking (compact native binary)
 ./bin/pano check examples/fib.pn
 ./bin/pano check examples/errors_demo.pn --json
 
-# Instant execution without calling gcc
+# Instant AST execution without invoking gcc
 ./bin/pano run examples/fib.pn
 
-# Fast native compile (-O0) or optimized release compile (-O3)
+# Fast header-free scalar native build (-O0) or release build (-O3 -march=native)
 ./bin/pano-build examples/fib.pn -o /tmp/fib
 ./bin/pano-build examples/fib.pn -o /tmp/fib-rel --release
 
-# Format source files
+# Format source files or inspect module exports
 ./bin/pano fmt examples/hello.pn
+./bin/pano doc std/math.pn
 
-# Run tests and honest benchmark vs rustc (zero Python, zero legacy repo)
+# Run test suite and honest microbenchmark vs rustc
 make test
 make bench
 ```
@@ -68,19 +64,31 @@ make bench
 ## Status & Scope
 
 - **True Stage-2 self-hosting verified:** `Stage-1.c == Stage-2.c` bit-for-bit
-  identical via `make selfhost`, producing a standalone native binary (`bin/pano`).
-- **Zero `.py` files & zero external bootstrap dependency:** `make bootstrap`
-  compiles the verified `bootstrap/pano.c` snapshot with just `gcc` — no Python,
-  no external repository required.
-- **Native language features:** `try`/`catch`/`throw` (`setjmp`/`longjmp`),
-  `i++`/`i--`, `std/fs.pn` (`read_bytes`/`write_bytes`/`list_dir`/`make_dir`),
-  `pano doc <file.pn>`, `pano check --batch`, pure-Pano `std/json.pn`,
-  `std/crypto.pn`, `std/http.pn`, `std/guard.pn`, `std/os.pn`, and `std/sys.pn`.
-- Every module, symbol, and diagnostic uses standard English naming (like Rust
-  and Python).
-- `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal
-  x86 BIOS/UEFI bootloader.
-- See [`docs/language.md`](docs/language.md) for syntax, types, and error codes.
+  identical via `make selfhost`, producing a standalone native binary
+  ([`bin/pano`](bin/pano), ~298 KB) and updating [`bootstrap/pano.c`](bootstrap/pano.c).
+- **Zero Python runtime:** `make bootstrap` compiles `bootstrap/pano.c` directly
+  with `gcc` and `-lm` — no Python runtime and no external repository required.
+- **Real OS & runtime primitives:** `try`/`catch`/`throw` (`setjmp`/`longjmp`),
+  `i++`/`i--`, synchronous filesystem helpers (`read_bytes`/`write_bytes`/
+  `list_dir`/`make_dir`), **real POSIX IPv4 TCP sockets** (`tcp_listen`,
+  `tcp_accept`, `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_close` exposed via
+  [`std/net.pn`](std/net.pn)), and **`process_run`** (`popen` wrapper exposed via
+  [`std/process.pn`](std/process.pn)).
+- **55+ pure-English stdlib modules:** Covering core containers, text/formats
+  (`json`, `toml`, `base64`, `semver`), security/crypto (`sha256`, `jwt`,
+  `guard`, `safety`), web/networking (`http`, `net`, `web`), systems/OS (`fs`,
+  `io`, `env`, `process`, `path`, `time`), math/science/AI (`math`, `matrix`,
+  `tensor`, `ai`, `physics`, `quantum`), and testing/benchmarking.
+- **Scope honesty:** [`std/os.pn`](std/os.pn) is a deterministic userspace
+  microkernel model (not a bare-metal BIOS/UEFI bootloader), and
+  [`std/concurrency.pn`](std/concurrency.pn) / [`std/sync.pn`](std/sync.pn) are
+  deterministic state models rather than OS-threaded primitives.
+
+## Documentation
+
+- [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
+- [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
+- [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 55+ pure-English `std/*.pn` modules
 
 ## License
 

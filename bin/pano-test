@@ -126,7 +126,7 @@ fi
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -161,6 +161,26 @@ if command -v gcc >/dev/null 2>&1; then
         fi
     else
         fail "examples/os_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/http_server_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        hout="$("$sb" 2>&1 || true)"
+        if echo "$hout" | grep -q "status=200 OK" && echo "$hout" | grep -q "parsed_item id=42"; then
+            pass "examples/http_server_demo.pn (Stage-2 native)"
+        else
+            fail "examples/http_server_demo.pn" "$hout"
+        fi
+    else
+        fail "examples/http_server_demo.pn" "Stage-2 compile failed"
+    fi
+    if "$PANO" emit-full "$ROOT/examples/task_cli_demo.pn" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
+        tout="$("$sb" 2>&1 || true)"
+        if echo "$tout" | grep -q "persisted_ok=true all_ok=true" && echo "$tout" | grep -q "cleanup_removed=true"; then
+            pass "examples/task_cli_demo.pn (Stage-2 native)"
+        else
+            fail "examples/task_cli_demo.pn" "$tout"
+        fi
+    else
+        fail "examples/task_cli_demo.pn" "Stage-2 compile failed"
     fi
     rm -f "$sc" "$sb"
 fi

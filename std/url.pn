@@ -1,0 +1,288 @@
+// std/url.pn — Pure-Pano RFC 3986 URL parser, builder, and percent-encoding.
+
+let URL_HEX_CHARS = "0123456789ABCDEF"
+
+fn url_hex_digit(n: int) -> string {
+    return URL_HEX_CHARS[bit_and(n, 15)]
+}
+
+fn url_hex_value(code: int) -> int {
+    if code >= 48 and code <= 57 { return code - 48 }
+    if code >= 65 and code <= 70 { return code - 55 }
+    if code >= 97 and code <= 102 { return code - 87 }
+    return -1
+}
+
+fn url_is_unreserved(b: int) -> bool {
+    if b >= 65 and b <= 90 { return true }
+    if b >= 97 and b <= 122 { return true }
+    if b >= 48 and b <= 57 { return true }
+    return b == 45 or b == 46 or b == 95 or b == 126
+}
+
+fn url_is_digits(text: string) -> bool {
+    if len(text) == 0 { return false }
+    var i = 0
+    while i < len(text) {
+        let c = ord(text[i])
+        if c < 48 or c > 57 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn url_is_scheme(text: string) -> bool {
+    if len(text) == 0 { return false }
+    let first = ord(text[0])
+    let first_ok = (first >= 65 and first <= 90) or (first >= 97 and first <= 122)
+    if not first_ok { return false }
+    var i = 1
+    while i < len(text) {
+        let c = ord(text[i])
+        let ok = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 43 or c == 45 or c == 46
+        if not ok { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn url_find_last(text: string, needle: string) -> int {
+    var i = len(text) - 1
+    while i >= 0 {
+        if text[i] == needle { return i }
+        i = i - 1
+    }
+    return -1
+}
+
+export fn percent_encode(text: string) -> string {
+    let bytes = utf8_bytes(text)
+    var out = ""
+    var i = 0
+    while i < len(bytes) {
+        let b = bytes[i]
+        if url_is_unreserved(b) {
+            out = out + chr(b)
+        } else {
+            out = out + "%" + url_hex_digit(bit_shr(b, 4)) + url_hex_digit(b)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+export fn percent_decode(encoded: string) -> string {
+    let bytes = utf8_bytes(encoded)
+    let n = len(bytes)
+    var out = []
+    var i = 0
+    while i < n {
+        let b = bytes[i]
+        if b == 37 and i + 2 < n {
+            let hi = url_hex_value(bytes[i + 1])
+            let lo = url_hex_value(bytes[i + 2])
+            if hi >= 0 and lo >= 0 {
+                out.push(bit_or(bit_shl(hi, 4), lo))
+                i = i + 3
+                continue
+            }
+        }
+        out.push(b)
+        i = i + 1
+    }
+    return utf8_string(out)
+}
+
+export fn parse_url(raw: string) -> any {
+    var rest = raw
+    var scheme = ""
+    var userinfo = ""
+    var host = ""
+    var port = -1
+    var path = ""
+    var query = ""
+    var fragment = ""
+
+    let hash_pos = index_of(rest, "#")
+    if hash_pos >= 0 {
+        fragment = substring(rest, hash_pos + 1, len(rest))
+        rest = substring(rest, 0, hash_pos)
+    }
+
+    let q_pos = index_of(rest, "?")
+    if q_pos >= 0 {
+        query = substring(rest, q_pos + 1, len(rest))
+        rest = substring(rest, 0, q_pos)
+    }
+
+    let sep_pos = index_of(rest, "://")
+    var has_authority = false
+    if sep_pos > 0 {
+        let cand = substring(rest, 0, sep_pos)
+        if url_is_scheme(cand) {
+            scheme = lower(cand)
+            rest = substring(rest, sep_pos + 3, len(rest))
+            has_authority = true
+        }
+    } else if starts_with(rest, "//") {
+        rest = substring(rest, 2, len(rest))
+        has_authority = true
+    } else {
+        let colon_pos = index_of(rest, ":")
+        let slash_pos = index_of(rest, "/")
+        if colon_pos > 0 and (slash_pos < 0 or colon_pos < slash_pos) {
+            let cand = substring(rest, 0, colon_pos)
+            if url_is_scheme(cand) {
+                scheme = lower(cand)
+                rest = substring(rest, colon_pos + 1, len(rest))
+            }
+        }
+    }
+
+    if has_authority {
+        let p_pos = index_of(rest, "/")
+        var authority = rest
+        if p_pos >= 0 {
+            authority = substring(rest, 0, p_pos)
+            path = substring(rest, p_pos, len(rest))
+        }
+
+        let at_pos = url_find_last(authority, "@")
+        var hostport = authority
+        if at_pos >= 0 {
+            userinfo = substring(authority, 0, at_pos)
+            hostport = substring(authority, at_pos + 1, len(authority))
+        }
+
+        if starts_with(hostport, "[") {
+            let close_pos = index_of(hostport, "]")
+            if close_pos >= 0 {
+                host = lower(substring(hostport, 0, close_pos + 1))
+                let after = substring(hostport, close_pos + 1, len(hostport))
+                if starts_with(after, ":") {
+                    let port_str = substring(after, 1, len(after))
+                    if url_is_digits(port_str) {
+                        port = int(port_str)
+                    }
+                }
+            } else {
+                host = lower(hostport)
+            }
+        } else {
+            let c_pos = url_find_last(hostport, ":")
+            if c_pos >= 0 {
+                let port_str = substring(hostport, c_pos + 1, len(hostport))
+                if url_is_digits(port_str) {
+                    host = lower(substring(hostport, 0, c_pos))
+                    port = int(port_str)
+                } else {
+                    host = lower(hostport)
+                }
+            } else {
+                host = lower(hostport)
+            }
+        }
+    } else {
+        path = rest
+    }
+
+    return {
+        "scheme": scheme,
+        "userinfo": userinfo,
+        "host": host,
+        "port": port,
+        "path": path,
+        "query": query,
+        "fragment": fragment,
+    }
+}
+
+export fn build_url(parts: any) -> string {
+    var scheme = ""
+    var userinfo = ""
+    var host = ""
+    var port_str = ""
+    var path = ""
+    var query = ""
+    var fragment = ""
+
+    if parts.has("scheme") and parts["scheme"] != null {
+        scheme = str(parts["scheme"])
+    }
+    if parts.has("userinfo") and parts["userinfo"] != null {
+        userinfo = str(parts["userinfo"])
+    }
+    if parts.has("host") and parts["host"] != null {
+        host = str(parts["host"])
+    }
+    if parts.has("port") and parts["port"] != null {
+        let p = parts["port"]
+        let pt = type_of(p)
+        if pt == "int" {
+            if p >= 0 { port_str = str(p) }
+        } else {
+            let ps = str(p)
+            if len(ps) > 0 and ps != "-1" { port_str = ps }
+        }
+    }
+    if parts.has("path") and parts["path"] != null {
+        path = str(parts["path"])
+    }
+    if parts.has("query") and parts["query"] != null {
+        query = str(parts["query"])
+    }
+    if parts.has("fragment") and parts["fragment"] != null {
+        fragment = str(parts["fragment"])
+    }
+
+    var authority = ""
+    if len(userinfo) > 0 {
+        authority = userinfo + "@"
+    }
+    authority = authority + host
+    if len(port_str) > 0 {
+        authority = authority + ":" + port_str
+    }
+
+    let ls = lower(scheme)
+    let hierarchical = len(authority) > 0 or ls == "http" or ls == "https" or ls == "ws" or ls == "wss" or ls == "ftp" or ls == "file"
+
+    var out = ""
+    if len(scheme) > 0 {
+        if hierarchical {
+            out = scheme + "://"
+        } else {
+            out = scheme + ":"
+        }
+    } else if len(authority) > 0 {
+        out = "//"
+    }
+
+    out = out + authority
+
+    if len(path) > 0 {
+        if len(authority) > 0 and not starts_with(path, "/") {
+            out = out + "/" + path
+        } else {
+            out = out + path
+        }
+    }
+
+    if len(query) > 0 {
+        if starts_with(query, "?") {
+            out = out + query
+        } else {
+            out = out + "?" + query
+        }
+    }
+
+    if len(fragment) > 0 {
+        if starts_with(fragment, "#") {
+            out = out + fragment
+        } else {
+            out = out + "#" + fragment
+        }
+    }
+
+    return out
+}

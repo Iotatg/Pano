@@ -1,0 +1,176 @@
+// std/glob.pn — Pure-Pano glob matcher supporting *, ?, [abc], and ^/$ anchors.
+
+fn glob_ends_unescaped_dollar(pattern: string) -> bool {
+    let n = len(pattern)
+    if n == 0 or pattern[n - 1] != "$" { return false }
+    var bs = 0
+    var i = n - 2
+    while i >= 0 and pattern[i] == "\\" {
+        bs = bs + 1
+        i = i - 1
+    }
+    return (bs % 2) == 0
+}
+
+fn glob_parse_pattern(pattern: string) -> any {
+    var tokens = []
+    let n = len(pattern)
+    var i = 0
+    while i < n {
+        let ch = pattern[i]
+        if ch == "\\" and i + 1 < n {
+            tokens.push({"kind": "lit", "ch": pattern[i + 1]})
+            i = i + 2
+            continue
+        }
+        if ch == "*" {
+            if len(tokens) == 0 or tokens[len(tokens) - 1]["kind"] != "star" {
+                tokens.push({"kind": "star"})
+            }
+            i = i + 1
+            continue
+        }
+        if ch == "?" {
+            tokens.push({"kind": "any"})
+            i = i + 1
+            continue
+        }
+        if ch == "[" {
+            var j = i + 1
+            var negate = false
+            if j < n and (pattern[j] == "!" or pattern[j] == "^") {
+                negate = true
+                j = j + 1
+            }
+            var chars = []
+            var ranges = []
+            var first = true
+            var closed = false
+            while j < n {
+                let c = pattern[j]
+                if c == "]" and not first {
+                    closed = true
+                    j = j + 1
+                    break
+                }
+                first = false
+                if c == "\\" and j + 1 < n {
+                    chars.push(pattern[j + 1])
+                    j = j + 2
+                    continue
+                }
+                if j + 2 < n and pattern[j + 1] == "-" and pattern[j + 2] != "]" {
+                    ranges.push({"lo": ord(c), "hi": ord(pattern[j + 2])})
+                    j = j + 3
+                    continue
+                }
+                chars.push(c)
+                j = j + 1
+            }
+            if closed {
+                tokens.push({"kind": "class", "negate": negate, "chars": chars, "ranges": ranges})
+                i = j
+                continue
+            }
+            tokens.push({"kind": "lit", "ch": "["})
+            i = i + 1
+            continue
+        }
+        tokens.push({"kind": "lit", "ch": ch})
+        i = i + 1
+    }
+    return tokens
+}
+
+fn glob_tok_matches(tok: any, ch: string) -> bool {
+    let kind = tok["kind"]
+    if kind == "any" { return true }
+    if kind == "lit" { return ch == tok["ch"] }
+    if kind == "class" {
+        var matched = false
+        let chars = tok["chars"]
+        var i = 0
+        while i < len(chars) {
+            if chars[i] == ch {
+                matched = true
+                break
+            }
+            i = i + 1
+        }
+        if not matched {
+            let code = ord(ch)
+            let ranges = tok["ranges"]
+            var r = 0
+            while r < len(ranges) {
+                let rng = ranges[r]
+                if code >= rng["lo"] and code <= rng["hi"] {
+                    matched = true
+                    break
+                }
+                r = r + 1
+            }
+        }
+        if tok["negate"] { return not matched }
+        return matched
+    }
+    return false
+}
+
+export fn glob_match(pattern: string, text: string) -> bool {
+    var core = pattern
+    let has_start = starts_with(core, "^")
+    if has_start {
+        core = substring(core, 1, len(core))
+    }
+    let has_end = glob_ends_unescaped_dollar(core)
+    if has_end {
+        core = substring(core, 0, len(core) - 1)
+    }
+
+    var tokens = glob_parse_pattern(core)
+    if has_start and not has_end {
+        if len(tokens) == 0 or tokens[len(tokens) - 1]["kind"] != "star" {
+            tokens.push({"kind": "star"})
+        }
+    } else if not has_start and has_end {
+        var prefixed = [{"kind": "star"}]
+        var k = 0
+        while k < len(tokens) {
+            prefixed.push(tokens[k])
+            k = k + 1
+        }
+        tokens = prefixed
+    }
+
+    let tn = len(text)
+    var dp = []
+    var j = 0
+    while j <= tn {
+        dp.push(false)
+        j = j + 1
+    }
+    dp[0] = true
+
+    var ti = 0
+    while ti < len(tokens) {
+        let tok = tokens[ti]
+        if tok["kind"] == "star" {
+            var k = 1
+            while k <= tn {
+                if dp[k - 1] {
+                    dp[k] = true
+                }
+                k = k + 1
+            }
+        } else {
+            var k = tn
+            while k >= 1 {
+                dp[k] = dp[k - 1] and glob_tok_matches(tok, text[k - 1])
+                k = k - 1
+            }
+            dp[0] = false
+        }
+        ti = ti + 1
+    }
+    return dp[tn]
+}

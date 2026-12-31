@@ -1,0 +1,134 @@
+// std/graph.pn — Directed and undirected adjacency-list graphs.
+
+export fn graph_new(directed: bool) -> any {
+    return {"directed": directed, "adj": {}}
+}
+
+export fn graph_add_edge(g: any, u: any, v: any) {
+    let adj = g["adj"]
+    if not adj.has(u) { adj[u] = [] }
+    if not adj.has(v) { adj[v] = [] }
+    adj[u].push(v)
+    if not g["directed"] and u != v {
+        adj[v].push(u)
+    }
+}
+
+export fn graph_bfs(g: any, start: any) -> any {
+    let adj = g["adj"]
+    if not adj.has(start) { return [] }
+    var visited = {}
+    visited[start] = true
+    var queue = [start]
+    var head = 0
+    var order = []
+    while head < len(queue) {
+        let node = queue[head]
+        head++
+        order.push(node)
+        let neighbors = adj[node]
+        var i = 0
+        while i < len(neighbors) {
+            let nb = neighbors[i]
+            if not visited.has(nb) {
+                visited[nb] = true
+                queue.push(nb)
+            }
+            i++
+        }
+    }
+    return order
+}
+
+export fn graph_shortest_path(g: any, start: any, target: any) -> any {
+    let adj = g["adj"]
+    if not adj.has(start) or not adj.has(target) { return [] }
+    if start == target { return [start] }
+    var visited = {}
+    var parent = {}
+    visited[start] = true
+    var queue = [start]
+    var head = 0
+    var found = false
+    while head < len(queue) and not found {
+        let node = queue[head]
+        head++
+        let neighbors = adj[node]
+        var i = 0
+        while i < len(neighbors) {
+            let nb = neighbors[i]
+            if not visited.has(nb) {
+                visited[nb] = true
+                parent[nb] = node
+                if nb == target {
+                    found = true
+                    break
+                }
+                queue.push(nb)
+            }
+            i++
+        }
+    }
+    if not found { return [] }
+    var rev = []
+    var cur = target
+    while true {
+        rev.push(cur)
+        if cur == start { break }
+        cur = parent[cur]
+    }
+    var path = []
+    var j = len(rev) - 1
+    while j >= 0 {
+        path.push(rev[j])
+        j--
+    }
+    return path
+}
+
+export fn graph_topo_sort(g: any) -> any {
+    if not g["directed"] {
+        throw "graph_topo_sort requires a directed graph"
+    }
+    let adj = g["adj"]
+    var indeg = {}
+    for u in adj {
+        indeg[u] = 0
+    }
+    for u in adj {
+        let neighbors = adj[u]
+        var i = 0
+        while i < len(neighbors) {
+            let v = neighbors[i]
+            indeg[v] = indeg[v] + 1
+            i++
+        }
+    }
+    var queue = []
+    for u in adj {
+        if indeg[u] == 0 {
+            queue.push(u)
+        }
+    }
+    var head = 0
+    var order = []
+    while head < len(queue) {
+        let u = queue[head]
+        head++
+        order.push(u)
+        let neighbors = adj[u]
+        var i = 0
+        while i < len(neighbors) {
+            let v = neighbors[i]
+            indeg[v] = indeg[v] - 1
+            if indeg[v] == 0 {
+                queue.push(v)
+            }
+            i++
+        }
+    }
+    if len(order) != len(adj) {
+        throw "graph_topo_sort: graph contains a cycle"
+    }
+    return order
+}

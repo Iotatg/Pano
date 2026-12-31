@@ -1,0 +1,80 @@
+// tests/test_production_sprint.pn — Native Stage-2 tests for url, csv, glob, ini, crc, compress, graph, stats.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { percent_encode, percent_decode, parse_url, build_url } from "../std/url"
+import { parse_csv, stringify_csv } from "../std/csv"
+import { glob_match } from "../std/glob"
+import { parse_ini, stringify_ini } from "../std/ini"
+import { crc32_bytes, crc32_hex, adler32_bytes } from "../std/crc"
+import { rle_encode_bytes, rle_decode_bytes, rle_encode_text, rle_decode_text } from "../std/compress"
+import { graph_new, graph_add_edge, graph_bfs, graph_shortest_path, graph_topo_sort } from "../std/graph"
+import { stats_mean, stats_median, stats_variance, stats_stddev, stats_percentile, stats_linear_regression } from "../std/stats"
+
+let s = new_suite("pano-production-sprint1")
+
+// url
+assert_eq(s, "percent_encode", percent_encode("hello world!"), "hello%20world%21")
+assert_eq(s, "percent_decode", percent_decode("hello%20world%21"), "hello world!")
+let u = parse_url("https://example.com:8443/api/v1?x=1#top")
+assert_eq(s, "url scheme", u["scheme"], "https")
+assert_eq(s, "url host", u["host"], "example.com")
+assert_eq(s, "url port", u["port"], 8443)
+assert_eq(s, "url path", u["path"], "/api/v1")
+assert_eq(s, "url roundtrip", build_url(u), "https://example.com:8443/api/v1?x=1#top")
+
+// csv
+let rows = parse_csv("name,note\n\"Ada\",\"hi, world\"\n\"Bob\",\"said \"\"ok\"\"\"\n")
+assert_eq(s, "csv rows", len(rows), 3)
+assert_eq(s, "csv quoted comma", rows[1][1], "hi, world")
+assert_eq(s, "csv escaped quote", rows[2][1], "said \"ok\"")
+assert_eq(s, "csv roundtrip len", len(parse_csv(stringify_csv(rows))), 3)
+
+// glob
+assert_true(s, "glob star", glob_match("src/*.pn", "src/main.pn"))
+assert_true(s, "glob star miss", not glob_match("src/*.pn", "src/main.rs"))
+assert_true(s, "glob qmark", glob_match("a?c", "abc"))
+assert_true(s, "glob class", glob_match("file_[0-9].pn", "file_7.pn"))
+assert_true(s, "glob negate", glob_match("[!a]b", "cb"))
+
+// ini
+let ini = parse_ini("; comment\n[server]\nhost = 127.0.0.1\nport = 8080\n")
+assert_eq(s, "ini host", ini["server"]["host"], "127.0.0.1")
+assert_eq(s, "ini port", ini["server"]["port"], "8080")
+assert_true(s, "ini stringify", index_of(stringify_ini(ini), "[server]") >= 0)
+
+// crc (standard IEEE 802.3 & RFC 1950 vectors!)
+assert_eq(s, "crc32 123456789", crc32_hex("123456789"), "cbf43926")
+assert_eq(s, "crc32 empty", crc32_bytes([]), 0)
+assert_eq(s, "adler32 Wikipedia", adler32_bytes(utf8_bytes("Wikipedia")), 300286872)
+
+// compress (RLE)
+let raw = [1, 1, 1, 2, 2, 3]
+assert_eq(s, "rle bytes", rle_decode_bytes(rle_encode_bytes(raw)), raw)
+assert_eq(s, "rle text", rle_decode_text(rle_encode_text("aaabbbbcc")), "aaabbbbcc")
+
+// graph
+let g = graph_new(true)
+graph_add_edge(g, "a", "b")
+graph_add_edge(g, "b", "c")
+graph_add_edge(g, "a", "c")
+assert_eq(s, "bfs len", len(graph_bfs(g, "a")), 3)
+assert_eq(s, "shortest path", graph_shortest_path(g, "a", "c"), ["a", "c"])
+let topo = graph_topo_sort(g)
+assert_eq(s, "topo first", topo[0], "a")
+assert_eq(s, "topo last", topo[2], "c")
+
+// stats
+let xs = [1, 2, 3, 4, 5]
+assert_eq(s, "mean", stats_mean(xs), 3.0)
+assert_eq(s, "median", stats_median(xs), 3.0)
+assert_eq(s, "variance", stats_variance(xs), 2.0)
+assert_true(s, "stddev", stats_stddev(xs) > 1.41 and stats_stddev(xs) < 1.42)
+assert_eq(s, "p50", stats_percentile(xs, 50.0), 3.0)
+let lr = stats_linear_regression([1, 2, 3], [3, 5, 7])
+assert_eq(s, "ols slope", lr["slope"], 2.0)
+assert_eq(s, "ols intercept", lr["intercept"], 1.0)
+assert_eq(s, "ols r2", lr["r2"], 1.0)
+
+if not report(s) {
+    exit(1)
+}

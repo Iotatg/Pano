@@ -1,0 +1,189 @@
+// examples/task_cli_demo.pn — CLI task tracker demo with JSON persistence.
+// Uses std/args, std/json, std/fs, std/log, std/time, and std/process.
+
+import { parse_args, has_flag, get_option } from "../std/args"
+import { stringify, parse } from "../std/json"
+import { read_text, write_text, exists } from "../std/fs"
+import { new_logger, log_info, log_warn, log_error } from "../std/log"
+import { format_iso, add_seconds } from "../std/time"
+import { proc_ok } from "../std/process"
+
+let DEFAULT_STORE = "/tmp/pano_tasks_demo.json"
+
+fn load_tasks(store_path: string) -> any {
+    if not exists(store_path) {
+        return []
+    }
+    let raw = trim(read_text(store_path))
+    if len(raw) == 0 {
+        return []
+    }
+    return parse(raw)
+}
+
+fn save_tasks(store_path: string, tasks: any) {
+    write_text(store_path, stringify(tasks))
+}
+
+fn next_task_id(tasks: any) -> int {
+    var max_id = 0
+    var i = 0
+    while i < len(tasks) {
+        if tasks[i]["id"] > max_id {
+            max_id = tasks[i]["id"]
+        }
+        i++
+    }
+    return max_id + 1
+}
+
+fn format_task_line(task: any) -> string {
+    var marker = "[ ]"
+    if task["done"] {
+        marker = "[x]"
+    }
+    return marker + " #" + str(task["id"]) + " " + task["title"] + " (created " + task["created_at"] + ")"
+}
+
+fn print_task_list(tasks: any) {
+    if len(tasks) == 0 {
+        print("  (no tasks)")
+        return
+    }
+    var i = 0
+    while i < len(tasks) {
+        print("  " + format_task_line(tasks[i]))
+        i++
+    }
+}
+
+fn run_command(argv: any, logger: any, now_sec: int) -> bool {
+    let parsed = parse_args(argv)
+    let store_path = get_option(parsed, "store", DEFAULT_STORE)
+    let quiet = has_flag(parsed, "quiet")
+    let pos = parsed["positionals"]
+    if len(pos) == 0 {
+        log_error(logger, "missing command (expected: add, list, done)")
+        return false
+    }
+    let cmd = pos[0]
+    let tasks = load_tasks(store_path)
+
+    if cmd == "add" {
+        if len(pos) < 2 {
+            log_error(logger, "add requires a task title")
+            return false
+        }
+        let id = next_task_id(tasks)
+        let title = pos[1]
+        let stamp = format_iso(now_sec)
+        tasks.push({
+            "id": id,
+            "title": title,
+            "done": false,
+            "created_at": stamp,
+            "completed_at": "",
+        })
+        save_tasks(store_path, tasks)
+        log_info(logger, "added task #" + str(id) + " '" + title + "' at " + stamp)
+        return true
+    }
+
+    if cmd == "done" {
+        if len(pos) < 2 {
+            log_error(logger, "done requires a task id")
+            return false
+        }
+        let target_id = int(pos[1])
+        var found = false
+        var i = 0
+        while i < len(tasks) {
+            if tasks[i]["id"] == target_id {
+                tasks[i]["done"] = true
+                tasks[i]["completed_at"] = format_iso(now_sec)
+                found = true
+                break
+            }
+            i++
+        }
+        if not found {
+            log_warn(logger, "task #" + str(target_id) + " not found")
+            return false
+        }
+        save_tasks(store_path, tasks)
+        log_info(logger, "completed task #" + str(target_id))
+        return true
+    }
+
+    if cmd == "list" {
+        if not quiet {
+            print("tasks (" + str(len(tasks)) + "):")
+            print_task_list(tasks)
+        }
+        log_info(logger, "listed " + str(len(tasks)) + " task(s) from " + store_path)
+        return true
+    }
+
+    log_error(logger, "unknown command: " + cmd)
+    return false
+}
+
+fn verify_persistence(store_path: string, expected_count: int, done_id: int) -> bool {
+    if not exists(store_path) {
+        return false
+    }
+    let reloaded = parse(read_text(store_path))
+    if len(reloaded) != expected_count {
+        return false
+    }
+    var i = 0
+    while i < len(reloaded) {
+        if reloaded[i]["id"] == done_id {
+            return reloaded[i]["done"]
+        }
+        i++
+    }
+    return false
+}
+
+let logger = new_logger("task_cli", "info")
+let cli = args()
+let now_sec = int(now())
+
+if len(cli) > 0 {
+    let ok = run_command(cli, logger, now_sec)
+    for entry in logger["entries"] {
+        print(entry)
+    }
+    if not ok {
+        exit(1)
+    }
+} else {
+    // Ensure a clean temp store for the self-contained demo run.
+    proc_ok("rm -f " + DEFAULT_STORE)
+
+    let ok1 = run_command(["add", "Write compiler benchmark", "--store", DEFAULT_STORE], logger, now_sec)
+    let ok2 = run_command(["add", "Ship HTTP loopback demo", "--store", DEFAULT_STORE], logger, add_seconds(now_sec, 60))
+    let ok3 = run_command(["add", "Verify JSON persistence", "--store", DEFAULT_STORE], logger, add_seconds(now_sec, 120))
+    let ok4 = run_command(["done", "2", "--store", DEFAULT_STORE], logger, add_seconds(now_sec, 180))
+    let ok5 = run_command(["list", "--store", DEFAULT_STORE], logger, add_seconds(now_sec, 240))
+
+    let persisted = verify_persistence(DEFAULT_STORE, 3, 2)
+    let all_ok = ok1 and ok2 and ok3 and ok4 and ok5 and persisted
+    print("persisted_ok=" + str(persisted) + " all_ok=" + str(all_ok))
+
+    // Clean up the temporary store file.
+    proc_ok("rm -f " + DEFAULT_STORE)
+    let cleaned = not exists(DEFAULT_STORE)
+    log_info(logger, "cleanup removed=" + str(cleaned))
+    print("cleanup_removed=" + str(cleaned))
+
+    print("logs:")
+    for entry in logger["entries"] {
+        print("  " + entry)
+    }
+
+    if not all_ok or not cleaned {
+        exit(1)
+    }
+}

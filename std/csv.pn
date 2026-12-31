@@ -1,0 +1,112 @@
+// std/csv.pn — Pure-Pano RFC 4180 CSV parser and serializer.
+
+fn csv_escape_field(value: any) -> string {
+    if value == null { return "" }
+    let s = str(value)
+    if index_of(s, ",") >= 0 or index_of(s, "\"") >= 0 or index_of(s, "\n") >= 0 or index_of(s, "\r") >= 0 {
+        return "\"" + replace(s, "\"", "\"\"") + "\""
+    }
+    return s
+}
+
+export fn parse_csv(source: string) -> any {
+    var rows = []
+    let n = len(source)
+    if n == 0 { return rows }
+
+    var i = 0
+    while i < n {
+        if source[i] == "\r" {
+            if i + 1 < n and source[i + 1] == "\n" {
+                i = i + 2
+            } else {
+                i = i + 1
+            }
+            continue
+        }
+        if source[i] == "\n" {
+            i = i + 1
+            continue
+        }
+
+        var row = []
+        var parsing_row = true
+        while parsing_row {
+            var field = ""
+            if i < n and source[i] == "\"" {
+                i = i + 1
+                while i < n {
+                    let ch = source[i]
+                    if ch == "\"" {
+                        if i + 1 < n and source[i + 1] == "\"" {
+                            field = field + "\""
+                            i = i + 2
+                            continue
+                        }
+                        i = i + 1
+                        break
+                    }
+                    field = field + ch
+                    i = i + 1
+                }
+                while i < n and source[i] != "," and source[i] != "\r" and source[i] != "\n" {
+                    i = i + 1
+                }
+            } else {
+                let start = i
+                while i < n and source[i] != "," and source[i] != "\r" and source[i] != "\n" {
+                    i = i + 1
+                }
+                field = substring(source, start, i)
+            }
+
+            row.push(field)
+
+            if i < n and source[i] == "," {
+                i = i + 1
+                if i == n {
+                    row.push("")
+                    parsing_row = false
+                } else if source[i] == "\r" or source[i] == "\n" {
+                    row.push("")
+                    if source[i] == "\r" and i + 1 < n and source[i + 1] == "\n" {
+                        i = i + 2
+                    } else {
+                        i = i + 1
+                    }
+                    parsing_row = false
+                }
+            } else {
+                if i < n and source[i] == "\r" {
+                    if i + 1 < n and source[i + 1] == "\n" {
+                        i = i + 2
+                    } else {
+                        i = i + 1
+                    }
+                } else if i < n and source[i] == "\n" {
+                    i = i + 1
+                }
+                parsing_row = false
+            }
+        }
+        rows.push(row)
+    }
+    return rows
+}
+
+export fn stringify_csv(rows: any) -> string {
+    var lines = []
+    var r = 0
+    while r < len(rows) {
+        let row = rows[r]
+        var fields = []
+        var c = 0
+        while c < len(row) {
+            fields.push(csv_escape_field(row[c]))
+            c = c + 1
+        }
+        lines.push(fields.join(","))
+        r = r + 1
+    }
+    return lines.join("\n")
+}

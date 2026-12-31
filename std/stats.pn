@@ -1,0 +1,138 @@
+// std/stats.pn — Descriptive statistics and ordinary least squares regression.
+
+fn stats_sorted(values: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(values) {
+        out.push(float(values[i]))
+        i++
+    }
+    let n = len(out)
+    i = 1
+    while i < n {
+        let key = out[i]
+        var j = i - 1
+        while j >= 0 and out[j] > key {
+            out[j + 1] = out[j]
+            j--
+        }
+        out[j + 1] = key
+        i++
+    }
+    return out
+}
+
+export fn stats_mean(values: any) -> float {
+    let n = len(values)
+    if n == 0 { return 0.0 }
+    var total = 0.0
+    var i = 0
+    while i < n {
+        total += float(values[i])
+        i++
+    }
+    return total / float(n)
+}
+
+export fn stats_median(values: any) -> float {
+    let n = len(values)
+    if n == 0 { return 0.0 }
+    let s = stats_sorted(values)
+    let mid = n div 2
+    if n % 2 == 1 { return s[mid] }
+    return (s[mid - 1] + s[mid]) / 2.0
+}
+
+// Population variance.
+export fn stats_variance(values: any) -> float {
+    let n = len(values)
+    if n == 0 { return 0.0 }
+    let m = stats_mean(values)
+    var acc = 0.0
+    var i = 0
+    while i < n {
+        let d = float(values[i]) - m
+        acc += d * d
+        i++
+    }
+    return acc / float(n)
+}
+
+// Population standard deviation.
+export fn stats_stddev(values: any) -> float {
+    return sqrt(stats_variance(values))
+}
+
+export fn stats_min(values: any) -> float {
+    let n = len(values)
+    if n == 0 { throw "stats_min: empty dataset" }
+    var best = float(values[0])
+    var i = 1
+    while i < n {
+        let v = float(values[i])
+        if v < best { best = v }
+        i++
+    }
+    return best
+}
+
+export fn stats_max(values: any) -> float {
+    let n = len(values)
+    if n == 0 { throw "stats_max: empty dataset" }
+    var best = float(values[0])
+    var i = 1
+    while i < n {
+        let v = float(values[i])
+        if v > best { best = v }
+        i++
+    }
+    return best
+}
+
+// Linear interpolation between closest ranks (p in [0, 100]).
+export fn stats_percentile(values: any, p: float) -> float {
+    let n = len(values)
+    if n == 0 { throw "stats_percentile: empty dataset" }
+    if p < 0.0 or p > 100.0 {
+        throw "stats_percentile: percentile must be in [0, 100]"
+    }
+    let s = stats_sorted(values)
+    if n == 1 { return s[0] }
+    let rank = (p / 100.0) * float(n - 1)
+    let lo = floor(rank)
+    let hi = ceil(rank)
+    let frac = rank - float(lo)
+    return s[lo] + frac * (s[hi] - s[lo])
+}
+
+// Ordinary least squares linear regression: y = slope * x + intercept.
+export fn stats_linear_regression(xs: any, ys: any) -> any {
+    let n = len(xs)
+    if n == 0 or n != len(ys) {
+        throw "stats_linear_regression: inputs must be non-empty and equal length"
+    }
+    let mx = stats_mean(xs)
+    let my = stats_mean(ys)
+    var sxx = 0.0
+    var sxy = 0.0
+    var syy = 0.0
+    var i = 0
+    while i < n {
+        let dx = float(xs[i]) - mx
+        let dy = float(ys[i]) - my
+        sxx += dx * dx
+        sxy += dx * dy
+        syy += dy * dy
+        i++
+    }
+    if sxx == 0.0 {
+        throw "stats_linear_regression: zero variance in x"
+    }
+    let slope = sxy / sxx
+    let intercept = my - slope * mx
+    var r2 = 1.0
+    if syy != 0.0 {
+        r2 = (sxy * sxy) / (sxx * syy)
+    }
+    return {"slope": slope, "intercept": intercept, "r2": r2}
+}

@@ -1,0 +1,130 @@
+// std/ini.pn — Pure-Pano INI configuration parser and serializer.
+
+fn ini_parse_value(raw: string) -> string {
+    let s = trim(raw)
+    let n = len(s)
+    if n == 0 { return "" }
+
+    if s[0] == "\"" or s[0] == "'" {
+        let quote = s[0]
+        var out = ""
+        var i = 1
+        while i < n {
+            let ch = s[i]
+            if ch == "\\" and i + 1 < n {
+                let nx = s[i + 1]
+                if nx == "n" { out = out + "\n" }
+                else if nx == "r" { out = out + "\r" }
+                else if nx == "t" { out = out + "\t" }
+                else { out = out + nx }
+                i = i + 2
+                continue
+            }
+            if ch == quote {
+                return out
+            }
+            out = out + ch
+            i = i + 1
+        }
+        return out
+    }
+
+    var i = 1
+    while i < n {
+        let ch = s[i]
+        let prev = s[i - 1]
+        if (ch == ";" or ch == "#") and (prev == " " or prev == "\t") {
+            return trim(substring(s, 0, i))
+        }
+        i = i + 1
+    }
+    return s
+}
+
+fn ini_format_value(value: any) -> string {
+    if value == null { return "" }
+    let t = type_of(value)
+    if t == "bool" {
+        if value { return "true" }
+        return "false"
+    }
+    let s = str(value)
+    var needs_quote = false
+    if len(s) > 0 {
+        if s[0] == " " or s[0] == "\t" or s[len(s) - 1] == " " or s[len(s) - 1] == "\t" {
+            needs_quote = true
+        } else if s[0] == "\"" or s[0] == "'" or s[0] == ";" or s[0] == "#" {
+            needs_quote = true
+        } else if index_of(s, " ;") >= 0 or index_of(s, "\t;") >= 0 or index_of(s, " #") >= 0 or index_of(s, "\t#") >= 0 {
+            needs_quote = true
+        } else if index_of(s, "\n") >= 0 or index_of(s, "\r") >= 0 {
+            needs_quote = true
+        }
+    }
+    if needs_quote {
+        var esc = replace(s, "\\", "\\\\")
+        esc = replace(esc, "\"", "\\\"")
+        esc = replace(esc, "\n", "\\n")
+        esc = replace(esc, "\r", "\\r")
+        esc = replace(esc, "\t", "\\t")
+        return "\"" + esc + "\""
+    }
+    return s
+}
+
+export fn parse_ini(source: string) -> any {
+    var root = {}
+    var section = ""
+    let lines = source.split("\n")
+    var i = 0
+    while i < len(lines) {
+        let line = trim(lines[i])
+        if len(line) == 0 or starts_with(line, ";") or starts_with(line, "#") {
+            i = i + 1
+            continue
+        }
+        if starts_with(line, "[") and ends_with(line, "]") {
+            section = trim(substring(line, 1, len(line) - 1))
+            if not root.has(section) {
+                root[section] = {}
+            }
+            i = i + 1
+            continue
+        }
+        let eq = index_of(line, "=")
+        if eq > 0 {
+            let key = trim(substring(line, 0, eq))
+            let val = ini_parse_value(substring(line, eq + 1, len(line)))
+            if len(section) > 0 {
+                root[section][key] = val
+            } else {
+                root[key] = val
+            }
+        }
+        i = i + 1
+    }
+    return root
+}
+
+export fn stringify_ini(config: any) -> string {
+    var lines = []
+    for k in config {
+        let v = config[k]
+        if type_of(v) != "dict" {
+            lines.push(str(k) + "=" + ini_format_value(v))
+        }
+    }
+    for k in config {
+        let v = config[k]
+        if type_of(v) == "dict" {
+            if len(lines) > 0 {
+                lines.push("")
+            }
+            lines.push("[" + str(k) + "]")
+            for sk in v {
+                lines.push(str(sk) + "=" + ini_format_value(v[sk]))
+            }
+        }
+    }
+    return lines.join("\n")
+}
