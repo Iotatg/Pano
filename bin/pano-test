@@ -445,6 +445,37 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$slice_pn"
 
+# 5c. Module-scoped function mangling (collision-free exports & private helpers in C11 & JS)
+ns_dir="/tmp/pano_ns_test"
+rm -rf "$ns_dir" && mkdir -p "$ns_dir"
+cat <<'EOF' > "$ns_dir/a.pn"
+fn helper(x: int) -> int { return x + 1 }
+export fn parse(x: int) -> int { return helper(x) * 10 }
+EOF
+cat <<'EOF' > "$ns_dir/b.pn"
+fn helper(x: int) -> int { return x + 100 }
+export fn parse(x: int) -> int { return helper(x) }
+EOF
+cat <<'EOF' > "$ns_dir/main.pn"
+import { parse as parse_a } from "./a"
+import { parse as parse_b } from "./b"
+fn helper(x: int) -> int { return x * 2 }
+print(parse_a(2))
+print(parse_b(2))
+print(helper(7))
+EOF
+if command -v gcc >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+    "$PANO" build "$ns_dir/main.pn" -o "$ns_dir/app" >/dev/null 2>&1 && "$ns_dir/app" >"$ns_dir/c.out" 2>&1
+    "$PANO" emit-js "$ns_dir/main.pn" -o "$ns_dir/app.js" >/dev/null 2>&1 && node "$ns_dir/app.js" >"$ns_dir/js.out" 2>&1
+    expected_ns="$(printf '30\n102\n14\n')"
+    if [ "$(cat "$ns_dir/c.out" 2>/dev/null)" = "$expected_ns" ] && [ "$(cat "$ns_dir/js.out" 2>/dev/null)" = "$expected_ns" ]; then
+        pass "module-scoped function mangling (collision-free C11 & JS imports/helpers)"
+    else
+        fail "module-scoped function mangling" "c=[$(cat "$ns_dir/c.out" 2>/dev/null)] js=[$(cat "$ns_dir/js.out" 2>/dev/null)]"
+    fi
+fi
+rm -rf "$ns_dir"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
     for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn"; do

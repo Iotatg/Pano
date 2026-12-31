@@ -92,7 +92,7 @@ fn resolve_module(base_file: string, imp_path: string) -> string {
     return normalize_path(target)
 }
 
-fn collect_modules(file_path: string, visited: any, fn_nodes: any, main_stmts: any, is_entry: bool) {
+fn collect_modules(file_path: string, visited: any, mod_exports: any, mod_counter: any, fn_nodes: any, main_stmts: any, is_entry: bool) {
     let norm = normalize_path(file_path)
     if visited.has(norm) { return }
     visited[norm] = true
@@ -108,40 +108,77 @@ fn collect_modules(file_path: string, visited: any, fn_nodes: any, main_stmts: a
         print(format_human(ctx))
         exit(1)
     }
+    var prefix = ""
+    if not is_entry {
+        let mid = mod_counter["n"]
+        mod_counter["n"] = mid + 1
+        prefix = "m" + str(mid) + "_"
+    }
     let stmts = prog["stmts"]
-    // Visit imported dependencies first.
+    // Visit imported dependencies first so their export maps are populated.
     var i = 0
     while i < len(stmts) {
         let s = stmts[i]
         if s["k"] == "Import" and s.has("path") and len(s["path"]) > 0 {
             let dep = resolve_module(norm, s["path"])
-            collect_modules(dep, visited, fn_nodes, main_stmts, false)
+            collect_modules(dep, visited, mod_exports, mod_counter, fn_nodes, main_stmts, false)
         }
         i = i + 1
     }
-    // Register functions and top-level bindings (entry statements run in main).
-    var mod_aliases = {}
+    // Map this module's own functions to unique mangled names (entry stays unprefixed).
+    var local_fns = {}
+    var exports = {}
     i = 0
     while i < len(stmts) {
         let s = stmts[i]
-        if s["k"] == "Import" and s.has("aliases") {
-            for ak in s["aliases"] {
-                mod_aliases[ak] = s["aliases"][ak]
+        if s["k"] == "Fn" {
+            let mangled = prefix + s["name"]
+            local_fns[s["name"]] = mangled
+            exports[s["name"]] = mangled
+        }
+        i = i + 1
+    }
+    mod_exports[norm] = exports
+    // Build this module's call resolution table: imports (with aliases), then locals.
+    var mod_fn_map = {}
+    i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Import" and s.has("path") and len(s["path"]) > 0 {
+            let dep = resolve_module(norm, s["path"])
+            if mod_exports.has(dep) {
+                let dep_exp = mod_exports[dep]
+                var s_aliases = {}
+                if s.has("aliases") { s_aliases = s["aliases"] }
+                var ni = 0
+                while ni < len(s["names"]) {
+                    let local_name = s["names"][ni]
+                    var orig_name = local_name
+                    if s_aliases.has(local_name) { orig_name = s_aliases[local_name] }
+                    if dep_exp.has(orig_name) {
+                        mod_fn_map[local_name] = dep_exp[orig_name]
+                    }
+                    ni = ni + 1
+                }
             }
         }
         i = i + 1
+    }
+    for lname in local_fns {
+        mod_fn_map[lname] = local_fns[lname]
     }
     i = 0
     while i < len(stmts) {
         let s = stmts[i]
         if s["k"] == "Fn" {
-            s["_aliases"] = mod_aliases
+            s["_mangled"] = local_fns[s["name"]]
+            s["_fn_map"] = mod_fn_map
             fn_nodes.push(s)
         } else if is_entry and s["k"] != "Import" and s["k"] != "Struct" {
-            s["_aliases"] = mod_aliases
+            s["_fn_map"] = mod_fn_map
             main_stmts.push(s)
         } else if (not is_entry) and s["k"] == "Let" {
-            s["_aliases"] = mod_aliases
+            s["_fn_map"] = mod_fn_map
             main_stmts.push(s)
         }
         i = i + 1
@@ -397,6 +434,9 @@ fn emit_full_expr(state: any, e: any) -> string {
                 if len(ac) == 0 { return "pn_exit(pn_int(0))" }
                 return "pn_exit(" + ac[0] + ")"
             }
+            if state.has("fn_map") and state["fn_map"].has(name) {
+                return c_fn(state["fn_map"][name]) + "(" + ac.join(", ") + ")"
+            }
             if state["fn_names"].has(name) {
                 return c_fn(name) + "(" + ac.join(", ") + ")"
             }
@@ -537,9 +577,11 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
 
 export fn emit_full_bundle(entry_path: string) -> string {
     var visited = {}
+    var mod_exports = {}
+    var mod_counter = {"n": 1}
     var fn_nodes = []
     var main_stmts = []
-    collect_modules(entry_path, visited, fn_nodes, main_stmts, true)
+    collect_modules(entry_path, visited, mod_exports, mod_counter, fn_nodes, main_stmts, true)
 
     var fn_names = {}
     var i = 0
@@ -547,7 +589,7 @@ export fn emit_full_bundle(entry_path: string) -> string {
         fn_names[fn_nodes[i]["name"]] = true
         i = i + 1
     }
-    let state = {"fn_names": fn_names, "tmp": 0, "try_depth": 0, "aliases": {}}
+    let state = {"fn_names": fn_names, "fn_map": {}, "tmp": 0, "try_depth": 0, "aliases": {}}
 
     var out = runtime_c_header()
 
@@ -576,7 +618,9 @@ export fn emit_full_bundle(entry_path: string) -> string {
         }
         var sig = "void"
         if len(ps) > 0 { sig = ps.join(", ") }
-        out = out + "static PVal " + c_fn(f["name"]) + "(" + sig + ");\n"
+        var fn_sym = f["name"]
+        if f.has("_mangled") { fn_sym = f["_mangled"] }
+        out = out + "static PVal " + c_fn(fn_sym) + "(" + sig + ");\n"
         i = i + 1
     }
     out = out + "\n"
@@ -593,7 +637,10 @@ export fn emit_full_bundle(entry_path: string) -> string {
         }
         var sig = "void"
         if len(ps) > 0 { sig = ps.join(", ") }
-        out = out + "static PVal " + c_fn(f["name"]) + "(" + sig + ") {\n"
+        var fn_sym = f["name"]
+        if f.has("_mangled") { fn_sym = f["_mangled"] }
+        out = out + "static PVal " + c_fn(fn_sym) + "(" + sig + ") {\n"
+        if f.has("_fn_map") { state["fn_map"] = f["_fn_map"] } else { state["fn_map"] = {} }
         if f.has("_aliases") { state["aliases"] = f["_aliases"] } else { state["aliases"] = {} }
         var b = 0
         while b < len(f["body"]) {
@@ -609,6 +656,7 @@ export fn emit_full_bundle(entry_path: string) -> string {
     out = out + "  pn_argc = argc;\n  pn_argv = argv;\n"
     i = 0
     while i < len(main_stmts) {
+        if main_stmts[i].has("_fn_map") { state["fn_map"] = main_stmts[i]["_fn_map"] } else { state["fn_map"] = {} }
         if main_stmts[i].has("_aliases") { state["aliases"] = main_stmts[i]["_aliases"] } else { state["aliases"] = {} }
         out = out + emit_full_stmt(state, main_stmts[i], "  ", true)
         i = i + 1

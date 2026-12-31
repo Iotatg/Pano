@@ -3,6 +3,16 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.7.0] - 2026-12-31
+
+### Added
+- **Collision-free module-scoped function mangling (`compiler/codegen_full.pn`,
+  `compiler/jsgen.pn`):** imported modules now emit uniquely prefixed symbols
+  (`pf_m<id>_<name>`) while entry-module functions stay unprefixed (`pf_<name>`
+  for WebGL `webgl_animate` callbacks). Two modules exporting the same function
+  name (e.g., `parse`) or sharing private helper names can now be imported
+  together with `import { parse as ... }` in both C11 and JS/WebGL2 backends.
+
 ## [2.6.0] - 2026-12-31
 
 ### Added
