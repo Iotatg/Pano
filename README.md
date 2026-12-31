@@ -79,6 +79,7 @@ make selfhost
 ./bin/pano web examples/webgl_instanced.pn -o /tmp/webgl_instanced.html
 ./bin/pano web examples/webgl_bloom.pn -o /tmp/webgl_bloom.html
 ./bin/pano web examples/webgl_ocean.pn -o /tmp/webgl_ocean.html
+./bin/pano web examples/webgl_solar.pn -o /tmp/webgl_solar.html
 ./bin/pano emit-js examples/webgl_cube.pn -o /tmp/webgl_cube.js
 
 # Built-in SHA-256 package manifest & lockfile CLI

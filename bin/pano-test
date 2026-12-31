@@ -1067,6 +1067,25 @@ EOF
         fail "pano web examples/webgl_ocean.pn build" "$(cat /tmp/pano_t_oc.log 2>/dev/null)"
     fi
     rm -f "$oc_html" "$oc_probe" /tmp/pano_t_oc.log /tmp/pano_t_oc_dom.html /tmp/pano_t_oc_chrome.log
+
+    sol_html="/tmp/pano_t_webgl_solar.html"
+    sol_probe="/tmp/pano_t_webgl_solar_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_solar.pn" -o "$sol_html" >/tmp/pano_t_sol.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(1.4,0.016);var err=document.getElementById("pano-error");document.body.dataset.panoSolProbe=(!err||!err.textContent)?"ok":"err:"+err.textContent;}catch(e){document.body.dataset.panoSolProbe="exc:"+e}</script></body>#' "$sol_html" > "$sol_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$sol_probe" >/tmp/pano_t_sol_dom.html 2>/tmp/pano_t_sol_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_sol_dom.html \
+            && grep -q 'data-pano-sol-probe="ok"' /tmp/pano_t_sol_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_sol_dom.html; then
+            pass "headless Chrome WebGL2 Cook-Torrance PBR solar system (glErr=0)"
+        else
+            fail "headless Chrome WebGL2 PBR solar system" "$(grep -oE 'data-pano-sol-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_sol_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_solar.pn build" "$(cat /tmp/pano_t_sol.log 2>/dev/null)"
+    fi
+    rm -f "$sol_html" "$sol_probe" /tmp/pano_t_sol.log /tmp/pano_t_sol_dom.html /tmp/pano_t_sol_chrome.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

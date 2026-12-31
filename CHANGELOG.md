@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.0.0] - 2026-12-31
+
+### Added
+- **Cook-Torrance PBR metallic-roughness pipeline (`std/gl3d.pn`):** added
+  `mesh_ring(inner_r, outer_r, segs)` (double-sided planetary annulus),
+  `pbr_vertex_src`, `pbr_fragment_src` (GGX NDF, Schlick-GGX Smith geometry,
+  Fresnel-Schlick, hemisphere ambient, emissive HDR), `pbr_init`, and
+  `pbr_draw`.
+- **Showcase (`examples/webgl_solar.pn`):** PBR solar system with emissive Sun,
+  Earth+Moon, Mars, ringed Saturn, gold probe satellite, and 2-pass ACES bloom,
+  verified in headless Chrome (`glErr=0`).
+
 ## [4.7.0] - 2026-12-31
 
 ### Added

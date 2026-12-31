@@ -1,0 +1,91 @@
+// examples/webgl_solar.pn — Pano v5.0.0 WebGL2 showcase:
+// Cook-Torrance PBR metallic-roughness solar system with glowing Sun, Earth+Moon,
+// Mars, ringed Saturn, gold probe satellite, and 2-pass ACES bloom.
+// Build: ./bin/pano web examples/webgl_solar.pn -o /tmp/webgl_solar.html
+
+import {
+    v3, m4_identity, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z,
+    m4_perspective, m4_look_at, camera_orbit,
+    mesh_sphere, mesh_ring, mesh_torus,
+    render_init, render_upload, render_begin,
+    sky_init, sky_draw, pbr_init, pbr_draw, glow_init, glow_draw,
+    bloom_init, bloom_begin, bloom_present
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Cook-Torrance PBR Solar System", 960, 600)
+var g_sky = null
+var g_pbr = null
+var g_glow = null
+var g_bloom = null
+var g_sphere = null
+var g_ring = null
+var g_orbit1 = null
+var g_orbit2 = null
+var g_orbit3 = null
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_pbr = pbr_init()
+    g_glow = glow_init()
+    g_bloom = bloom_init(960, 600)
+    g_sphere = render_upload(g_r, mesh_sphere(1.0, 32, 22))
+    g_ring = render_upload(g_r, mesh_ring(1.35, 2.25, 64))
+    g_orbit1 = render_upload(g_r, mesh_torus(3.2, 0.018, 64, 8))
+    g_orbit2 = render_upload(g_r, mesh_torus(4.9, 0.018, 72, 8))
+    g_orbit3 = render_upload(g_r, mesh_torus(7.2, 0.02, 84, 8))
+    webgl_animate("frame")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let eye = camera_orbit(v3(0.0, 0.0, 0.0), 0.35 + t * 0.12, 0.48, 16.5)
+    let view = m4_look_at(eye, v3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.84, 960.0 / 600.0, 0.1, 140.0)
+    let sun_pos = v3(0.0, 0.0, 0.0)
+    let sun_col = [1.0, 0.88, 0.68]
+
+    let _bb = bloom_begin(g_bloom)
+    let _bg = render_begin([0.01, 0.015, 0.04, 1.0], eye, sun_pos)
+    let _sk = sky_draw(g_sky, [0.01, 0.015, 0.06], [0.04, 0.05, 0.14], [0.01, 0.01, 0.03])
+
+    // Subtle orbital guide rings
+    let flat = m4_rotate_x(1.5707963267948966)
+    let _o1 = pbr_draw(g_pbr, g_orbit1, flat, view, proj, eye, sun_pos, sun_col, [0.22, 0.34, 0.55], 0.2, 0.8, 0.25)
+    let _o2 = pbr_draw(g_pbr, g_orbit2, flat, view, proj, eye, sun_pos, sun_col, [0.45, 0.26, 0.20], 0.2, 0.8, 0.22)
+    let _o3 = pbr_draw(g_pbr, g_orbit3, flat, view, proj, eye, sun_pos, sun_col, [0.42, 0.38, 0.26], 0.2, 0.8, 0.20)
+
+    // Emissive Sun + soft corona
+    let _ps = pbr_draw(g_pbr, g_sphere, m4_scale(1.35, 1.35, 1.35), view, proj, eye, sun_pos, sun_col, [1.0, 0.78, 0.30], 0.0, 0.9, 1.65)
+    let _gs = glow_draw(g_glow, g_sphere, m4_scale(1.95, 1.95, 1.95), view, proj, eye, [1.0, 0.58, 0.16], 0.62, 0.55, t)
+
+    // Earth + orbiting Moon
+    let ex = 3.2 * cos(t * 0.55 + 0.8)
+    let ez = 3.2 * sin(t * 0.55 + 0.8)
+    let m_earth = m4_mul(m4_translate(ex, 0.0, ez), m4_scale(0.52, 0.52, 0.52))
+    let _pe = pbr_draw(g_pbr, g_sphere, m_earth, view, proj, eye, sun_pos, sun_col, [0.22, 0.58, 0.96], 0.18, 0.30, 0.12)
+    let mx = ex + 0.95 * cos(t * 2.2)
+    let mz = ez + 0.95 * sin(t * 2.2)
+    let _pm = pbr_draw(g_pbr, g_sphere, m4_mul(m4_translate(mx, 0.08, mz), m4_scale(0.16, 0.16, 0.16)), view, proj, eye, sun_pos, sun_col, [0.76, 0.76, 0.78], 0.05, 0.85, 0.04)
+
+    // Mars (matte high-roughness rust)
+    let rx = 4.9 * cos(t * 0.36 + 2.7)
+    let rz = 4.9 * sin(t * 0.36 + 2.7)
+    let _pr = pbr_draw(g_pbr, g_sphere, m4_mul(m4_translate(rx, 0.0, rz), m4_scale(0.42, 0.42, 0.42)), view, proj, eye, sun_pos, sun_col, [0.85, 0.36, 0.22], 0.05, 0.88, 0.05)
+
+    // Ringed Saturn
+    let sx = 7.2 * cos(t * 0.22 + 5.1)
+    let sz = 7.2 * sin(t * 0.22 + 5.1)
+    let sat_tilt = m4_mul(m4_translate(sx, 0.0, sz), m4_rotate_z(0.38))
+    let _psa = pbr_draw(g_pbr, g_sphere, m4_mul(sat_tilt, m4_scale(0.82, 0.82, 0.82)), view, proj, eye, sun_pos, sun_col, [0.88, 0.78, 0.56], 0.12, 0.52, 0.06)
+    let _psr = pbr_draw(g_pbr, g_ring, m4_mul(sat_tilt, m4_scale(0.88, 0.88, 0.88)), view, proj, eye, sun_pos, sun_col, [0.88, 0.78, 0.58], 0.22, 0.42, 0.28)
+
+    // High-metalness gold probe orbiting close to the Sun
+    let gx = 2.15 * cos(-t * 0.95)
+    let gz = 2.15 * sin(-t * 0.95)
+    let _pg = pbr_draw(g_pbr, g_sphere, m4_mul(m4_translate(gx, 0.35 * sin(t * 1.4), gz), m4_scale(0.22, 0.22, 0.22)), view, proj, eye, sun_pos, sun_col, [1.0, 0.82, 0.34], 0.96, 0.16, 0.08)
+
+    let _bp = bloom_present(g_bloom, 1.18, 1.06)
+    let err = webgl_gl_error()
+    webgl_log("Cook-Torrance PBR Solar System · GGX/Smith/Fresnel · glErr=" + str(err))
+    return null
+}
