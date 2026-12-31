@@ -1,0 +1,65 @@
+// tests/test_v540.pn — enum declarations across variants, values, match, and membership.
+
+import { new_suite, assert_eq, assert_true, report } from "../std/test"
+
+let s = new_suite("v5.4.0 enum declarations")
+
+enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+enum HttpStatus {
+    Ok = 200,
+    Created,
+    NotFound = 404,
+    ServerErr = 500
+}
+
+enum Signed {
+    Err = -1,
+    Zero,
+    One
+}
+
+enum Role {
+    Admin = "admin",
+    Editor = "editor",
+    Viewer = "viewer"
+}
+
+assert_eq(s, "auto int Red", Color.Red, 0)
+assert_eq(s, "auto int Green", Color.Green, 1)
+assert_eq(s, "auto int Blue", Color.Blue, 2)
+
+assert_eq(s, "explicit Ok", HttpStatus.Ok, 200)
+assert_eq(s, "auto after explicit Created", HttpStatus.Created, 201)
+assert_eq(s, "explicit NotFound", HttpStatus.NotFound, 404)
+assert_eq(s, "explicit ServerErr", HttpStatus.ServerErr, 500)
+
+assert_eq(s, "signed Err", Signed.Err, -1)
+assert_eq(s, "auto after negative Zero", Signed.Zero, 0)
+assert_eq(s, "auto after negative One", Signed.One, 1)
+
+assert_eq(s, "string Admin", Role.Admin, "admin")
+assert_eq(s, "string Viewer", Role.Viewer, "viewer")
+
+fn status_label(code: int) -> string {
+    match code {
+        HttpStatus.Ok, HttpStatus.Created => return "success"
+        HttpStatus.NotFound => return "missing"
+        HttpStatus.ServerErr => return "error"
+        _ => return "other"
+    }
+}
+assert_eq(s, "enum in match Ok", status_label(200), "success")
+assert_eq(s, "enum in match Created", status_label(201), "success")
+assert_eq(s, "enum in match NotFound", status_label(404), "missing")
+assert_eq(s, "enum in match other", status_label(301), "other")
+
+assert_true(s, "variant in enum", "Red" in Color)
+assert_true(s, "missing not in enum", "Purple" not in Color)
+assert_eq(s, "enum key count", len(Color.keys()), 3)
+
+report(s)

@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.4.0] - 2026-12-31
+
+### Added
+- **`enum` declarations across all 3 backends (`compiler/parser.pn`):**
+  supports auto-increment integer variants, explicit positive/negative integer
+  and string values (`enum Status { Ok = 200, Created, NotFound = 404 }`),
+  duplicate variant `E302` checking, `export enum`, `match`, `in`/`not in`,
+  and `.keys()` / `.values()` / `.has()` by lowering cleanly to immutable
+  dict namespaces.
+- **Tests:** `tests/test_v540.pn` and 3-backend `enum` parity check in
+  `bin/pano-test`.
+- **Docs:** updated `docs/language.md` with `try / catch / finally` and `enum`
+  syntax.
+
 ## [5.3.0] - 2026-12-31
 
 ### Added

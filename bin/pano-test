@@ -587,9 +587,36 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$tcf_pn"
 
+enum_pn="$(mktemp /tmp/pano_enum_XXXXXX.pn)"
+cat >"$enum_pn" <<'EOF'
+enum Color { Red, Green, Blue }
+enum Code { Err = -1, Ok, Created = 201, Accepted }
+enum Role { Admin = "admin", User = "user" }
+let c = Color.Green
+match c {
+    Color.Red => print("r")
+    Color.Green => print("g")
+    _ => print("x")
+}
+print(Code.Err, Code.Ok, Code.Created, Code.Accepted)
+print(Role.Admin, "Blue" in Color, "Gold" not in Color)
+EOF
+if command -v node >/dev/null 2>&1; then
+    "$PANO" run "$enum_pn" >/tmp/pano_en1.out 2>&1
+    "$PANO" build "$enum_pn" -o /tmp/pano_en_bin >/dev/null 2>&1 && /tmp/pano_en_bin >/tmp/pano_en2.out 2>&1
+    "$PANO" emit-js "$enum_pn" -o /tmp/pano_en.js >/dev/null 2>&1 && node /tmp/pano_en.js >/tmp/pano_en3.out 2>&1
+    if diff -u /tmp/pano_en1.out /tmp/pano_en2.out >/dev/null && diff -u /tmp/pano_en1.out /tmp/pano_en3.out >/dev/null; then
+        pass "3-backend parity: enum declarations (auto/explicit/signed/string + match)"
+    else
+        fail "3-backend enum parity" "$(diff -u /tmp/pano_en2.out /tmp/pano_en3.out 2>&1 || diff -u /tmp/pano_en1.out /tmp/pano_en2.out 2>&1)"
+    fi
+    rm -f /tmp/pano_en1.out /tmp/pano_en2.out /tmp/pano_en3.out /tmp/pano_en_bin /tmp/pano_en.js
+fi
+rm -f "$enum_pn"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn" "tests/test_v510.pn" "tests/test_v530.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn" "tests/test_v510.pn" "tests/test_v530.pn" "tests/test_v540.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then

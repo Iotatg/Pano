@@ -206,6 +206,56 @@ fn parse_stmt(p: any) -> any {
             expect_op(p, "}", "E202", "close struct body with '}'")
             return {"k": "Struct", "name": sname, "fields": fields, "line": t["line"], "col": t["col"]}
         }
+        if t["value"] == "enum" {
+            advance(p)
+            let nt = peek(p)
+            if nt["kind"] != "IDENT" {
+                report_error(p["ctx"], "E201", "expected enum name", nt["line"], nt["col"], "give the enum a name")
+                return null
+            }
+            let ename = advance(p)["value"]
+            expect_op(p, "{", "E202", "open enum body with '{'")
+            var entries = []
+            var seen = {}
+            var next_val = 0
+            skip_newlines(p)
+            while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+                let vt = peek(p)
+                if vt["kind"] != "IDENT" {
+                    report_error(p["ctx"], "E201", "expected enum variant name", vt["line"], vt["col"], "use an identifier for each enum variant")
+                    advance(p)
+                    skip_newlines(p)
+                    continue
+                }
+                let vname = advance(p)["value"]
+                if seen.has(vname) {
+                    report_error(p["ctx"], "E302", "duplicate enum variant '" + vname + "' in '" + ename + "'", vt["line"], vt["col"], "rename or remove the duplicate variant")
+                } else {
+                    seen[vname] = true
+                }
+                var vexpr: any = {"k": "Int", "v": next_val, "line": vt["line"], "col": vt["col"]}
+                if match_op(p, "=") {
+                    let ev = parse_expr(p)
+                    vexpr = ev
+                    if ev["k"] == "Int" {
+                        next_val = ev["v"] + 1
+                    } else if ev["k"] == "Un" and ev["op"] == "-" and ev["e"]["k"] == "Int" {
+                        next_val = 0 - ev["e"]["v"] + 1
+                    } else {
+                        next_val = next_val + 1
+                    }
+                } else {
+                    next_val = next_val + 1
+                }
+                let kexpr = {"k": "Str", "v": vname, "line": vt["line"], "col": vt["col"]}
+                entries.push([kexpr, vexpr])
+                match_op(p, ",")
+                skip_newlines(p)
+            }
+            expect_op(p, "}", "E202", "close enum body with '}'")
+            let dict_node = {"k": "Dict", "entries": entries, "line": t["line"], "col": t["col"]}
+            return {"k": "Let", "mutable": false, "name": ename, "ty": "dict", "val": dict_node, "line": t["line"], "col": t["col"]}
+        }
         if t["value"] == "return" {
             advance(p)
             let nxt = peek(p)

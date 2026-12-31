@@ -17,7 +17,7 @@ File extension: `.pn`
 - `while cond { ... }`
 - `for item in iterable { ... }`
 - `match expr { 1, 2 { ... } 3 => stmt _ { ... } }` (eval-once subject; wildcard `_` enables `E308` exhaustiveness)
-- `try { ... } catch err { ... }`, `throw expr`
+- `try { ... } catch err { ... } finally { ... }`, `throw expr` (`catch` optional; `finally` runs on return/break/continue/rethrow)
 - `break`, `continue`, `return [expr]`
 
 ## 2.5 Indexing, Slicing & Imports
@@ -38,6 +38,12 @@ fn fib(n: int) -> int {
 struct Point {
     x: int
     y: int
+}
+
+enum HttpStatus {
+    Ok = 200,
+    Created,        // 201
+    NotFound = 404
 }
 ```
 
