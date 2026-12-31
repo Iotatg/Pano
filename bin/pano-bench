@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SELF="$(readlink -f "$0")"
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+PANO="$ROOT/bin/pano"
+PANO_BUILD="$ROOT/bin/pano-build"
+FIB_PN="$ROOT/examples/fib.pn"
+
+RS_FILE="$(mktemp /tmp/pano_bench_XXXXXX.rs)"
+trap 'rm -f "$RS_FILE" /tmp/pano_bench_rs.rmeta /tmp/pano_bench_pn /tmp/pano_bench_rs /tmp/pano_bench_pn_rel /tmp/pano_bench_rs_rel' EXIT
+cat >"$RS_FILE" <<'EOF'
+fn fib(n: i64) -> i64 {
+    if n <= 1 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+fn main() {
+    let answer: i64 = fib(30);
+    println!("{}", answer);
+}
+EOF
+
+bench_ms() {
+    local label="$1"
+    local runs="$2"
+    shift 2
+    local samples=""
+    for _ in $(seq 1 "$runs"); do
+        local t0 t1 ms
+        t0="$(date +%s%N)"
+        "$@" >/dev/null 2>&1
+        t1="$(date +%s%N)"
+        ms="$(awk "BEGIN { printf \"%.2f\", ($t1 - $t0) / 1000000.0 }")"
+        samples="$samples$ms"$'\n'
+    done
+    local med
+    med="$(printf '%s' "$samples" | grep -v '^$' | sort -n | awk '{ a[NR]=$1 } END { print a[int((NR+1)/2)] }')"
+    printf "%-32s median=%6s ms\n" "$label" "$med" >&2
+    printf '%s' "$med"
+}
+
+t_p_chk="$(bench_ms "pano check (native)" 11 "$PANO" check "$FIB_PN")"
+t_r_chk="$(bench_ms "rustc --emit=metadata" 7 rustc --emit=metadata -o /tmp/pano_bench_rs.rmeta "$RS_FILE")"
+t_p_bld="$(bench_ms "pano-build (-O0)" 7 "$PANO_BUILD" "$FIB_PN" -o /tmp/pano_bench_pn)"
+t_r_bld="$(bench_ms "rustc (-O0)" 7 rustc "$RS_FILE" -o /tmp/pano_bench_rs)"
+t_p_rel="$(bench_ms "pano-build --release (-O3)" 7 "$PANO_BUILD" "$FIB_PN" -o /tmp/pano_bench_pn_rel --release)"
+t_r_rel="$(bench_ms "rustc -O" 7 rustc -O "$RS_FILE" -o /tmp/pano_bench_rs_rel)"
+t_p_run="$(bench_ms "native fib(30) (-O3)" 7 /tmp/pano_bench_pn_rel)"
+t_r_run="$(bench_ms "rustc fib(30) (-O)" 7 /tmp/pano_bench_rs_rel)"
+
+echo ""
+out_p="$(/tmp/pano_bench_pn_rel)"
+out_r="$(/tmp/pano_bench_rs_rel)"
+echo "outputs: pano=$out_p rust=$out_r match=$([ "$out_p" = "$out_r" ] && echo true || echo false)"
+awk "BEGIN {
+    printf \"CHECK speedup vs rustc:    %.1fx faster\n\", $t_r_chk / $t_p_chk
+    printf \"BUILD (-O0) vs rustc:      %.1fx faster\n\", $t_r_bld / $t_p_bld
+    printf \"RELEASE BUILD vs rustc -O: %.2fx\n\", $t_r_rel / $t_p_rel
+    printf \"RUNTIME fib(30) vs rustc:  %.2fx\n\", $t_r_run / $t_p_run
+}"

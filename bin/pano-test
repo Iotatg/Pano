@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SELF="$(readlink -f "$0")"
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+PANO="$ROOT/bin/pano"
+PANO_BUILD="$ROOT/bin/pano-build"
+BOOTSTRAP="${BOOTSTRAP:-/data/workspace/Bun/pano/bin/pano}"
+
+failures=0
+pass() { echo "PASS  $1"; }
+fail() { echo "FAIL  $1: ${2:-}"; failures=$((failures + 1)); }
+
+# 1. Batch self-check of all compiler/*.pn files in one native process
+if "$PANO" check --batch "$ROOT"/compiler/*.pn >/tmp/pano_t_batch.out 2>&1; then
+    pass "batch self-check compiler/*.pn"
+else
+    fail "batch self-check compiler/*.pn" "$(cat /tmp/pano_t_batch.out)"
+fi
+
+# 2. Pre-compile error battery (JSON output)
+if err_out="$("$PANO" check "$ROOT/examples/errors_demo.pn" --json 2>&1)"; then
+    fail "pre-compile error battery" "expected non-zero exit"
+else
+    missing=""
+    for code in E301 E303 E304 E305 E306 E307 E308 E309; do
+        case "$err_out" in
+            *"$code"*) ;;
+            *) missing="$missing $code" ;;
+        esac
+    done
+    if [ -z "$missing" ]; then
+        pass "pre-compile error battery (E301, E303-E309)"
+    else
+        fail "pre-compile error battery" "missing:$missing"
+    fi
+fi
+
+# 3. Warnings + --strict
+wfile="$(mktemp /tmp/pano_warn_XXXXXX.pn)"
+cat >"$wfile" <<'EOF'
+fn f() -> int {
+    let unused = 1
+    return 5
+    let dead = 2
+}
+print(f())
+EOF
+w_out="$("$PANO" check "$wfile" 2>&1 || true)"
+if "$PANO" check "$wfile" >/dev/null 2>&1 && ! "$PANO" check "$wfile" --strict >/dev/null 2>&1 \
+    && echo "$w_out" | grep -q "W401" && echo "$w_out" | grep -q "W402"; then
+    pass "warnings (W401, W402) + --strict"
+else
+    fail "warnings + --strict" "$w_out"
+fi
+rm -f "$wfile"
+
+# 4. pano run hello.pn and fib(20)
+if [ "$("$PANO" run "$ROOT/examples/hello.pn")" = "Hello, Pano!" ]; then
+    pass "pano run examples/hello.pn"
+else
+    fail "pano run examples/hello.pn"
+fi
+
+fibfile="$(mktemp /tmp/pano_fib_XXXXXX.pn)"
+cat >"$fibfile" <<'EOF'
+fn fib(n: int) -> int {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+print(fib(20))
+EOF
+if [ "$("$PANO" run "$fibfile")" = "6765" ]; then
+    pass "pano run fib(20)"
+else
+    fail "pano run fib(20)"
+fi
+
+if command -v gcc >/dev/null 2>&1; then
+    fibbin="${fibfile%.pn}"
+    if "$PANO_BUILD" "$fibfile" -o "$fibbin" && [ "$("$fibbin")" = "6765" ]; then
+        pass "pano-build native fib(20)"
+    else
+        fail "pano-build native fib(20)"
+    fi
+    rm -f "$fibbin"
+
+    ndbin="/tmp/pano_native_demo_test"
+    if "$PANO_BUILD" "$ROOT/examples/native_demo.pn" -o "$ndbin"; then
+        ndout="$("$ndbin")"
+        if echo "$ndout" | grep -q "Hello, Pano!" \
+            && echo "$ndout" | grep -q "equal true" \
+            && echo "$ndout" | grep -q "sum_100 5050" \
+            && echo "$ndout" | grep -q "arr_sum 60"; then
+            pass "pano-build examples/native_demo.pn"
+        else
+            fail "pano-build examples/native_demo.pn" "$ndout"
+        fi
+    else
+        fail "pano-build examples/native_demo.pn" "compile failed"
+    fi
+    rm -f "$ndbin"
+fi
+rm -f "$fibfile"
+
+# 5. fmt
+if "$PANO" fmt "$ROOT/examples/hello.pn" | grep -q "Hello"; then
+    pass "pano fmt"
+else
+    fail "pano fmt"
+fi
+
+# 6. Pure-Pano test suites (tests/test_compiler.pn, tests/test_all.pn) + demos
+if [ -x "$BOOTSTRAP" ]; then
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn"; do
+        sout="$("$BOOTSTRAP" run "$ROOT/$suite" 2>&1 || true)"
+        if echo "$sout" | grep -q "0 failed"; then
+            pass "$suite (pure Pano)"
+        else
+            fail "$suite" "$sout"
+        fi
+    done
+    if "$BOOTSTRAP" run "$ROOT/examples/std_demo.pn" | grep -q "contract_ok=true"; then
+        pass "examples/std_demo.pn"
+    else
+        fail "examples/std_demo.pn"
+    fi
+    if "$BOOTSTRAP" run "$ROOT/examples/os_demo.pn" | grep -q "PanoOS 1.0"; then
+        pass "examples/os_demo.pn"
+    else
+        fail "examples/os_demo.pn"
+    fi
+fi
+
+# 7. Zero Python files audit
+py_count="$(find "$ROOT" -not -path '*/.git/*' -name '*.py' | wc -l)"
+if [ "$py_count" -eq 0 ]; then
+    pass "zero .py files in /data/workspace/pano"
+else
+    fail "zero .py files" "found $py_count .py file(s)"
+fi
+
+# 8. Pure-English naming audit
+if grep -rniE '\b(sangarh|nirmal|prabodh|raksha|samanvay|palan|nyaya|sutra|pramana|antar|setu|pakka|seema|kadam|baki|tulna|yantra|parichay|chalao|chhupa|sv_[a-z]+|pl_[a-z]+)\b' \
+    "$ROOT/compiler" "$ROOT/std" "$ROOT/examples" "$ROOT/tests" "$ROOT/docs" "$ROOT/README.md" >/dev/null 2>&1; then
+    fail "English-only naming audit" "found non-English token"
+else
+    pass "English-only naming audit"
+fi
+
+rm -f /tmp/pano_t_batch.out
+echo ""
+echo "TOTAL: $failures failure(s)"
+[ "$failures" -eq 0 ]

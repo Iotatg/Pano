@@ -34,9 +34,9 @@ std/        Standard library (100% English names, pure .pn)
   test.pn         Lightweight assertion suite
 
 examples/   Runnable .pn programs
-tests/      Compiler tests and reproducible rustc benchmark
+tests/      100% pure-Pano test suites & benchmarks (`test_all.pn`, `test_compiler.pn`, `bench.pn`)
 docs/       Language reference
-bin/        Compiled native `pano` binary and `pano-build` wrapper
+bin/        Compiled native `pano` binary plus `pano-build`, `pano-test`, and `pano-bench`
 ```
 
 ## Quick Start
@@ -59,15 +59,20 @@ make build
 # Format source files
 ./bin/pano fmt examples/hello.pn
 
-# Run tests and honest benchmark vs rustc
+# Run tests and honest benchmark vs rustc (zero Python required)
 make test
 make bench
 ```
 
 ## Status & Scope
 
-- `compiler/*.pn` is compiled directly to a standalone native binary
-  (`bin/pano`) with zero Python runtime dependency at execution time.
+- **Zero `.py` files** exist in this repository: the compiler, standard library,
+  examples, and tests are all written in pure Pano (`.pn`).
+- `compiler/*.pn` compiles directly to a standalone native binary (`bin/pano`)
+  with zero Python runtime dependency at execution time.
+- One-time `make build` currently bootstraps from `/data/workspace/Bun/pano/bin/pano`
+  until `compiler/codegen.pn` emits full dicts/structs/modules for Stage-2
+  self-bootstrapping.
 - Every module, symbol, and diagnostic uses standard English naming (like Rust
   and Python).
 - `std/os.pn` is a deterministic userspace microkernel model, not a bare-metal

@@ -1,0 +1,63 @@
+// tests/test_compiler.pn — Pure-Pano tests for Pano's own compiler modules.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { is_keyword } from "../compiler/token"
+import { make_context, edit_distance, suggest_identifier, format_json } from "../compiler/diagnostics"
+import { tokenize } from "../compiler/lexer"
+import { parse } from "../compiler/parser"
+import { summarize_program } from "../compiler/ast"
+import { check } from "../compiler/checker"
+import { emit_c } from "../compiler/codegen"
+import { format_source } from "../compiler/fmt"
+
+let s = new_suite("pano-compiler")
+
+// token
+assert_true(s, "kw fn", is_keyword("fn"))
+assert_true(s, "kw let", is_keyword("let"))
+assert_true(s, "kw return", is_keyword("return"))
+assert_true(s, "not kw foo", not is_keyword("foo"))
+assert_true(s, "not kw length12", not is_keyword("abcdefghijkl"))
+
+// diagnostics
+assert_eq(s, "edit_distance same", edit_distance("count", "count"), 0)
+assert_eq(s, "edit_distance 1", edit_distance("cunt", "count"), 1)
+assert_eq(s, "suggest typo", suggest_identifier("prnt", ["print", "len", "str"]), "print")
+
+// lexer + parser + checker (valid code)
+let good_src = "fn add(a: int, b: int) -> int {\n    return a + b\n}\nprint(add(2, 3))\n"
+let gctx = make_context("good.pn", good_src)
+let gtoks = tokenize(gctx)
+let gprog = parse(gctx, gtoks)
+check(gctx, gprog)
+assert_eq(s, "good errors", gctx["errors"], 0)
+assert_eq(s, "good warnings", gctx["warnings"], 0)
+assert_true(s, "ast summary", index_of(summarize_program(gprog), "Fn add") >= 0)
+
+// header-free codegen check
+let c_code = emit_c(gprog)
+assert_true(s, "codegen has add", index_of(c_code, "long long add(") >= 0)
+assert_true(s, "codegen no stdio", index_of(c_code, "#include <stdio.h>") < 0)
+
+// checker catches errors before compile
+let bad_src = "let x: int = \"oops\"\nx = 2\nlet q = 10 div 0\n"
+let bctx = make_context("bad.pn", bad_src)
+let btoks = tokenize(bctx)
+let bprog = parse(bctx, btoks)
+check(bctx, bprog)
+assert_eq(s, "bad error count", bctx["errors"], 3)
+let jout = format_json(bctx, 0.5)
+assert_true(s, "json has E303", index_of(jout, "E303") >= 0)
+assert_true(s, "json has E304", index_of(jout, "E304") >= 0)
+assert_true(s, "json has E309", index_of(jout, "E309") >= 0)
+
+// formatter idempotence
+let messy = "let x = 1   \n\n\n\nlet y = 2\t\n\n"
+let once = format_source(messy)
+let twice = format_source(once)
+assert_eq(s, "fmt clean", once, "let x = 1\n\nlet y = 2\n")
+assert_eq(s, "fmt idempotent", once, twice)
+
+if not report(s) {
+    exit(1)
+}
