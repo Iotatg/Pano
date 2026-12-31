@@ -3,6 +3,19 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.4.0] - 2026-12-31
+
+### Fixed
+- **`std/ini.pn`:** normalizes CRLF/CR, supports inline `;`/`#` comments after
+  `[section]` headers, resets section on `[]`, and uses O(N) chunked value
+  parsing.
+
+### Added
+- **`std/envfile.pn`:** adds `envfile_interpolate(env_map)` for `${VAR}`
+  expansion, uses O(N) chunked double-quote parsing, and slices single-quoted
+  values.
+- **Tests:** `tests/test_v440.pn`.
+
 ## [4.3.0] - 2026-12-31
 
 ### Added

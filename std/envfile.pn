@@ -22,42 +22,34 @@ fn envfile_parse_value(raw: string) -> string {
     if n == 0 { return "" }
 
     if s[0] == "\"" {
-        var out = ""
+        var parts = []
         var i = 1
         while i < n {
             let ch = s[i]
             if ch == "\\" and i + 1 < n {
                 let nx = s[i + 1]
-                if nx == "n" { out = out + "\n" }
-                else if nx == "r" { out = out + "\r" }
-                else if nx == "t" { out = out + "\t" }
-                else if nx == "\\" { out = out + "\\" }
-                else if nx == "\"" { out = out + "\"" }
-                else { out = out + nx }
+                if nx == "n" { parts.push("\n") }
+                else if nx == "r" { parts.push("\r") }
+                else if nx == "t" { parts.push("\t") }
+                else if nx == "\\" { parts.push("\\") }
+                else if nx == "\"" { parts.push("\"") }
+                else { parts.push(nx) }
                 i = i + 2
                 continue
             }
             if ch == "\"" {
-                return out
+                return parts.join("")
             }
-            out = out + ch
+            parts.push(ch)
             i = i + 1
         }
-        return out
+        return parts.join("")
     }
 
     if s[0] == "'" {
-        var out = ""
-        var i = 1
-        while i < n {
-            let ch = s[i]
-            if ch == "'" {
-                return out
-            }
-            out = out + ch
-            i = i + 1
-        }
-        return out
+        let end_q = index_of(s, "'", 1)
+        if end_q >= 0 { return s[1:end_q] }
+        return s[1:]
     }
 
     var i = 1
@@ -129,4 +121,34 @@ export fn envfile_stringify(env_map: any) -> string {
         }
     }
     return lines.join("\n")
+}
+
+fn envfile_expand_one(val: string, env_map: any) -> string {
+    var parts = []
+    let n = len(val)
+    var i = 0
+    while i < n {
+        if val[i] == "$" and i + 1 < n and val[i + 1] == "{" {
+            let close_b = index_of(val, "}", i + 2)
+            if close_b > i + 2 {
+                let key = val[i + 2:close_b]
+                if env_map.has(key) {
+                    parts.push(str(env_map[key]))
+                }
+                i = close_b + 1
+                continue
+            }
+        }
+        parts.push(val[i])
+        i = i + 1
+    }
+    return parts.join("")
+}
+
+export fn envfile_interpolate(env_map: any) -> any {
+    var out = {}
+    for k in env_map {
+        out[k] = envfile_expand_one(str(env_map[k]), env_map)
+    }
+    return out
 }

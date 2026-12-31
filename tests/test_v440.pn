@@ -1,0 +1,21 @@
+// tests/test_v440.pn — Pano v4.4.0 tests: INI section comments/CRLF & envfile interpolation.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { parse_ini } from "../std/ini"
+import { envfile_parse, envfile_interpolate } from "../std/envfile"
+
+let s = new_suite("pano-v4.4.0")
+
+// 1. INI section inline comment, CRLF & quoted escapes
+let ini_src = "[server] ; main section\r\nhost = \"localhost\"\r\nport = 8080 # default\r\n"
+let cfg = parse_ini(ini_src)
+assert_eq(s, "ini section comment stripped", cfg["server"]["host"], "localhost")
+assert_eq(s, "ini inline comment stripped", cfg["server"]["port"], "8080")
+
+// 2. envfile ${VAR} interpolation & single-quoted slicing
+let env = envfile_parse("HOST=api.pano.dev\nPORT=8443\nURL=\"https://${HOST}:${PORT}/v1\"\nRAW='a+b'")
+let expanded = envfile_interpolate(env)
+assert_eq(s, "envfile interpolated url", expanded["URL"], "https://api.pano.dev:8443/v1")
+assert_eq(s, "envfile single quoted", expanded["RAW"], "a+b")
+
+report(s)

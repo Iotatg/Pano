@@ -7,26 +7,26 @@ fn ini_parse_value(raw: string) -> string {
 
     if s[0] == "\"" or s[0] == "'" {
         let quote = s[0]
-        var out = ""
+        var parts = []
         var i = 1
         while i < n {
             let ch = s[i]
             if ch == "\\" and i + 1 < n {
                 let nx = s[i + 1]
-                if nx == "n" { out = out + "\n" }
-                else if nx == "r" { out = out + "\r" }
-                else if nx == "t" { out = out + "\t" }
-                else { out = out + nx }
+                if nx == "n" { parts.push("\n") }
+                else if nx == "r" { parts.push("\r") }
+                else if nx == "t" { parts.push("\t") }
+                else { parts.push(nx) }
                 i = i + 2
                 continue
             }
             if ch == quote {
-                return out
+                return parts.join("")
             }
-            out = out + ch
+            parts.push(ch)
             i = i + 1
         }
-        return out
+        return parts.join("")
     }
 
     var i = 1
@@ -75,7 +75,8 @@ fn ini_format_value(value: any) -> string {
 export fn parse_ini(source: string) -> any {
     var root = {}
     var section = ""
-    let lines = source.split("\n")
+    let norm = replace(replace(source, "\r\n", "\n"), "\r", "\n")
+    let lines = norm.split("\n")
     var i = 0
     while i < len(lines) {
         let line = trim(lines[i])
@@ -83,13 +84,19 @@ export fn parse_ini(source: string) -> any {
             i = i + 1
             continue
         }
-        if starts_with(line, "[") and ends_with(line, "]") {
-            section = trim(substring(line, 1, len(line) - 1))
-            if not root.has(section) {
-                root[section] = {}
+        if starts_with(line, "[") {
+            let close_b = index_of(line, "]")
+            if close_b > 0 {
+                let tail = trim(line[close_b + 1:])
+                if len(tail) == 0 or starts_with(tail, ";") or starts_with(tail, "#") {
+                    section = trim(line[1:close_b])
+                    if len(section) > 0 and not root.has(section) {
+                        root[section] = {}
+                    }
+                    i = i + 1
+                    continue
+                }
             }
-            i = i + 1
-            continue
         }
         let eq = index_of(line, "=")
         if eq > 0 {
