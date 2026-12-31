@@ -284,6 +284,30 @@ export fn jpatch_apply(doc: any, ops: any) -> any {
         } else if kind == "remove" {
             let tokens = jpatch_parse_pointer(pointer)
             root = jpatch_apply_at(root, tokens, 0, kind, null, pointer)
+        } else if kind == "copy" {
+            if not op.has("from") or type_of(op["from"]) != "string" {
+                throw "jpatch_apply: 'copy' operation missing string 'from'"
+            }
+            let copied = jpatch_clone(jpatch_get(root, op["from"]))
+            let tokens = jpatch_parse_pointer(pointer)
+            root = jpatch_apply_at(root, tokens, 0, "add", copied, pointer)
+        } else if kind == "move" {
+            if not op.has("from") or type_of(op["from"]) != "string" {
+                throw "jpatch_apply: 'move' operation missing string 'from'"
+            }
+            let from_ptr = op["from"]
+            if from_ptr == pointer {
+                i = i + 1
+                continue
+            }
+            if len(from_ptr) > 0 and starts_with(pointer, from_ptr + "/") {
+                throw "jpatch_apply: cannot move '" + from_ptr + "' into its own descendant '" + pointer + "'"
+            }
+            let moved = jpatch_clone(jpatch_get(root, from_ptr))
+            let from_tokens = jpatch_parse_pointer(from_ptr)
+            root = jpatch_apply_at(root, from_tokens, 0, "remove", null, from_ptr)
+            let to_tokens = jpatch_parse_pointer(pointer)
+            root = jpatch_apply_at(root, to_tokens, 0, "add", moved, pointer)
         } else {
             throw "jpatch_apply: unsupported operation '" + kind + "'"
         }

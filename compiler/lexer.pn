@@ -31,13 +31,7 @@ fn lex_push_utf8(buf: any, cp: int) {
 }
 
 fn slice_ascii(raw: any, start: int, end: int) -> string {
-    var buf = []
-    var i = start
-    while i < end {
-        buf.push(raw[i])
-        i = i + 1
-    }
-    return utf8_string(buf)
+    return utf8_string(raw[start:end])
 }
 
 export fn tokenize(ctx: any) -> any {

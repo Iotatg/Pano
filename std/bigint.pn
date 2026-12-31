@@ -88,13 +88,8 @@ fn big_add_mag(a: string, b: string) -> string {
         rev.push(chr(48 + (sum % 10)))
         carry = sum div 10
     }
-    var out = []
-    var k = len(rev) - 1
-    while k >= 0 {
-        out.push(rev[k])
-        k = k - 1
-    }
-    return big_strip_zeros(join(out, ""))
+    rev.reverse()
+    return big_strip_zeros(join(rev, ""))
 }
 
 fn big_sub_mag(a: string, b: string) -> string {
@@ -118,13 +113,8 @@ fn big_sub_mag(a: string, b: string) -> string {
         rev.push(chr(48 + diff))
         i = i - 1
     }
-    var out = []
-    var k = len(rev) - 1
-    while k >= 0 {
-        out.push(rev[k])
-        k = k - 1
-    }
-    return big_strip_zeros(join(out, ""))
+    rev.reverse()
+    return big_strip_zeros(join(rev, ""))
 }
 
 fn big_mul_mag(a: string, b: string) -> string {
@@ -222,4 +212,23 @@ export fn big_mul(a: string, b: string) -> string {
     let pb = big_split_sign(b)
     let neg = pa["neg"] != pb["neg"]
     return big_format(neg, big_mul_mag(pa["digits"], pb["digits"]))
+}
+
+export fn big_pow(base: string, exp: int) -> string {
+    if exp < 0 {
+        throw "bigint: exponent must be non-negative"
+    }
+    var result = "1"
+    var cur = big_mul(base, "1")
+    var e = exp
+    while e > 0 {
+        if e % 2 == 1 {
+            result = big_mul(result, cur)
+        }
+        e = e div 2
+        if e > 0 {
+            cur = big_mul(cur, cur)
+        }
+    }
+    return result
 }

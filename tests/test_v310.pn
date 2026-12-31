@@ -1,0 +1,36 @@
+// tests/test_v310.pn — Pano v3.1.0 tests: RFC 6902 move/copy & bigint pow.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { jpatch_apply, jpatch_get } from "../std/json_patch"
+import { big_pow, big_add } from "../std/bigint"
+
+let s = new_suite("pano-v3.1.0")
+
+// 1. RFC 6902 copy & move (plus self-descendant guard)
+let doc = {"a": {"x": 10, "y": 20}, "arr": ["p", "q"]}
+let patched = jpatch_apply(doc, [
+    {"op": "copy", "from": "/a", "path": "/backup"},
+    {"op": "move", "from": "/a/x", "path": "/arr/-"},
+    {"op": "move", "from": "/a/y", "path": "/a/y"}
+])
+assert_eq(s, "jpatch copy preserves source", jpatch_get(patched, "/backup/x"), 10)
+assert_eq(s, "jpatch move appended", jpatch_get(patched, "/arr/2"), 10)
+assert_true(s, "jpatch move removed old key", not patched["a"].has("x"))
+assert_eq(s, "jpatch self move noop", jpatch_get(patched, "/a/y"), 20)
+
+var threw_desc = false
+try {
+    jpatch_apply(doc, [{"op": "move", "from": "/a", "path": "/a/nested"}])
+} catch err {
+    threw_desc = true
+}
+assert_true(s, "jpatch rejects move into descendant", threw_desc)
+
+// 2. Bigint binary exponentiation
+assert_eq(s, "big_pow 2^0", big_pow("2", 0), "1")
+assert_eq(s, "big_pow 2^64", big_pow("2", 64), "18446744073709551616")
+assert_eq(s, "big_pow (-3)^5", big_pow("-3", 5), "-243")
+assert_eq(s, "big_pow 2^100 len", len(big_pow("2", 100)), 31)
+assert_eq(s, "big_add reverse ok", big_add("99999999999999999999", "1"), "100000000000000000000")
+
+report(s)

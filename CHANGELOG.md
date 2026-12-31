@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.1.0] - 2026-12-31
+
+### Added
+- **Complete RFC 6902 ops in `std/json_patch.pn`:** adds `copy` and `move`
+  (including self-move no-op and descendant-prefix cycle rejection).
+- **`std/bigint.pn`:** adds binary exponentiation `big_pow(base, exp)` and uses
+  in-place `rev.reverse()` in `big_add_mag`.
+- **Tests:** `tests/test_v310.pn`.
+
+### Performance
+- **Single-malloc `pn_utf8_string` (`compiler/runtime_c.pn`)** and slicing
+  `raw[start:end]` in `compiler/lexer.pn`'s `slice_ascii`, cutting lexer
+  allocations in half.
+
 ## [3.0.0] - 2026-12-31
 
 ### Added
