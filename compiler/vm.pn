@@ -102,7 +102,8 @@ fn run_stmt(rt: any, s: any) {
         return
     }
     if k == "For" {
-        let iter = eval_expr(rt, s["iter"])
+        var iter = eval_expr(rt, s["iter"])
+        if type_of(iter) == "dict" { iter = iter.keys() }
         var i = 0
         while i < len(iter) {
             rt["envs"][len(rt["envs"]) - 1][s["var"]] = iter[i]
@@ -333,6 +334,7 @@ fn eval_expr(rt: any, e: any) -> any {
         if mname == "keys" { return obj.keys() }
         if mname == "values" { return obj.values() }
         if mname == "reverse" { return obj.reverse() }
+        if mname == "sort" { return obj.sort() }
         if mname == "extend" { return obj.extend(eval_expr(rt, e["args"][0])) }
         if mname == "remove" { return obj.remove(eval_expr(rt, e["args"][0])) }
     }

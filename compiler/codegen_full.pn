@@ -252,6 +252,7 @@ fn emit_full_expr(state: any, e: any) -> string {
         if name == "keys" { return "pn_keys(" + obj + ")" }
         if name == "values" { return "pn_values(" + obj + ")" }
         if name == "reverse" { return "pn_reverse(" + obj + ")" }
+        if name == "sort" { return "pn_sort(" + obj + ")" }
         if name == "extend" { return "pn_extend(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
         if name == "remove" { return "pn_remove(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
         return "pn_null()"

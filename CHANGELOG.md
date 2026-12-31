@@ -3,6 +3,19 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.14.0] - 2026-12-31
+
+### Added
+- **3-backend `.sort()` method parity (`compiler/runtime_c.pn`, `compiler/codegen_full.pn`, `compiler/vm.pn`):**
+  Added `pn_sort` (`qsort` with `pn_cmp`) so `.sort()` works identically across
+  native C11, VM/REPL, and JS backends for numbers and strings.
+- **Additional HTTP status phrases (`std/http.pn`):** added 202, 206, 304, 405,
+  409, 413, 415, 422, 502, 503, and 504.
+
+### Fixed
+- **VM `for k in dict` iteration (`compiler/vm.pn`):** `For` now iterates
+  `iter.keys()` when `iter` is a dict instead of indexing `iter[0]` (`null`).
+
 ## [1.13.0] - 2026-12-31
 
 ### Added
