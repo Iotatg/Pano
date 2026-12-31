@@ -325,6 +325,43 @@ fn parse_stmt(p: any) -> any {
             let val = parse_expr(p)
             return {"k": "Assert", "val": val, "line": t["line"], "col": t["col"]}
         }
+        if t["value"] == "match" {
+            advance(p)
+            let subject = parse_expr(p)
+            skip_newlines(p)
+            expect_op(p, "{", "E202", "open match block with '{'")
+            var arms = []
+            skip_newlines(p)
+            while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
+                var is_wild = false
+                var pats = []
+                if peek(p)["kind"] == "IDENT" and peek(p)["value"] == "_" {
+                    advance(p)
+                    is_wild = true
+                } else {
+                    while true {
+                        pats.push(parse_expr(p))
+                        if not match_op(p, ",") { break }
+                        skip_newlines(p)
+                    }
+                }
+                skip_newlines(p)
+                var body = []
+                if match_op(p, "=>") {
+                    skip_newlines(p)
+                    let arm_stmt = parse_stmt(p)
+                    if arm_stmt != null { body.push(arm_stmt) }
+                } else {
+                    body = parse_block(p)
+                }
+                arms.push({"wild": is_wild, "pats": pats, "body": body})
+                skip_newlines(p)
+                match_op(p, ",")
+                skip_newlines(p)
+            }
+            expect_op(p, "}", "E202", "close match block with '}'")
+            return {"k": "Match", "subject": subject, "arms": arms, "line": t["line"], "col": t["col"]}
+        }
     }
     let expr = parse_expr(p)
     let nt = peek(p)

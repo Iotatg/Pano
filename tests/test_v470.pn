@@ -1,0 +1,55 @@
+// tests/test_v470.pn — Pano v4.7.0 tests: native match statement with multi-value arms & wildcard.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+
+var g_calls = 0
+fn bump(x: int) -> int {
+    g_calls = g_calls + 1
+    return x
+}
+
+fn classify_http(code: int) -> string {
+    match code {
+        200, 201, 204 {
+            return "ok"
+        }
+        301, 302 => return "redirect"
+        404 => return "missing"
+        _ {
+            return "other"
+        }
+    }
+}
+
+fn classify_word(w: string) -> int {
+    match w {
+        "zero" => return 0
+        "one", "uno" {
+            return 1
+        }
+        _ => return -1
+    }
+}
+
+let s = new_suite("pano-v4.7.0")
+
+assert_eq(s, "match 200", classify_http(200), "ok")
+assert_eq(s, "match 204 multi-val", classify_http(204), "ok")
+assert_eq(s, "match 302 arrow", classify_http(302), "redirect")
+assert_eq(s, "match 404 arrow", classify_http(404), "missing")
+assert_eq(s, "match wildcard", classify_http(503), "other")
+
+assert_eq(s, "match string uno", classify_word("uno"), 1)
+assert_eq(s, "match string default", classify_word("xyz"), -1)
+
+// Subject evaluated exactly once
+var hit = ""
+match bump(2) {
+    1 => hit = "one"
+    2, 3 => hit = "two_or_three"
+    _ => hit = "other"
+}
+assert_eq(s, "match eval once count", g_calls, 1)
+assert_eq(s, "match eval once arm", hit, "two_or_three")
+
+report(s)

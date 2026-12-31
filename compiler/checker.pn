@@ -346,6 +346,18 @@ fn always_returns(stmts: any) -> bool {
                 return true
             }
         }
+        if s["k"] == "Match" {
+            let arms = s["arms"]
+            var has_wild = false
+            var all_ret = true
+            var ai = 0
+            while ai < len(arms) {
+                if arms[ai]["wild"] { has_wild = true }
+                if not always_returns(arms[ai]["body"]) { all_ret = false }
+                ai = ai + 1
+            }
+            if has_wild and all_ret { return true }
+        }
         i = i + 1
     }
     return false
@@ -554,6 +566,24 @@ fn check_stmt(c: any, s: any) {
         check_stmts(c, s["body"])
         pop_scope(c)
         c["loop_depth"] = c["loop_depth"] - 1
+        return
+    }
+    if k == "Match" {
+        check_expr(c, s["subject"])
+        let arms = s["arms"]
+        var ai = 0
+        while ai < len(arms) {
+            let arm = arms[ai]
+            var pi = 0
+            while pi < len(arm["pats"]) {
+                check_expr(c, arm["pats"][pi])
+                pi = pi + 1
+            }
+            push_scope(c)
+            check_stmts(c, arm["body"])
+            pop_scope(c)
+            ai = ai + 1
+        }
         return
     }
     if k == "Try" {

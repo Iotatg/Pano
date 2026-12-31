@@ -140,6 +140,28 @@ fn run_stmt(rt: any, s: any) {
         }
         return
     }
+    if k == "Match" {
+        let subj = eval_expr(rt, s["subject"])
+        let arms = s["arms"]
+        var ai = 0
+        while ai < len(arms) {
+            let arm = arms[ai]
+            if arm["wild"] {
+                run_block(rt, arm["body"])
+                return
+            }
+            var pi = 0
+            while pi < len(arm["pats"]) {
+                if eval_expr(rt, arm["pats"][pi]) == subj {
+                    run_block(rt, arm["body"])
+                    return
+                }
+                pi = pi + 1
+            }
+            ai = ai + 1
+        }
+        return
+    }
     if k == "ExprStmt" {
         eval_expr(rt, s["expr"])
         return

@@ -578,6 +578,41 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
         }
         return out + indent + "} }\n"
     }
+    if k == "Match" {
+        let t = next_tmp(state)
+        let mv = "_mv" + t
+        var parts = []
+        parts.push(indent + "{ PVal " + mv + " = " + emit_full_expr(state, s["subject"]) + ";\n")
+        let arms = s["arms"]
+        var ai = 0
+        var first = true
+        while ai < len(arms) {
+            let arm = arms[ai]
+            var prefix = "else "
+            if first { prefix = "" }
+            if arm["wild"] {
+                parts.push(indent + "  " + prefix + "{\n")
+            } else {
+                var conds = []
+                var pi = 0
+                while pi < len(arm["pats"]) {
+                    conds.push("pn_eq(" + mv + ", " + emit_full_expr(state, arm["pats"][pi]) + ")")
+                    pi = pi + 1
+                }
+                parts.push(indent + "  " + prefix + "if (" + conds.join(" || ") + ") {\n")
+            }
+            var bi = 0
+            while bi < len(arm["body"]) {
+                parts.push(emit_full_stmt(state, arm["body"][bi], indent + "    ", false))
+                bi = bi + 1
+            }
+            parts.push(indent + "  }\n")
+            first = false
+            ai = ai + 1
+        }
+        parts.push(indent + "}\n")
+        return parts.join("")
+    }
     if k == "ExprStmt" {
         return indent + "(void)(" + emit_full_expr(state, s["expr"]) + ");\n"
     }

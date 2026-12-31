@@ -3,6 +3,17 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.7.0] - 2026-12-31
+
+### Added
+- **Native `match` statement across all 3 backends** (`parser.pn`,
+  `checker.pn`, `codegen_full.pn`, `jsgen.pn`, `vm.pn`): supports multi-value
+  arms (`200, 201 { ... }`), single-statement arrow arms (`404 => ...`),
+  wildcard `_` arms, single evaluation of the subject expression, and
+  exhaustive `E308` return-path analysis when a `_` arm is present.
+- **Tests:** `tests/test_v470.pn` and 3-backend `match` parity check in
+  `bin/pano-test`.
+
 ## [4.6.0] - 2026-12-31
 
 ### Added
