@@ -234,9 +234,9 @@ export fn tokenize(ctx: any) -> any {
             continue
         }
         // Two-character operators (guard avoids allocating unless prefix matches!)
-        if i + 1 < n and (c == 61 or c == 33 or c == 60 or c == 62 or c == 45 or c == 43 or c == 42 or c == 47 or c == 38 or c == 124) {
+        if i + 1 < n and (c == 61 or c == 33 or c == 60 or c == 62 or c == 45 or c == 43 or c == 42 or c == 47 or c == 37 or c == 38 or c == 124) {
             let d = raw[i + 1]
-            if (c == 61 and d == 61) or (c == 33 and d == 61) or (c == 60 and d == 61) or (c == 62 and d == 61) or (c == 45 and d == 62) or (c == 61 and d == 62) or (c == 43 and d == 61) or (c == 45 and d == 61) or (c == 42 and d == 61) or (c == 47 and d == 61) or (c == 38 and d == 38) or (c == 124 and d == 124) or (c == 43 and d == 43) or (c == 45 and d == 45) {
+            if (c == 61 and d == 61) or (c == 33 and d == 61) or (c == 60 and d == 61) or (c == 62 and d == 61) or (c == 45 and d == 62) or (c == 61 and d == 62) or (c == 43 and d == 61) or (c == 45 and d == 61) or (c == 42 and d == 61) or (c == 47 and d == 61) or (c == 37 and d == 61) or (c == 38 and d == 38) or (c == 124 and d == 124) or (c == 43 and d == 43) or (c == 45 and d == 45) {
                 tokens.push(make_token("OP", chr(c) + chr(d), line, col))
                 i = i + 2
                 col = col + 2

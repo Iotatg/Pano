@@ -432,7 +432,7 @@ fn parse_stmt(p: any) -> any {
         if inc_op == "--" { aop = "-=" }
         return {"k": "Assign", "op": aop, "target": expr, "val": {"k": "Int", "v": 1, "line": nt["line"], "col": nt["col"]}, "line": nt["line"], "col": nt["col"]}
     }
-    if nt["kind"] == "OP" and (nt["value"] == "=" or nt["value"] == "+=" or nt["value"] == "-=" or nt["value"] == "*=" or nt["value"] == "/=") {
+    if nt["kind"] == "OP" and (nt["value"] == "=" or nt["value"] == "+=" or nt["value"] == "-=" or nt["value"] == "*=" or nt["value"] == "/=" or nt["value"] == "%=") {
         let op = advance(p)["value"]
         let rhs = parse_expr(p)
         if expr["k"] != "Ident" and expr["k"] != "Index" and expr["k"] != "Field" {

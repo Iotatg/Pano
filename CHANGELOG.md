@@ -3,6 +3,19 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.5.0] - 2026-12-31
+
+### Added
+- **Compound `%=` modulo assignment across all backends** (`lexer.pn`,
+  `parser.pn`, `codegen.pn`, `codegen_full.pn`, `vm.pn`; `jsgen.pn` already
+  supported it): works on variables, array indices, and dict fields/brackets
+  with Pano floor-modulo semantics (including scalar C11 `pano_imod` fast path).
+- **Static `E301` check for missing imported symbols (`compiler/checker.pn`):**
+  rejects `import { missing } from "./mod"` before compile with edit-distance
+  typo suggestions (`did you mean '...'?`).
+- **Tests:** `tests/test_v550.pn` and `%=` / missing-import checks in
+  `bin/pano-test`.
+
 ## [5.4.0] - 2026-12-31
 
 ### Added

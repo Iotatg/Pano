@@ -508,6 +508,7 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
             if op == "-=" { return indent + vn + " = pn_sub(" + vn + ", " + rhs + ");\n" }
             if op == "*=" { return indent + vn + " = pn_mul(" + vn + ", " + rhs + ");\n" }
             if op == "/=" { return indent + vn + " = pn_div(" + vn + ", " + rhs + ");\n" }
+            if op == "%=" { return indent + vn + " = pn_mod(" + vn + ", " + rhs + ");\n" }
         }
         if tgt["k"] == "Index" {
             let obj = emit_full_expr(state, tgt["obj"])
@@ -520,6 +521,7 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
             if op == "-=" { comb = "pn_sub(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
             if op == "*=" { comb = "pn_mul(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
             if op == "/=" { comb = "pn_div(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
+            if op == "%=" { comb = "pn_mod(pn_get(_o" + t + ", _i" + t + "), " + rhs + ")" }
             return indent + "{ PVal _o" + t + " = " + obj + "; PVal _i" + t + " = " + idx + "; pn_set(_o" + t + ", _i" + t + ", " + comb + "); }\n"
         }
         if tgt["k"] == "Field" {
@@ -533,6 +535,7 @@ fn emit_full_stmt(state: any, s: any, indent: string, top_level: bool) -> string
             if op == "-=" { comb = "pn_sub(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
             if op == "*=" { comb = "pn_mul(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
             if op == "/=" { comb = "pn_div(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
+            if op == "%=" { comb = "pn_mod(pn_get(_o" + t + ", " + key + "), " + rhs + ")" }
             return indent + "{ PVal _o" + t + " = " + obj + "; pn_dict_set(_o" + t + ", " + key + ", " + comb + "); }\n"
         }
         return ""

@@ -60,6 +60,7 @@ fn run_stmt(rt: any, s: any) {
             else if op == "-=" { vm_env_set(rt, tgt["name"], cur - val) }
             else if op == "*=" { vm_env_set(rt, tgt["name"], cur * val) }
             else if op == "/=" { vm_env_set(rt, tgt["name"], cur / val) }
+            else if op == "%=" { vm_env_set(rt, tgt["name"], cur % val) }
         } else if tgt["k"] == "Index" {
             let obj = eval_expr(rt, tgt["obj"])
             let idx = eval_expr(rt, tgt["idx"])
@@ -68,6 +69,7 @@ fn run_stmt(rt: any, s: any) {
             else if op == "-=" { obj[idx] = obj[idx] - val }
             else if op == "*=" { obj[idx] = obj[idx] * val }
             else if op == "/=" { obj[idx] = obj[idx] / val }
+            else if op == "%=" { obj[idx] = obj[idx] % val }
         } else if tgt["k"] == "Field" {
             let obj = eval_expr(rt, tgt["obj"])
             let key = tgt["name"]
@@ -76,6 +78,7 @@ fn run_stmt(rt: any, s: any) {
             else if op == "-=" { obj[key] = obj[key] - val }
             else if op == "*=" { obj[key] = obj[key] * val }
             else if op == "/=" { obj[key] = obj[key] / val }
+            else if op == "%=" { obj[key] = obj[key] % val }
         }
         return
     }

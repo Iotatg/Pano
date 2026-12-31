@@ -275,6 +275,11 @@ fn emit_stmt(state: any, s: any, indent: string) -> string {
             state["need_exit"] = true
             return indent + s["target"]["name"] + " = pano_idiv(" + s["target"]["name"] + ", " + emit_expr(state, s["val"]) + ");\n"
         }
+        if s["op"] == "%=" and s["target"]["k"] == "Ident" and infer_type(state, s["target"]) == "int" {
+            state["need_imod"] = true
+            state["need_exit"] = true
+            return indent + s["target"]["name"] + " = pano_imod(" + s["target"]["name"] + ", " + emit_expr(state, s["val"]) + ");\n"
+        }
         return indent + emit_expr(state, s["target"]) + " " + s["op"] + " " + emit_expr(state, s["val"]) + ";\n"
     }
     if k == "Return" {
@@ -642,7 +647,7 @@ fn fast_stmt(st: any, s: any) -> bool {
         let op = s["op"]
         if op == "=" { return tt == vt }
         if not fast_num(tt) or not fast_num(vt) { return false }
-        return op == "+=" or op == "-=" or op == "*=" or op == "/="
+        return op == "+=" or op == "-=" or op == "*=" or op == "/=" or (op == "%=" and tt == "int" and vt == "int")
     }
     if k == "Return" {
         if st["ret"] == "" { return false }

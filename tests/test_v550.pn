@@ -1,0 +1,27 @@
+// tests/test_v550.pn — compound %= assignment across vars, arrays, dicts & floor semantics.
+
+import { new_suite, assert_eq, report } from "../std/test"
+
+let s = new_suite("v5.5.0 compound %= & import checking")
+
+var a = 17
+a %= 5
+assert_eq(s, "var %= positive", a, 2)
+
+var neg = -7
+neg %= 4
+assert_eq(s, "var %= floor negative", neg, 1)
+
+var xs = [10, 23, 35]
+xs[1] %= 6
+xs[2] %= 8
+assert_eq(s, "array index %= [1]", xs[1], 5)
+assert_eq(s, "array index %= [2]", xs[2], 3)
+
+var d = {"n": 47, "m": 19}
+d.n %= 10
+d["m"] %= 4
+assert_eq(s, "dict field %=", d.n, 7)
+assert_eq(s, "dict bracket %=", d["m"], 3)
+
+report(s)

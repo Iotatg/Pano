@@ -614,9 +614,40 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$enum_pn"
 
+mod_pn="$(mktemp /tmp/pano_mod_XXXXXX.pn)"
+cat >"$mod_pn" <<'EOF'
+var x: int = 17
+x %= 5
+var neg: int = -7
+neg %= 4
+print(x, neg)
+EOF
+if command -v node >/dev/null 2>&1; then
+    "$PANO" run "$mod_pn" >/tmp/pano_m1.out 2>&1
+    "$PANO" build "$mod_pn" -o /tmp/pano_m_bin >/dev/null 2>&1 && /tmp/pano_m_bin >/tmp/pano_m2.out 2>&1
+    "$PANO" emit-js "$mod_pn" -o /tmp/pano_m.js >/dev/null 2>&1 && node /tmp/pano_m.js >/tmp/pano_m3.out 2>&1
+    if diff -u /tmp/pano_m1.out /tmp/pano_m2.out >/dev/null && diff -u /tmp/pano_m1.out /tmp/pano_m3.out >/dev/null && grep -q "2 1" /tmp/pano_m1.out; then
+        pass "3-backend parity: compound %= (scalar C11 fast path, full C11, JS)"
+    else
+        fail "3-backend %= parity" "$(cat /tmp/pano_m1.out 2>&1) | $(cat /tmp/pano_m2.out 2>&1) | $(cat /tmp/pano_m3.out 2>&1)"
+    fi
+    rm -f /tmp/pano_m1.out /tmp/pano_m2.out /tmp/pano_m3.out /tmp/pano_m_bin /tmp/pano_m.js
+fi
+rm -f "$mod_pn"
+
+bad_imp_pn="$ROOT/tests/_tmp_bad_imp_check.pn"
+printf 'import { suite } from "../std/test"\nlet s = suite("x")\n' >"$bad_imp_pn"
+bad_imp_out="$("$PANO" check "$bad_imp_pn" 2>&1 || true)"
+rm -f "$bad_imp_pn"
+if echo "$bad_imp_out" | grep -q "E301" && echo "$bad_imp_out" | grep -q "is not exported by"; then
+    pass "cross-module missing import diagnostic (E301 + typo hint)"
+else
+    fail "cross-module missing import diagnostic" "$bad_imp_out"
+fi
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn" "tests/test_v510.pn" "tests/test_v530.pn" "tests/test_v540.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn" "tests/test_v200.pn" "tests/test_v250.pn" "tests/test_v260.pn" "tests/test_v290.pn" "tests/test_v2110.pn" "tests/test_v2120.pn" "tests/test_v310.pn" "tests/test_v320.pn" "tests/test_v330.pn" "tests/test_v340.pn" "tests/test_v350.pn" "tests/test_v360.pn" "tests/test_v370.pn" "tests/test_v380.pn" "tests/test_v390.pn" "tests/test_v400.pn" "tests/test_v410.pn" "tests/test_v420.pn" "tests/test_v430.pn" "tests/test_v440.pn" "tests/test_v450.pn" "tests/test_v460.pn" "tests/test_v470.pn" "tests/test_v510.pn" "tests/test_v530.pn" "tests/test_v540.pn" "tests/test_v550.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
