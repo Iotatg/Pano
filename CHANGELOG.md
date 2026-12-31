@@ -3,6 +3,19 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.13.0] - 2026-12-31
+
+### Added
+- **3-backend collection method parity (`compiler/runtime_c.pn`, `compiler/codegen_full.pn`, `compiler/vm.pn`):**
+  Added `.keys()`, `.values()`, `.reverse()`, `.extend()`, and `.remove()`
+  (list index or dict key, cleanly rehashing hashed `PDict` tables) across
+  native C11, VM/REPL, and JS backends.
+
+### Fixed
+- **`.has()` on arrays and strings in C11 (`compiler/runtime_c.pn`):**
+  `pn_dict_has` now supports dicts (O(1) hashed lookup), arrays (deep `pn_eq`),
+  and strings (length-aware substring match), matching the JS backend.
+
 ## [1.12.0] - 2026-12-31
 
 ### Added

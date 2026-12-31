@@ -330,6 +330,11 @@ fn eval_expr(rt: any, e: any) -> any {
         if mname == "index_of" { return index_of(obj, eval_expr(rt, e["args"][0])) }
         if mname == "starts_with" { return starts_with(obj, eval_expr(rt, e["args"][0])) }
         if mname == "ends_with" { return ends_with(obj, eval_expr(rt, e["args"][0])) }
+        if mname == "keys" { return obj.keys() }
+        if mname == "values" { return obj.values() }
+        if mname == "reverse" { return obj.reverse() }
+        if mname == "extend" { return obj.extend(eval_expr(rt, e["args"][0])) }
+        if mname == "remove" { return obj.remove(eval_expr(rt, e["args"][0])) }
     }
     return null
 }

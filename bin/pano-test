@@ -331,6 +331,46 @@ else
 fi
 rm -f "$rt_pn"
 
+meth_pn="$(mktemp /tmp/pano_meth_XXXXXX.pn)"
+cat >"$meth_pn" <<'EOF'
+var a = [1, 2, 3]
+a.extend([4, 5])
+a.reverse()
+print(a.join(","))
+print(a.remove(1))
+print(a.has(3))
+print(a.has(99))
+print("hello world".has("world"))
+print("hello".has("xyz"))
+var d = {"a": 10, "b": 20, "c": 30}
+print(d.keys().len())
+print(sum(d.values()))
+print(d.remove("b"))
+print(d.has("b"))
+print(d.has("a"))
+var big = {}
+var k = 0
+while k < 30 {
+    big["x" + str(k)] = k
+    k = k + 1
+}
+print(big.remove("x15"))
+print(big.has("x15"))
+print(big["x29"])
+EOF
+if command -v node >/dev/null 2>&1; then
+    "$PANO" run "$meth_pn" >/tmp/pano_m1.out 2>&1
+    "$PANO" build "$meth_pn" -o /tmp/pano_m_bin >/dev/null 2>&1 && /tmp/pano_m_bin >/tmp/pano_m2.out 2>&1
+    "$PANO" emit-js "$meth_pn" -o /tmp/pano_m.js >/dev/null 2>&1 && node /tmp/pano_m.js >/tmp/pano_m3.out 2>&1
+    if diff -u /tmp/pano_m1.out /tmp/pano_m2.out >/dev/null && diff -u /tmp/pano_m1.out /tmp/pano_m3.out >/dev/null; then
+        pass "3-backend parity: keys/values/reverse/extend/remove/has (incl. hashed dict remove)"
+    else
+        fail "3-backend method parity" "$(diff -u /tmp/pano_m2.out /tmp/pano_m3.out 2>&1 || diff -u /tmp/pano_m1.out /tmp/pano_m2.out 2>&1)"
+    fi
+    rm -f /tmp/pano_m1.out /tmp/pano_m2.out /tmp/pano_m3.out /tmp/pano_m_bin /tmp/pano_m.js
+fi
+rm -f "$meth_pn"
+
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
     for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn"; do

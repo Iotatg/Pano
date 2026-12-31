@@ -249,6 +249,11 @@ fn emit_full_expr(state: any, e: any) -> string {
         if name == "index_of" { return "pn_index_of(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
         if name == "starts_with" { return "pn_starts_with(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
         if name == "ends_with" { return "pn_ends_with(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "keys" { return "pn_keys(" + obj + ")" }
+        if name == "values" { return "pn_values(" + obj + ")" }
+        if name == "reverse" { return "pn_reverse(" + obj + ")" }
+        if name == "extend" { return "pn_extend(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "remove" { return "pn_remove(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
         return "pn_null()"
     }
     if k == "Call" {
