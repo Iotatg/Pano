@@ -62,7 +62,27 @@ export fn dirname(path: string) -> string {
 
 export fn extname(path: string) -> string {
     let base = basename(path)
-    let idx = index_of(base, ".")
-    if idx <= 0 { return "" }
-    return substring(base, idx, len(base))
+    var last_dot = -1
+    var i = 0
+    while i < len(base) {
+        if base[i] == "." { last_dot = i }
+        i = i + 1
+    }
+    if last_dot <= 0 { return "" }
+    return base[last_dot:]
+}
+
+export fn stem(path: string) -> string {
+    let base = basename(path)
+    let ext = extname(base)
+    if len(ext) == 0 { return base }
+    return base[:len(base) - len(ext)]
+}
+
+export fn is_subpath(child: string, parent: string) -> bool {
+    let nc = normalize(child)
+    let np = normalize(parent)
+    if nc == np { return true }
+    if np == "/" { return starts_with(nc, "/") }
+    return starts_with(nc, np + "/")
 }

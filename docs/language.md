@@ -15,7 +15,15 @@ File extension: `.pn`
 - `if cond { ... } else if cond { ... } else { ... }`
 - `while cond { ... }`
 - `for item in iterable { ... }`
+- `try { ... } catch err { ... }`, `throw expr`
 - `break`, `continue`, `return [expr]`
+
+## 2.5 Indexing, Slicing & Imports
+
+- Negative indexing on arrays and UTF-8 strings: `xs[-1]`, `s[-2]`
+- Slicing (positive or negative bounds & step): `xs[1:4]`, `xs[:3]`, `xs[2:]`, `xs[:]`, `xs[::2]`, `s[::-1]`
+- Contextual module import aliases (collision-free across modules): `import { parse as parse_json } from "./std/json"`
+- String escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, `\xHH`, `\uXXXX` (including UTF-16 surrogate pairs)
 
 ## 3. Functions and Structs
 

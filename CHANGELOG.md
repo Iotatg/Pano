@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.1.0] - 2026-12-31
+
+### Fixed
+- **`std/path.pn`:** `extname` now uses the **last** dot (`archive.tar.gz` →
+  `.gz` instead of `.tar.gz`), and adds `stem(path)` and `is_subpath(child, parent)`.
+- **`std/text.pn`:** `repeat_text` uses O(N) chunked joining, `pad_left`/
+  `pad_right` trim multi-character fills to exact width, and `reverse_text`
+  delegates to stepped UTF-8 slicing (`text[::-1]`).
+
+### Docs
+- **`docs/language.md`:** documented negative indexing, stepped slicing,
+  `try`/`catch`/`throw`, `import { a as b }`, and `\xHH`/`\uXXXX` escapes.
+- **Tests:** `tests/test_v410.pn`.
+
 ## [4.0.0] - 2026-12-31
 
 ### Added

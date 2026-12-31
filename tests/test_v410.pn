@@ -1,0 +1,27 @@
+// tests/test_v410.pn — Pano v4.1.0 tests: path extname/stem/is_subpath & text O(N) reverse/pad/repeat.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { extname, stem, is_subpath } from "../std/path"
+import { repeat_text, pad_left, pad_right, reverse_text } from "../std/text"
+
+let s = new_suite("pano-v4.1.0")
+
+// 1. Path last-dot extname, stem & is_subpath
+assert_eq(s, "extname multi-dot", extname("archive.tar.gz"), ".gz")
+assert_eq(s, "extname dotfile", extname(".gitignore"), "")
+assert_eq(s, "extname none", extname("/tmp/README"), "")
+assert_eq(s, "stem multi-dot", stem("/tmp/archive.tar.gz"), "archive.tar")
+assert_eq(s, "stem simple", stem("dir/main.pn"), "main")
+assert_true(s, "is_subpath true", is_subpath("/a/b/c", "/a/b"))
+assert_true(s, "is_subpath rejects prefix spoof", not is_subpath("/a/bar", "/a/b"))
+assert_true(s, "is_subpath root", is_subpath("/x/y", "/"))
+
+// 2. Text O(N) repeat, exact multi-char padding & UTF-8 reverse
+assert_eq(s, "repeat_text 3", repeat_text("ab", 3), "ababab")
+assert_eq(s, "repeat_text 0", repeat_text("ab", 0), "")
+assert_eq(s, "pad_left single", pad_left("7", 4, "0"), "0007")
+assert_eq(s, "pad_left multi exact", pad_left("hi", 7, "ab"), "ababahi")
+assert_eq(s, "pad_right multi exact", pad_right("hi", 7, "ab"), "hiababa")
+assert_eq(s, "reverse_text utf8", reverse_text("a\u03b1\uD83D\uDE00z"), "z\uD83D\uDE00\u03b1a")
+
+report(s)
