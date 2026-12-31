@@ -295,6 +295,13 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "ceil" { return "pn_ceil(" + ac[0] + ")" }
             if name == "exp" { return "pn_exp(" + ac[0] + ")" }
             if name == "log" { return "pn_log(" + ac[0] + ")" }
+            if name == "tcp_listen" { return "pn_tcp_listen(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_accept" { return "pn_tcp_accept(" + ac[0] + ")" }
+            if name == "tcp_connect" { return "pn_tcp_connect(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_write" { return "pn_tcp_write(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_read" { return "pn_tcp_read(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "tcp_close" { return "pn_tcp_close(" + ac[0] + ")" }
+            if name == "process_run" { return "pn_process_run(" + ac[0] + ")" }
             if name == "file_exists" { return "pn_file_exists(" + ac[0] + ")" }
             if name == "args" { return "pn_args()" }
             if name == "now" { return "pn_now()" }

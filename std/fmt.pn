@@ -1,0 +1,46 @@
+// std/fmt.pn — Number radix and structured value formatting (Rust std::fmt parity).
+
+let FMT_HEX = "0123456789abcdef"
+
+export fn fmt_int_base(value: int, base: int) -> string {
+    if value == 0 { return "0" }
+    var neg = false
+    var n = value
+    if n < 0 {
+        neg = true
+        n = -n
+    }
+    var digits = []
+    while n > 0 {
+        digits.push(FMT_HEX[n % base])
+        n = n div base
+    }
+    var out = ""
+    if neg { out = "-" }
+    var i = len(digits) - 1
+    while i >= 0 {
+        out = out + digits[i]
+        i--
+    }
+    return out
+}
+
+export fn fmt_hex(value: int) -> string {
+    return "0x" + fmt_int_base(value, 16)
+}
+
+export fn fmt_bin(value: int) -> string {
+    return "0b" + fmt_int_base(value, 2)
+}
+
+export fn fmt_oct(value: int) -> string {
+    return "0o" + fmt_int_base(value, 8)
+}
+
+export fn fmt_kv(key: string, value: any) -> string {
+    return key + "=" + str(value)
+}
+
+export fn fmt_debug(value: any) -> string {
+    return type_of(value) + "(" + str(value) + ")"
+}

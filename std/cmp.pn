@@ -1,0 +1,27 @@
+// std/cmp.pn — Ordering and comparison utilities (Rust std::cmp parity).
+
+export fn cmp_order(a: any, b: any) -> int {
+    if a < b { return -1 }
+    if a > b { return 1 }
+    return 0
+}
+
+export fn cmp_min(a: any, b: any) -> any {
+    if a <= b { return a }
+    return b
+}
+
+export fn cmp_max(a: any, b: any) -> any {
+    if a >= b { return a }
+    return b
+}
+
+export fn cmp_clamp(val: any, lo: any, hi: any) -> any {
+    if val < lo { return lo }
+    if val > hi { return hi }
+    return val
+}
+
+export fn cmp_eq(a: any, b: any) -> bool {
+    return a == b
+}

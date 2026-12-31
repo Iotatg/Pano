@@ -1,0 +1,30 @@
+// std/convert.pn — Safe type conversions (Rust std::convert parity).
+
+export fn conv_int_or(text: string, fallback: int) -> int {
+    let s = trim(text)
+    if len(s) == 0 { return fallback }
+    var i = 0
+    if s[0] == "-" { i = 1 }
+    if i >= len(s) { return fallback }
+    while i < len(s) {
+        let c = ord(s[i])
+        if c < 48 or c > 57 { return fallback }
+        i++
+    }
+    return int(s)
+}
+
+export fn conv_bool_or(text: string, fallback: bool) -> bool {
+    let s = lower(trim(text))
+    if s == "true" or s == "1" or s == "yes" { return true }
+    if s == "false" or s == "0" or s == "no" { return false }
+    return fallback
+}
+
+export fn conv_str_to_bytes(text: string) -> any {
+    return utf8_bytes(text)
+}
+
+export fn conv_bytes_to_str(bytes: any) -> string {
+    return utf8_string(bytes)
+}

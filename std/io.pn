@@ -1,0 +1,49 @@
+// std/io.pn — Buffered readers, writers, and in-memory byte cursors (Rust std::io parity).
+
+export fn buf_reader(text: string) -> any {
+    return {"lines": text.split("\n"), "pos": 0}
+}
+
+export fn reader_next_line(r: any) -> any {
+    if r["pos"] >= len(r["lines"]) { return null }
+    let line = r["lines"][r["pos"]]
+    r["pos"] = r["pos"] + 1
+    return line
+}
+
+export fn buf_writer() -> any {
+    return {"chunks": []}
+}
+
+export fn writer_push(w: any, text: string) {
+    w["chunks"].push(text)
+}
+
+export fn writer_finish(w: any) -> string {
+    return w["chunks"].join("")
+}
+
+export fn io_cursor(bytes: any) -> any {
+    return {"data": bytes, "pos": 0}
+}
+
+export fn cursor_read(cur: any, count: int) -> any {
+    var out = []
+    var i = 0
+    let data = cur["data"]
+    while i < count and cur["pos"] < len(data) {
+        out.push(data[cur["pos"]])
+        cur["pos"] = cur["pos"] + 1
+        i++
+    }
+    return out
+}
+
+export fn cursor_write(cur: any, chunk: any) -> int {
+    var i = 0
+    while i < len(chunk) {
+        cur["data"].push(chunk[i])
+        i++
+    }
+    return len(chunk)
+}

@@ -1,0 +1,186 @@
+// tests/test_rust_parity.pn — Tests all 21 Rust-parity stdlib modules natively
+// including a REAL OS POSIX loopback TCP socket round-trip and subprocess exec!
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { env_var_or, env_is_set, env_temp_dir } from "../std/env"
+import { buf_reader, reader_next_line, buf_writer, writer_push, writer_finish, io_cursor, cursor_read, cursor_write } from "../std/io"
+import { fmt_hex, fmt_bin, fmt_oct, fmt_kv, fmt_debug } from "../std/fmt"
+import { cmp_order, cmp_min, cmp_max, cmp_clamp, cmp_eq } from "../std/cmp"
+import { iter_new, iter_next, iter_enumerate, iter_zip, iter_take, iter_skip, iter_chain } from "../std/iter"
+import { char_is_ascii, char_is_digit, char_is_alpha, char_is_space, char_to_digit } from "../std/char"
+import { ascii_is_valid, ascii_eq_ignore_case, ascii_escape } from "../std/ascii"
+import { error_new, error_wrap, error_format, error_depth } from "../std/error"
+import { fnv1a_32, hash_combine } from "../std/hash"
+import { conv_int_or, conv_bool_or, conv_str_to_bytes, conv_bytes_to_str } from "../std/convert"
+import { slice_sub, slice_windows, slice_split_at, slice_swap, slice_rotate_left } from "../std/slice"
+import { proc_exec, proc_stdout, proc_ok } from "../std/process"
+import { net_addr, net_format_addr, net_is_loopback, net_listen, net_accept, net_connect, net_send, net_recv, net_close } from "../std/net"
+import { num_is_pow2, num_next_pow2, num_popcount_u32, num_wrapping_add_u32, num_saturating_add, num_checked_div } from "../std/num"
+import { once_new, once_set, once_get, rwlock_new, rwlock_read_lock, rwlock_write_lock, rwlock_unlock, sem_new, sem_acquire, sem_release, atomic_new, atomic_fetch_add } from "../std/sync"
+import { cell_new, cell_get, cell_set, cell_replace, refcell_new, refcell_borrow, refcell_borrow_mut, refcell_release } from "../std/cell"
+import { heap_new, heap_push, heap_pop, deque_new, deque_push_back, deque_push_front, deque_pop_front, set_new, set_add, set_has, set_len, set_union, set_intersect } from "../std/heap"
+import { mem_replace, mem_swap, mem_take } from "../std/mem"
+import { default_for } from "../std/default"
+import { panic_with, expect_true, expect_non_null } from "../std/panic"
+import { instant_now, elapsed_ms, format_duration_ms } from "../std/bench"
+
+let s = new_suite("pano-rust-parity")
+
+// env
+assert_eq(s, "env_var_or", env_var_or("PANO_UNSET_999", "def"), "def")
+assert_true(s, "env_is_set PATH", env_is_set("PATH"))
+assert_true(s, "env_temp_dir", len(env_temp_dir()) > 0)
+
+// io
+let r = buf_reader("a\nb\nc")
+assert_eq(s, "reader 1", reader_next_line(r), "a")
+assert_eq(s, "reader 2", reader_next_line(r), "b")
+let w = buf_writer()
+writer_push(w, "hi ")
+writer_push(w, "pano")
+assert_eq(s, "writer", writer_finish(w), "hi pano")
+let cur = io_cursor([1, 2])
+assert_eq(s, "cursor write", cursor_write(cur, [3, 4]), 2)
+assert_eq(s, "cursor read", cursor_read(cur, 3), [1, 2, 3])
+
+// fmt & cmp
+assert_eq(s, "fmt_hex", fmt_hex(255), "0xff")
+assert_eq(s, "fmt_bin", fmt_bin(10), "0b1010")
+assert_eq(s, "fmt_oct", fmt_oct(8), "0o10")
+assert_eq(s, "fmt_kv", fmt_kv("k", 1), "k=1")
+assert_eq(s, "fmt_debug", fmt_debug(42), "int(42)")
+assert_eq(s, "cmp_order", cmp_order(1, 2), -1)
+assert_eq(s, "cmp_min", cmp_min(3, 1), 1)
+assert_eq(s, "cmp_max", cmp_max(3, 1), 3)
+assert_eq(s, "cmp_clamp", cmp_clamp(15, 0, 10), 10)
+assert_true(s, "cmp_eq", cmp_eq("x", "x"))
+
+// iter
+let it = iter_new([10, 20])
+assert_eq(s, "iter_next 1", iter_next(it)["value"], 10)
+assert_eq(s, "iter_next 2", iter_next(it)["value"], 20)
+assert_true(s, "iter_next done", iter_next(it)["done"])
+assert_eq(s, "iter_enum", iter_enumerate(["a", "b"])[1][0], 1)
+assert_eq(s, "iter_zip", iter_zip([1, 2], [3, 4])[0][1], 3)
+assert_eq(s, "iter_take", iter_take([1, 2, 3, 4], 2), [1, 2])
+assert_eq(s, "iter_skip", iter_skip([1, 2, 3, 4], 2), [3, 4])
+assert_eq(s, "iter_chain", iter_chain([1], [2, 3]), [1, 2, 3])
+
+// char & ascii
+assert_true(s, "char_is_ascii", char_is_ascii("A"))
+assert_true(s, "char_is_digit", char_is_digit("7"))
+assert_true(s, "char_is_alpha", char_is_alpha("z"))
+assert_true(s, "char_is_space", char_is_space("\t"))
+assert_eq(s, "char_to_digit", char_to_digit("9"), 9)
+assert_true(s, "ascii_is_valid", ascii_is_valid("pano!"))
+assert_true(s, "ascii_eq_ic", ascii_eq_ignore_case("PaNo", "pano"))
+assert_eq(s, "ascii_escape", ascii_escape("a\nb"), "a\\nb")
+
+// error, hash, convert, slice
+let e1 = error_new("E_IO", "disk full")
+let e2 = error_wrap(e1, "save failed")
+assert_eq(s, "error_depth", error_depth(e2), 2)
+assert_true(s, "error_format", index_of(error_format(e2), "caused by: E_IO") >= 0)
+assert_true(s, "fnv1a deterministic", fnv1a_32("pano") == fnv1a_32("pano"))
+assert_true(s, "hash_combine", hash_combine(1, 2) > 0)
+assert_eq(s, "conv_int_or ok", conv_int_or("-42", 0), -42)
+assert_eq(s, "conv_int_or bad", conv_int_or("abc", 7), 7)
+assert_true(s, "conv_bool_or", conv_bool_or("YES", false))
+assert_eq(s, "conv_bytes_roundtrip", conv_bytes_to_str(conv_str_to_bytes("pano")), "pano")
+assert_eq(s, "slice_windows", len(slice_windows([1, 2, 3, 4], 2)), 3)
+assert_eq(s, "slice_split_at", slice_split_at([1, 2, 3], 1)[1], [2, 3])
+var sw = [1, 2]
+slice_swap(sw, 0, 1)
+assert_eq(s, "slice_swap", sw, [2, 1])
+assert_eq(s, "slice_rotate_left", slice_rotate_left([1, 2, 3, 4], 1), [2, 3, 4, 1])
+
+// process (REAL OS subprocess!)
+assert_true(s, "proc_ok", proc_ok("true"))
+assert_eq(s, "proc_stdout", trim(proc_stdout("echo pano-native")), "pano-native")
+assert_true(s, "proc_exec code", proc_exec("echo ok")["code"] == 0)
+
+// net (REAL OS POSIX loopback TCP socket!)
+assert_eq(s, "net_format_addr", net_format_addr(net_addr("127.0.0.1", 8080)), "127.0.0.1:8080")
+assert_true(s, "net_is_loopback", net_is_loopback("127.0.0.1"))
+let lfd = net_listen("127.0.0.1", 19876)
+let cfd = net_connect("127.0.0.1", 19876)
+let sfd = net_accept(lfd)
+net_send(cfd, "ping-pano")
+let got = net_recv(sfd, 64)
+net_send(sfd, "pong-pano")
+let reply = net_recv(cfd, 64)
+net_close(cfd)
+net_close(sfd)
+net_close(lfd)
+assert_eq(s, "tcp server recv", got, "ping-pano")
+assert_eq(s, "tcp client recv", reply, "pong-pano")
+
+// num, sync, cell, heap, mem, default, panic, bench
+assert_true(s, "pow2 16", num_is_pow2(16))
+assert_eq(s, "next_pow2 13", num_next_pow2(13), 16)
+assert_eq(s, "popcount 11", num_popcount_u32(11), 3)
+assert_eq(s, "wrapping_add", num_wrapping_add_u32(4294967295, 2), 1)
+assert_eq(s, "saturating_add", num_saturating_add(9, 5, 10), 10)
+assert_eq(s, "checked_div zero", num_checked_div(10, 0), null)
+
+let oc = once_new()
+assert_true(s, "once_set 1", once_set(oc, 99))
+assert_true(s, "once_set 2", not once_set(oc, 100))
+assert_eq(s, "once_get", once_get(oc), 99)
+let rw = rwlock_new()
+assert_true(s, "rw read", rwlock_read_lock(rw))
+assert_true(s, "rw write blocked", not rwlock_write_lock(rw))
+rwlock_unlock(rw)
+assert_true(s, "rw write ok", rwlock_write_lock(rw))
+let sem = sem_new(1)
+assert_true(s, "sem acq", sem_acquire(sem))
+assert_true(s, "sem empty", not sem_acquire(sem))
+sem_release(sem)
+let at = atomic_new(5)
+assert_eq(s, "atomic add", atomic_fetch_add(at, 3), 5)
+
+let cell = cell_new(1)
+cell_set(cell, 2)
+assert_eq(s, "cell_replace", cell_replace(cell, 3), 2)
+assert_eq(s, "cell_get", cell_get(cell), 3)
+let rc = refcell_new("v")
+assert_eq(s, "refcell borrow", refcell_borrow(rc), "v")
+var conflict = false
+try { refcell_borrow_mut(rc) } catch e { conflict = true }
+assert_true(s, "refcell conflict", conflict)
+refcell_release(rc)
+assert_eq(s, "refcell mut", refcell_borrow_mut(rc), "v")
+
+let h = heap_new()
+heap_push(h, 30); heap_push(h, 10); heap_push(h, 20)
+assert_eq(s, "heap pop 1", heap_pop(h), 10)
+assert_eq(s, "heap pop 2", heap_pop(h), 20)
+let dq = deque_new()
+deque_push_back(dq, 2); deque_push_front(dq, 1); deque_push_back(dq, 3)
+assert_eq(s, "deque pop_front", deque_pop_front(dq), 1)
+let sa = set_new(); set_add(sa, "a"); set_add(sa, "b")
+let sb = set_new(); set_add(sb, "b"); set_add(sb, "c")
+assert_eq(s, "set_union", set_len(set_union(sa, sb)), 3)
+assert_eq(s, "set_intersect", set_len(set_intersect(sa, sb)), 1)
+
+var mbox = {"x": 1, "y": 2}
+assert_eq(s, "mem_replace", mem_replace(mbox, "x", 9), 1)
+mem_swap(mbox, "x", "y")
+assert_eq(s, "mem_swap", mbox["y"], 9)
+assert_eq(s, "mem_take", mem_take(mbox, "x", 0), 2)
+assert_eq(s, "default_for int", default_for("int"), 0)
+assert_eq(s, "default_for array", default_for("array"), [])
+
+var panicked = false
+try { panic_with("oops") } catch e { panicked = true }
+assert_true(s, "panic caught", panicked)
+expect_true(true, "ok")
+assert_eq(s, "expect_non_null", expect_non_null(5, "null"), 5)
+
+let t0 = instant_now()
+assert_true(s, "elapsed >= 0", elapsed_ms(t0) >= 0.0)
+assert_true(s, "format_dur", index_of(format_duration_ms(0.5), "us") >= 0)
+
+if not report(s) {
+    exit(1)
+}

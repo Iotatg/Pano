@@ -1,0 +1,29 @@
+// std/error.pn — Structured error chains and context wrappers (Rust std::error parity).
+
+export fn error_new(code: string, message: string) -> any {
+    return {"is_err": true, "code": code, "message": message, "cause": null}
+}
+
+export fn error_wrap(cause: any, message: string) -> any {
+    return {"is_err": true, "code": cause["code"], "message": message, "cause": cause}
+}
+
+export fn error_format(err_obj: any) -> string {
+    var out = err_obj["code"] + ": " + err_obj["message"]
+    var cur = err_obj["cause"]
+    while cur != null {
+        out = out + "\n  caused by: " + cur["code"] + ": " + cur["message"]
+        cur = cur["cause"]
+    }
+    return out
+}
+
+export fn error_depth(err_obj: any) -> int {
+    var count = 0
+    var cur = err_obj
+    while cur != null {
+        count++
+        cur = cur["cause"]
+    }
+    return count
+}

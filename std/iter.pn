@@ -1,0 +1,62 @@
+// std/iter.pn — Composable iteration helpers (Rust std::iter parity).
+
+export fn iter_new(items: any) -> any {
+    return {"items": items, "idx": 0}
+}
+
+export fn iter_next(it: any) -> any {
+    if it["idx"] >= len(it["items"]) { return {"done": true, "value": null} }
+    let v = it["items"][it["idx"]]
+    it["idx"] = it["idx"] + 1
+    return {"done": false, "value": v}
+}
+
+export fn iter_enumerate(items: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) {
+        out.push([i, items[i]])
+        i++
+    }
+    return out
+}
+
+export fn iter_zip(a: any, b: any) -> any {
+    let n = min(len(a), len(b))
+    var out = []
+    var i = 0
+    while i < n {
+        out.push([a[i], b[i]])
+        i++
+    }
+    return out
+}
+
+export fn iter_take(items: any, count: int) -> any {
+    var out = []
+    var i = 0
+    while i < len(items) and i < count {
+        out.push(items[i])
+        i++
+    }
+    return out
+}
+
+export fn iter_skip(items: any, count: int) -> any {
+    var out = []
+    var i = count
+    while i < len(items) {
+        out.push(items[i])
+        i++
+    }
+    return out
+}
+
+export fn iter_chain(a: any, b: any) -> any {
+    var out = []
+    var i = 0
+    while i < len(a) { out.push(a[i]); i++ }
+    i = 0
+    while i < len(b) { out.push(b[i]); i++ }
+    return out
+}

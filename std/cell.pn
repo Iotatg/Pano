@@ -1,0 +1,40 @@
+// std/cell.pn — Interior mutability containers: Cell and RefCell (Rust std::cell parity).
+
+export fn cell_new(value: any) -> any {
+    return {"value": value}
+}
+
+export fn cell_get(c: any) -> any {
+    return c["value"]
+}
+
+export fn cell_set(c: any, value: any) {
+    c["value"] = value
+}
+
+export fn cell_replace(c: any, value: any) -> any {
+    let old = c["value"]
+    c["value"] = value
+    return old
+}
+
+export fn refcell_new(value: any) -> any {
+    return {"value": value, "borrows": 0, "mut_borrowed": false}
+}
+
+export fn refcell_borrow(rc: any) -> any {
+    if rc["mut_borrowed"] { throw "RefCell already mutably borrowed" }
+    rc["borrows"] = rc["borrows"] + 1
+    return rc["value"]
+}
+
+export fn refcell_borrow_mut(rc: any) -> any {
+    if rc["mut_borrowed"] or rc["borrows"] > 0 { throw "RefCell borrow conflict" }
+    rc["mut_borrowed"] = true
+    return rc["value"]
+}
+
+export fn refcell_release(rc: any) {
+    if rc["mut_borrowed"] { rc["mut_borrowed"] = false }
+    else if rc["borrows"] > 0 { rc["borrows"] = rc["borrows"] - 1 }
+}

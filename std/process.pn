@@ -1,0 +1,20 @@
+// std/process.pn — Subprocess execution and exit helpers (Rust std::process parity).
+
+export let EXIT_OK = 0
+export let EXIT_ERR = 1
+
+export fn proc_exec(command: string) -> any {
+    return process_run(command)
+}
+
+export fn proc_stdout(command: string) -> string {
+    return process_run(command)["stdout"]
+}
+
+export fn proc_ok(command: string) -> bool {
+    return process_run(command)["code"] == 0
+}
+
+export fn proc_exit(code: int) {
+    exit(code)
+}

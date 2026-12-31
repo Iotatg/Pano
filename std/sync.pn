@@ -1,0 +1,61 @@
+// std/sync.pn — OnceCell, RwLock state, Semaphore, and atomic counter models (Rust std::sync parity).
+
+export fn once_new() -> any {
+    return {"init": false, "value": null}
+}
+
+export fn once_set(cell: any, value: any) -> bool {
+    if cell["init"] { return false }
+    cell["init"] = true
+    cell["value"] = value
+    return true
+}
+
+export fn once_get(cell: any) -> any {
+    return cell["value"]
+}
+
+export fn rwlock_new() -> any {
+    return {"readers": 0, "writer": false}
+}
+
+export fn rwlock_read_lock(rw: any) -> bool {
+    if rw["writer"] { return false }
+    rw["readers"] = rw["readers"] + 1
+    return true
+}
+
+export fn rwlock_write_lock(rw: any) -> bool {
+    if rw["writer"] or rw["readers"] > 0 { return false }
+    rw["writer"] = true
+    return true
+}
+
+export fn rwlock_unlock(rw: any) {
+    if rw["writer"] { rw["writer"] = false }
+    else if rw["readers"] > 0 { rw["readers"] = rw["readers"] - 1 }
+}
+
+export fn sem_new(permits: int) -> any {
+    return {"permits": permits}
+}
+
+export fn sem_acquire(sem: any) -> bool {
+    if sem["permits"] <= 0 { return false }
+    sem["permits"] = sem["permits"] - 1
+    return true
+}
+
+export fn sem_release(sem: any) {
+    sem["permits"] = sem["permits"] + 1
+}
+
+export fn atomic_new(val: int) -> any {
+    return {"val": val}
+}
+
+export fn atomic_fetch_add(a: any, delta: int) -> int {
+    let old = a["val"]
+    a["val"] = old + delta
+    return old
+}

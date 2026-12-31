@@ -1,0 +1,26 @@
+// std/hash.pn — Fast FNV-1a hashing (Rust std::hash parity).
+
+export fn fnv1a_32(text: string) -> int {
+    let bytes = utf8_bytes(text)
+    var h = 2166136261
+    var i = 0
+    while i < len(bytes) {
+        h = bit_and(bit_xor(h, bytes[i]) * 16777619, 4294967295)
+        i++
+    }
+    return h
+}
+
+export fn hash_bytes_32(bytes: any) -> int {
+    var h = 2166136261
+    var i = 0
+    while i < len(bytes) {
+        h = bit_and(bit_xor(h, bit_and(bytes[i], 255)) * 16777619, 4294967295)
+        i++
+    }
+    return h
+}
+
+export fn hash_combine(a: int, b: int) -> int {
+    return bit_and(bit_xor(a, b + 2654435769 + bit_shl(a, 6) + bit_shr(a, 2)), 4294967295)
+}

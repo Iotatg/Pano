@@ -1,0 +1,18 @@
+// std/panic.pn — Panic and expectation helpers (Rust std::panic parity).
+
+export fn panic_with(message: string) {
+    throw "panic: " + message
+}
+
+export fn expect_true(cond: bool, message: string) {
+    if not cond {
+        throw "panic: " + message
+    }
+}
+
+export fn expect_non_null(value: any, message: string) -> any {
+    if value == null {
+        throw "panic: " + message
+    }
+    return value
+}

@@ -1,0 +1,32 @@
+// std/ascii.pn — ASCII string checks and case-folding (Rust std::ascii parity).
+
+export fn ascii_is_valid(text: string) -> bool {
+    let raw = utf8_bytes(text)
+    var i = 0
+    while i < len(raw) {
+        if raw[i] >= 128 { return false }
+        i++
+    }
+    return true
+}
+
+export fn ascii_eq_ignore_case(a: string, b: string) -> bool {
+    return lower(a) == lower(b)
+}
+
+export fn ascii_escape(text: string) -> string {
+    var out = ""
+    let raw = utf8_bytes(text)
+    var i = 0
+    while i < len(raw) {
+        let b = raw[i]
+        if b == 10 { out = out + "\\n" }
+        else if b == 9 { out = out + "\\t" }
+        else if b == 13 { out = out + "\\r" }
+        else if b == 92 { out = out + "\\\\" }
+        else if b >= 32 and b <= 126 { out = out + chr(b) }
+        else { out = out + "\\x" + str(b) }
+        i++
+    }
+    return out
+}

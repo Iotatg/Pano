@@ -1,0 +1,37 @@
+// std/net.pn — IPv4 address helpers and real OS POSIX TCP sockets (Rust std::net parity).
+
+export fn net_addr(host: string, port: int) -> any {
+    return {"host": host, "port": port}
+}
+
+export fn net_format_addr(addr: any) -> string {
+    return addr["host"] + ":" + str(addr["port"])
+}
+
+export fn net_is_loopback(host: string) -> bool {
+    return host == "127.0.0.1" or host == "localhost" or host == "::1"
+}
+
+export fn net_listen(host: string, port: int) -> int {
+    return tcp_listen(host, port)
+}
+
+export fn net_accept(listener_fd: int) -> int {
+    return tcp_accept(listener_fd)
+}
+
+export fn net_connect(host: string, port: int) -> int {
+    return tcp_connect(host, port)
+}
+
+export fn net_send(fd: int, payload: string) -> int {
+    return tcp_write(fd, payload)
+}
+
+export fn net_recv(fd: int, max_bytes: int) -> string {
+    return tcp_read(fd, max_bytes)
+}
+
+export fn net_close(fd: int) {
+    tcp_close(fd)
+}

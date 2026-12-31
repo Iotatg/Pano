@@ -1,0 +1,15 @@
+// std/bench.pn — Monotonic timing and duration helpers (Rust std::time::Instant parity).
+
+export fn instant_now() -> float {
+    return now()
+}
+
+export fn elapsed_ms(start_sec: float) -> float {
+    return (now() - start_sec) * 1000.0
+}
+
+export fn format_duration_ms(ms: float) -> string {
+    if ms < 1.0 { return str(ms * 1000.0) + " us" }
+    if ms < 1000.0 { return str(ms) + " ms" }
+    return str(ms / 1000.0) + " s"
+}

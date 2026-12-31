@@ -1,0 +1,19 @@
+// std/mem.pn — Value swap, replace, and take helpers (Rust std::mem parity).
+
+export fn mem_replace(box: any, key: string, new_val: any) -> any {
+    let old = box[key]
+    box[key] = new_val
+    return old
+}
+
+export fn mem_swap(box: any, k1: string, k2: string) {
+    let tmp = box[k1]
+    box[k1] = box[k2]
+    box[k2] = tmp
+}
+
+export fn mem_take(box: any, key: string, empty_val: any) -> any {
+    let old = box[key]
+    box[key] = empty_val
+    return old
+}

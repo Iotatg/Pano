@@ -1,0 +1,110 @@
+// std/heap.pn — Min-Heap, Deque, and HashSet containers (Rust std::collections parity).
+
+export fn heap_new() -> any {
+    return {"data": []}
+}
+
+export fn heap_push(h: any, val: any) {
+    let d = h["data"]
+    d.push(val)
+    var i = len(d) - 1
+    while i > 0 {
+        let p = (i - 1) div 2
+        if d[i] < d[p] {
+            let tmp = d[i]
+            d[i] = d[p]
+            d[p] = tmp
+            i = p
+        } else {
+            break
+        }
+    }
+}
+
+export fn heap_pop(h: any) -> any {
+    let d = h["data"]
+    if len(d) == 0 { throw "heap_pop on empty heap" }
+    let root = d[0]
+    let last = d.pop()
+    if len(d) > 0 {
+        d[0] = last
+        var i = 0
+        let n = len(d)
+        while true {
+            var sm = i
+            let l = i * 2 + 1
+            let r = i * 2 + 2
+            if l < n and d[l] < d[sm] { sm = l }
+            if r < n and d[r] < d[sm] { sm = r }
+            if sm == i { break }
+            let tmp = d[i]
+            d[i] = d[sm]
+            d[sm] = tmp
+            i = sm
+        }
+    }
+    return root
+}
+
+export fn deque_new() -> any {
+    return {"data": []}
+}
+
+export fn deque_push_back(dq: any, val: any) {
+    dq["data"].push(val)
+}
+
+export fn deque_push_front(dq: any, val: any) {
+    var next = [val]
+    var i = 0
+    while i < len(dq["data"]) {
+        next.push(dq["data"][i])
+        i++
+    }
+    dq["data"] = next
+}
+
+export fn deque_pop_front(dq: any) -> any {
+    let d = dq["data"]
+    if len(d) == 0 { throw "deque_pop_front on empty deque" }
+    let head = d[0]
+    var rest = []
+    var i = 1
+    while i < len(d) {
+        rest.push(d[i])
+        i++
+    }
+    dq["data"] = rest
+    return head
+}
+
+export fn set_new() -> any {
+    return {"map": {}}
+}
+
+export fn set_add(st: any, key: any) {
+    st["map"][key] = true
+}
+
+export fn set_has(st: any, key: any) -> bool {
+    return st["map"].has(key)
+}
+
+export fn set_len(st: any) -> int {
+    return len(st["map"])
+}
+
+export fn set_union(a: any, b: any) -> any {
+    let out = set_new()
+    for k in a["map"] { set_add(out, k) }
+    for k in b["map"] { set_add(out, k) }
+    return out
+}
+
+export fn set_intersect(a: any, b: any) -> any {
+    let out = set_new()
+    for k in a["map"] {
+        if set_has(b, k) { set_add(out, k) }
+    }
+    return out
+}

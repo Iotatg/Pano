@@ -1,0 +1,38 @@
+// std/num.pn — Bit/overflow numeric helpers (Rust std::num parity).
+
+export fn num_is_pow2(n: int) -> bool {
+    return n > 0 and bit_and(n, n - 1) == 0
+}
+
+export fn num_next_pow2(n: int) -> int {
+    if n <= 1 { return 1 }
+    var p = 1
+    while p < n {
+        p = bit_shl(p, 1)
+    }
+    return p
+}
+
+export fn num_popcount_u32(n: int) -> int {
+    var x = bit_and(n, 4294967295)
+    var count = 0
+    while x != 0 {
+        count += bit_and(x, 1)
+        x = bit_shr(x, 1)
+    }
+    return count
+}
+
+export fn num_wrapping_add_u32(a: int, b: int) -> int {
+    return bit_and(a + b, 4294967295)
+}
+
+export fn num_saturating_add(a: int, b: int, max_val: int) -> int {
+    if a + b > max_val { return max_val }
+    return a + b
+}
+
+export fn num_checked_div(a: int, b: int) -> any {
+    if b == 0 { return null }
+    return a div b
+}

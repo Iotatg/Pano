@@ -1,0 +1,40 @@
+// std/char.pn — Character classification helpers (Rust std::char parity).
+
+export fn char_is_ascii(ch: string) -> bool {
+    return len(ch) == 1 and ord(ch) < 128
+}
+
+export fn char_is_digit(ch: string) -> bool {
+    if len(ch) != 1 { return false }
+    let c = ord(ch)
+    return c >= 48 and c <= 57
+}
+
+export fn char_is_upper(ch: string) -> bool {
+    if len(ch) != 1 { return false }
+    let c = ord(ch)
+    return c >= 65 and c <= 90
+}
+
+export fn char_is_lower(ch: string) -> bool {
+    if len(ch) != 1 { return false }
+    let c = ord(ch)
+    return c >= 97 and c <= 122
+}
+
+export fn char_is_alpha(ch: string) -> bool {
+    return char_is_upper(ch) or char_is_lower(ch)
+}
+
+export fn char_is_alnum(ch: string) -> bool {
+    return char_is_alpha(ch) or char_is_digit(ch)
+}
+
+export fn char_is_space(ch: string) -> bool {
+    return ch == " " or ch == "\t" or ch == "\n" or ch == "\r"
+}
+
+export fn char_to_digit(ch: string) -> int {
+    if not char_is_digit(ch) { return -1 }
+    return ord(ch) - 48
+}

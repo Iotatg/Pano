@@ -1,0 +1,11 @@
+// std/default.pn — Default values per type name (Rust std::default parity).
+
+export fn default_for(type_name: string) -> any {
+    if type_name == "int" { return 0 }
+    if type_name == "float" { return 0.0 }
+    if type_name == "bool" { return false }
+    if type_name == "string" { return "" }
+    if type_name == "array" { return [] }
+    if type_name == "dict" { return {} }
+    return null
+}

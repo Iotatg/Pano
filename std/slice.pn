@@ -1,0 +1,49 @@
+// std/slice.pn — Contiguous slice operations (Rust std::slice parity).
+
+export fn slice_sub(items: any, start: int, end: int) -> any {
+    var s = start
+    var e = end
+    if s < 0 { s = 0 }
+    if e > len(items) { e = len(items) }
+    var out = []
+    var i = s
+    while i < e {
+        out.push(items[i])
+        i++
+    }
+    return out
+}
+
+export fn slice_windows(items: any, width: int) -> any {
+    var out = []
+    if width <= 0 or width > len(items) { return out }
+    var i = 0
+    while i + width <= len(items) {
+        out.push(slice_sub(items, i, i + width))
+        i++
+    }
+    return out
+}
+
+export fn slice_split_at(items: any, index: int) -> any {
+    return [slice_sub(items, 0, index), slice_sub(items, index, len(items))]
+}
+
+export fn slice_swap(items: any, i: int, j: int) {
+    let tmp = items[i]
+    items[i] = items[j]
+    items[j] = tmp
+}
+
+export fn slice_rotate_left(items: any, shift: int) -> any {
+    let n = len(items)
+    if n == 0 { return [] }
+    let k = shift % n
+    var out = []
+    var i = 0
+    while i < n {
+        out.push(items[(i + k) % n])
+        i++
+    }
+    return out
+}
