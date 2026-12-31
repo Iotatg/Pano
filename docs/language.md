@@ -9,12 +9,14 @@ File extension: `.pn`
 - Core types: `int`, `float`, `string`, `bool`, `null`, `array`, `dict`, `any`
 - Integer floor division: `a div b` (because `//` starts a line comment)
 - Logical operators: `and`, `or`, `not` (also `&&`, `||`, `!`)
+- Membership operators: `item in container`, `item not in container` (arrays, dicts, strings)
 
 ## 2. Control Flow
 
 - `if cond { ... } else if cond { ... } else { ... }`
 - `while cond { ... }`
 - `for item in iterable { ... }`
+- `match expr { 1, 2 { ... } 3 => stmt _ { ... } }` (eval-once subject; wildcard `_` enables `E308` exhaustiveness)
 - `try { ... } catch err { ... }`, `throw expr`
 - `break`, `continue`, `return [expr]`
 

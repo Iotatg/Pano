@@ -101,13 +101,15 @@ make bench
 - **Zero Python runtime:** `make bootstrap` compiles `bootstrap/pano.c` directly
   with `gcc` and `-lm` — no Python runtime and no external repository required.
 - **Language features across all 3 backends (C11, JS/WebGL2, VM):**
-  array & UTF-8 string slicing (`[a:b]`, `[:b]`, `[a:]`, `[:]`, negative and
-  clamped), negative indexing, contextual `import { a as b }` with
-  collision-free module-scoped function mangling (`pf_m<id>_<name>`),
-  `\xHH`/`\uXXXX` + surrogate-pair escapes, embedded-`\0`-safe strings,
-  scientific floats, floor `div`/`%`, `try`/`catch`/`throw`, and collection
-  methods (`.keys()`, `.values()`, `.sort()`, `.reverse()`, `.extend()`,
-  `.remove()`, `.has()`).
+  array & UTF-8 string slicing (`[a:b]`, `[a:b:step]`, `[:b]`, `[a:]`, `[:]`,
+  `[::-1]`, negative and clamped), negative indexing, native `match` statements
+  (multi-value arms, arrow `=>`, wildcard `_`, `E308` exhaustiveness), `in` /
+  `not in` membership operators (arrays, dicts, strings), contextual
+  `import { a as b }` with collision-free module-scoped function mangling
+  (`pf_m<id>_<name>`), `\xHH`/`\uXXXX` + surrogate-pair escapes,
+  embedded-`\0`-safe strings, scientific floats, floor `div`/`%`,
+  `try`/`catch`/`throw`, and collection methods (`.keys()`, `.values()`,
+  `.sort()`, `.reverse()`, `.extend()`, `.remove()`, `.has()`).
 - **Fast self-hosted compilation (`v2.8.0`):** `emit-full compiler/main.pn`
   runs in `~253 ms` (down from `626 ms`, 2.47× faster via O(N) chunked emitters
   and single-`malloc` `pn_join`), `pano check` in `~1.2 ms` (~16× faster than
@@ -156,7 +158,7 @@ make bench
 
 ## Documentation
 
-- [`CHANGELOG.md`](CHANGELOG.md) — Release notes through `v2.10.0`
+- [`CHANGELOG.md`](CHANGELOG.md) — Release notes through `v5.2.0`
 - [`docs/language.md`](docs/language.md) — Syntax, types, and static diagnostic codes (`E101`–`W403`)
 - [`docs/architecture.md`](docs/architecture.md) — Self-hosting pipeline, compiler passes, dual C11 backends, and benchmark methodology vs `rustc`
 - [`docs/stdlib.md`](docs/stdlib.md) — Reference table of all 126 pure-English `std/*.pn` modules

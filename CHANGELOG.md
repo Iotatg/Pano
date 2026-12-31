@@ -3,6 +3,20 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.0] - 2026-12-31
+
+### Fixed
+- **`pano fmt` stdout trailing newline (`compiler/main.pn`):** switched
+  `print(formatted)` to `stdout_raw(formatted)` so piped output matches
+  `--write` byte-for-byte without adding an extra blank line.
+
+### Docs
+- Synced `docs/language.md` with native `match` statements (multi-value arms,
+  arrow `=>`, wildcard `_`, `E308` exhaustiveness) and `in` / `not in`
+  membership operators.
+- Synced `README.md` with stepped slicing, `match`, `in`/`not in`, and
+  changelog link through `v5.2.0`.
+
 ## [5.1.0] - 2026-12-31
 
 ### Added

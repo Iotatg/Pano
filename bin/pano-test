@@ -155,16 +155,19 @@ return 0
 EOF
 "$PANO" fmt "$fmt_in" > "$fmt_o1"
 "$PANO" fmt "$fmt_o1" > "$fmt_o2"
+cp "$fmt_in" /tmp/pano_fmt_w.pn
+"$PANO" fmt /tmp/pano_fmt_w.pn --write
 if "$PANO" fmt "$ROOT/examples/hello.pn" | grep -q "Hello" \
     && grep -q '^    if x > 0 {$' "$fmt_o1" \
     && grep -q '^        let s = "{not a brace}"$' "$fmt_o1" \
     && grep -q '^    } else {$' "$fmt_o1" \
-    && diff -u "$fmt_o1" "$fmt_o2" >/dev/null; then
-    pass "pano fmt (4-space brace indent, string-safe, idempotent)"
+    && diff -u "$fmt_o1" "$fmt_o2" >/dev/null \
+    && diff -u "$fmt_o1" /tmp/pano_fmt_w.pn >/dev/null; then
+    pass "pano fmt (4-space brace indent, string-safe, idempotent, stdout==--write)"
 else
     fail "pano fmt" "$(cat "$fmt_o1" 2>/dev/null)"
 fi
-rm -f "$fmt_in" "$fmt_o1" "$fmt_o2"
+rm -f "$fmt_in" "$fmt_o1" "$fmt_o2" /tmp/pano_fmt_w.pn
 
 if "$PANO" doc "$ROOT/std/math.pn" | grep -q "export fn is_prime"; then
     pass "pano doc std/math.pn"
