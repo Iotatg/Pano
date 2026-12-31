@@ -3,6 +3,15 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.5.0] - 2026-12-31
+
+### Added
+- **Full CRUD & aggregates in `std/sql_mini.pn`:** adds
+  `UPDATE table SET col = val, ... [WHERE ...]`, `DROP TABLE [IF EXISTS] name`,
+  `SELECT` aggregate functions (`COUNT(*)`, `COUNT(col)`, `SUM(col)`,
+  `AVG(col)`, `MIN(col)`, `MAX(col)`), and `AS alias` projections, with
+  `tests/test_v250.pn`.
+
 ## [2.4.0] - 2026-12-31
 
 ### Added

@@ -2,8 +2,10 @@
 // Supports:
 //   CREATE TABLE name (col1, col2, ...)
 //   INSERT INTO name [(col1, col2)] VALUES ('a', 1)
-//   SELECT col1, col2 | * FROM name [WHERE col op val] [ORDER BY col ASC|DESC] [LIMIT n]
+//   SELECT col1, col2 | * | agg(col|*) [AS alias] FROM name [WHERE col op val] [ORDER BY col ASC|DESC] [LIMIT n]
+//   UPDATE name SET col1 = val1, col2 = val2 [WHERE col op val]
 //   DELETE FROM name [WHERE col op val]
+//   DROP TABLE [IF EXISTS] name
 
 fn sql_is_alpha(c: int) -> bool {
     return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
@@ -379,15 +381,108 @@ fn sql_exec_insert(db: any, p: any) -> any {
     return {"ok": true, "inserted": 1}
 }
 
+fn sql_is_agg(name: string) -> bool {
+    return name == "count" or name == "sum" or name == "avg" or name == "min" or name == "max"
+}
+
+fn sql_eval_agg(rows: any, fn_name: string, col: string) -> any {
+    if fn_name == "count" {
+        if col == "*" { return len(rows) }
+        var cnt = 0
+        var i = 0
+        while i < len(rows) {
+            if rows[i][col] != null { cnt = cnt + 1 }
+            i = i + 1
+        }
+        return cnt
+    }
+    if fn_name == "sum" or fn_name == "avg" {
+        var total = 0.0
+        var cnt = 0
+        var all_int = true
+        var i = 0
+        while i < len(rows) {
+            let v = rows[i][col]
+            if v != null {
+                let tv = type_of(v)
+                if tv != "int" and tv != "float" {
+                    throw "sql_exec: aggregate " + upper(fn_name) + " requires numeric column '" + col + "'"
+                }
+                if tv == "float" { all_int = false }
+                total = total + float(v)
+                cnt = cnt + 1
+            }
+            i = i + 1
+        }
+        if cnt == 0 { return null }
+        if fn_name == "avg" { return total / float(cnt) }
+        if all_int { return int(total) }
+        return total
+    }
+    var best = null
+    var has_best = false
+    var i = 0
+    while i < len(rows) {
+        let v = rows[i][col]
+        if v != null {
+            if not has_best {
+                best = v
+                has_best = true
+            } else {
+                let c = sql_cmp_values(v, best)
+                if fn_name == "min" and c < 0 { best = v }
+                if fn_name == "max" and c > 0 { best = v }
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
 fn sql_exec_select(db: any, p: any) -> any {
     var select_all = false
-    var req_cols = []
+    var items = []
+    var has_agg = false
+    var has_col = false
     if sql_is_sym(sql_peek(p), "*") {
         select_all = true
         p["i"] = p["i"] + 1
     } else {
         while true {
-            req_cols.push(sql_expect_ident(p))
+            let tok = sql_next(p)
+            if tok["kind"] != "word" {
+                throw "sql_exec: expected column or aggregate, got '" + tok["raw"] + "'"
+            }
+            if sql_is_agg(tok["val"]) and sql_is_sym(sql_peek(p), "(") {
+                has_agg = true
+                let fn_name = tok["val"]
+                p["i"] = p["i"] + 1
+                var arg = ""
+                if sql_is_sym(sql_peek(p), "*") {
+                    if fn_name != "count" {
+                        throw "sql_exec: " + upper(fn_name) + "(*) is not supported"
+                    }
+                    arg = "*"
+                    p["i"] = p["i"] + 1
+                } else {
+                    arg = sql_expect_ident(p)
+                }
+                sql_expect_sym(p, ")")
+                var alias = ""
+                if sql_is_kw(sql_peek(p), "as") {
+                    p["i"] = p["i"] + 1
+                    alias = sql_expect_ident(p)
+                }
+                items.push({"kind": "agg", "fn": fn_name, "col": arg, "alias": alias})
+            } else {
+                has_col = true
+                var alias = ""
+                if sql_is_kw(sql_peek(p), "as") {
+                    p["i"] = p["i"] + 1
+                    alias = sql_expect_ident(p)
+                }
+                items.push({"kind": "col", "col": tok["raw"], "alias": alias})
+            }
             if sql_is_sym(sql_peek(p), ",") {
                 p["i"] = p["i"] + 1
                 continue
@@ -395,15 +490,43 @@ fn sql_exec_select(db: any, p: any) -> any {
             break
         }
     }
+    if has_agg and has_col {
+        throw "sql_exec: cannot mix aggregate functions with bare columns"
+    }
     sql_expect_kw(p, "from")
     let name = sql_expect_ident(p)
     let tbl = sql_get_table(db, name)
-    var proj_cols = tbl["columns"]
-    if not select_all {
-        proj_cols = []
+    var proj_cols = []
+    if select_all {
+        var si = 0
+        while si < len(tbl["columns"]) {
+            let cn = tbl["columns"][si]
+            proj_cols.push({"col": cn, "alias": cn})
+            si = si + 1
+        }
+    } else if has_agg {
+        var ai = 0
+        while ai < len(items) {
+            let it = items[ai]
+            var col_name = it["col"]
+            if col_name != "*" {
+                col_name = sql_resolve_col(tbl, col_name)
+            }
+            var out_key = it["alias"]
+            if len(out_key) == 0 {
+                out_key = it["fn"] + "(" + col_name + ")"
+            }
+            proj_cols.push({"fn": it["fn"], "col": col_name, "alias": out_key})
+            ai = ai + 1
+        }
+    } else {
         var ri = 0
-        while ri < len(req_cols) {
-            proj_cols.push(sql_resolve_col(tbl, req_cols[ri]))
+        while ri < len(items) {
+            let it = items[ri]
+            let resolved = sql_resolve_col(tbl, it["col"])
+            var out_key = it["alias"]
+            if len(out_key) == 0 { out_key = resolved }
+            proj_cols.push({"col": resolved, "alias": out_key})
             ri = ri + 1
         }
     }
@@ -446,6 +569,17 @@ fn sql_exec_select(db: any, p: any) -> any {
         }
         i = i + 1
     }
+    if has_agg {
+        if limit_n == 0 { return [] }
+        var agg_row = {}
+        var k = 0
+        while k < len(proj_cols) {
+            let pc = proj_cols[k]
+            agg_row[pc["alias"]] = sql_eval_agg(matched, pc["fn"], pc["col"])
+            k = k + 1
+        }
+        return [agg_row]
+    }
     if len(order_col) > 0 {
         sql_sort_rows(matched, order_col, order_desc)
     }
@@ -460,14 +594,82 @@ fn sql_exec_select(db: any, p: any) -> any {
         var out_row = {}
         var c = 0
         while c < len(proj_cols) {
-            let cname = proj_cols[c]
-            out_row[cname] = src[cname]
+            let pc = proj_cols[c]
+            out_row[pc["alias"]] = src[pc["col"]]
             c = c + 1
         }
         result.push(out_row)
         r = r + 1
     }
     return result
+}
+
+fn sql_exec_update(db: any, p: any) -> any {
+    let name = sql_expect_ident(p)
+    let tbl = sql_get_table(db, name)
+    sql_expect_kw(p, "set")
+    var assignments = []
+    while true {
+        let col_raw = sql_expect_ident(p)
+        let col = sql_resolve_col(tbl, col_raw)
+        sql_expect_sym(p, "=")
+        let val = sql_parse_literal(p)
+        assignments.push({"col": col, "val": val})
+        if sql_is_sym(sql_peek(p), ",") {
+            p["i"] = p["i"] + 1
+            continue
+        }
+        break
+    }
+    var cond = null
+    if sql_is_kw(sql_peek(p), "where") {
+        p["i"] = p["i"] + 1
+        cond = sql_parse_where(p, tbl)
+    }
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    let src_rows = tbl["rows"]
+    var updated = 0
+    var i = 0
+    while i < len(src_rows) {
+        if sql_row_matches(src_rows[i], cond) {
+            var a = 0
+            while a < len(assignments) {
+                let asgn = assignments[a]
+                src_rows[i][asgn["col"]] = asgn["val"]
+                a = a + 1
+            }
+            updated = updated + 1
+        }
+        i = i + 1
+    }
+    return {"ok": true, "updated": updated}
+}
+
+fn sql_exec_drop(db: any, p: any) -> any {
+    sql_expect_kw(p, "table")
+    var if_exists = false
+    if sql_is_kw(sql_peek(p), "if") {
+        p["i"] = p["i"] + 1
+        sql_expect_kw(p, "exists")
+        if_exists = true
+    }
+    let name = sql_expect_ident(p)
+    if sql_peek(p) != null {
+        throw "sql_exec: unexpected trailing token '" + sql_peek(p)["raw"] + "'"
+    }
+    let key = lower(name)
+    let tables = db["tables"]
+    if not tables.has(key) {
+        if if_exists {
+            return {"ok": true, "dropped": null}
+        }
+        throw "sql_exec: unknown table '" + name + "'"
+    }
+    let orig_name = tables[key]["name"]
+    tables.remove(key)
+    return {"ok": true, "dropped": orig_name}
 }
 
 fn sql_exec_delete(db: any, p: any) -> any {
@@ -519,7 +721,9 @@ export fn sql_exec(db: any, query: string) -> any {
     if cmd == "create" { return sql_exec_create(db, p) }
     if cmd == "insert" { return sql_exec_insert(db, p) }
     if cmd == "select" { return sql_exec_select(db, p) }
+    if cmd == "update" { return sql_exec_update(db, p) }
     if cmd == "delete" { return sql_exec_delete(db, p) }
+    if cmd == "drop" { return sql_exec_drop(db, p) }
     throw "sql_exec: unsupported statement '" + first["raw"] + "'"
 }
 

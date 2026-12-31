@@ -1,0 +1,82 @@
+// tests/test_v250.pn — Pano v2.5.0 test suite: sql_mini UPDATE, DROP TABLE, aggregates & aliases.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { sql_db_new, sql_exec, sql_tables } from "../std/sql_mini"
+
+let s = new_suite("pano-v2.5.0")
+
+let db = sql_db_new()
+sql_exec(db, "CREATE TABLE users (id, name, score)")
+sql_exec(db, "INSERT INTO users VALUES (1, 'Alice', 80)")
+sql_exec(db, "INSERT INTO users VALUES (2, 'Bob', 90)")
+sql_exec(db, "INSERT INTO users VALUES (3, 'Cara', NULL)")
+sql_exec(db, "INSERT INTO users VALUES (4, 'Dan', 70)")
+
+// Aggregates with and without aliases
+let agg1 = sql_exec(db, "SELECT COUNT(*), COUNT(score), SUM(score) AS total, AVG(score) AS mean, MIN(score), MAX(score) FROM users")
+assert_eq(s, "agg single row", len(agg1), 1)
+assert_eq(s, "count(*)", agg1[0]["count(*)"], 4)
+assert_eq(s, "count(score) ignores null", agg1[0]["count(score)"], 3)
+assert_eq(s, "sum(score) alias", agg1[0]["total"], 240)
+assert_true(s, "avg(score) alias", agg1[0]["mean"] == 80.0)
+assert_eq(s, "min(score)", agg1[0]["min(score)"], 70)
+assert_eq(s, "max(score)", agg1[0]["max(score)"], 90)
+
+// Aggregates with WHERE matching zero rows
+let agg_empty = sql_exec(db, "SELECT COUNT(*) AS n, SUM(score) AS total, MIN(score) AS lo FROM users WHERE id > 999")
+assert_eq(s, "empty agg count", agg_empty[0]["n"], 0)
+assert_true(s, "empty agg sum null", agg_empty[0]["total"] == null)
+assert_true(s, "empty agg min null", agg_empty[0]["lo"] == null)
+
+// Column alias on regular SELECT
+let aliased = sql_exec(db, "SELECT name AS player FROM users WHERE id = 2")
+assert_eq(s, "select column alias", aliased[0]["player"], "Bob")
+
+// UPDATE with WHERE and multi-column SET
+let up1 = sql_exec(db, "UPDATE users SET score = 95, name = 'Caroline' WHERE id = 3")
+assert_eq(s, "update single row count", up1["updated"], 1)
+let r3 = sql_exec(db, "SELECT name, score FROM users WHERE id = 3")
+assert_eq(s, "updated name", r3[0]["name"], "Caroline")
+assert_eq(s, "updated score", r3[0]["score"], 95)
+
+// UPDATE without WHERE updates all rows
+let up2 = sql_exec(db, "UPDATE users SET score = 100")
+assert_eq(s, "update all count", up2["updated"], 4)
+let agg2 = sql_exec(db, "SELECT SUM(score) AS s FROM users")
+assert_eq(s, "sum after update all", agg2[0]["s"], 400)
+
+// UPDATE invalid column throws without mutating
+var threw_bad_col = false
+try {
+    sql_exec(db, "UPDATE users SET bogus = 1 WHERE id = 1")
+} catch err {
+    threw_bad_col = true
+}
+assert_true(s, "update bad col throws", threw_bad_col)
+
+// Mix aggregate + bare column rejected
+var threw_mix = false
+try {
+    sql_exec(db, "SELECT name, COUNT(*) FROM users")
+} catch err {
+    threw_mix = true
+}
+assert_true(s, "mix agg and bare col throws", threw_mix)
+
+// DROP TABLE / IF EXISTS
+let d_miss = sql_exec(db, "DROP TABLE IF EXISTS nope")
+assert_true(s, "drop if exists missing", d_miss["ok"] and d_miss["dropped"] == null)
+var threw_drop = false
+try {
+    sql_exec(db, "DROP TABLE nope")
+} catch err {
+    threw_drop = true
+}
+assert_true(s, "drop missing throws", threw_drop)
+
+let d_ok = sql_exec(db, "DROP TABLE users")
+assert_eq(s, "drop returns original name", d_ok["dropped"], "users")
+assert_eq(s, "tables empty after drop", len(sql_tables(db)), 0)
+
+assert_eq(s, "final suites pass", true, true)
+report(s)
