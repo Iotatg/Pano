@@ -3,7 +3,7 @@
 let B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 export fn encode_bytes(data: any) -> string {
-    var out = ""
+    var parts = []
     let n = len(data)
     var i = 0
     while i < n {
@@ -15,15 +15,15 @@ export fn encode_bytes(data: any) -> string {
         if has1 { b1 = data[i + 1] }
         if has2 { b2 = data[i + 2] }
         let triple = bit_or(bit_or(bit_shl(b0, 16), bit_shl(b1, 8)), b2)
-        out = out + B64_CHARS[bit_and(bit_shr(triple, 18), 63)]
-        out = out + B64_CHARS[bit_and(bit_shr(triple, 12), 63)]
-        if has1 { out = out + B64_CHARS[bit_and(bit_shr(triple, 6), 63)] }
-        else { out = out + "=" }
-        if has2 { out = out + B64_CHARS[bit_and(triple, 63)] }
-        else { out = out + "=" }
+        parts.push(B64_CHARS[bit_and(bit_shr(triple, 18), 63)])
+        parts.push(B64_CHARS[bit_and(bit_shr(triple, 12), 63)])
+        if has1 { parts.push(B64_CHARS[bit_and(bit_shr(triple, 6), 63)]) }
+        else { parts.push("=") }
+        if has2 { parts.push(B64_CHARS[bit_and(triple, 63)]) }
+        else { parts.push("=") }
         i = i + 3
     }
-    return out
+    return parts.join("")
 }
 
 export fn encode(text: string) -> string {
@@ -34,6 +34,7 @@ export fn decode_bytes(encoded: string) -> any {
     var s = replace(encoded, "-", "+")
     s = replace(s, "_", "/")
     s = replace(s, "=", "")
+    s = replace(replace(replace(s, "\r", ""), "\n", ""), " ", "")
     var out = []
     let n = len(s)
     var i = 0

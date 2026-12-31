@@ -1,0 +1,32 @@
+// tests/test_v360.pn — Pano v3.6.0 tests: CSPRNG uuid_v4, strict is_uuid, base64 whitespace/O(N) & diff slicing.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+import { uuid_v4, new_rng, uuid_v4_from_rng, is_uuid } from "../std/uuid"
+import { encode, decode, url_encode, url_decode } from "../std/base64"
+import { diff_unified } from "../std/diff"
+
+let s = new_suite("pano-v3.6.0")
+
+// 1. CSPRNG UUID v4 & strict hex validation
+let u1 = uuid_v4()
+let u2 = uuid_v4()
+assert_true(s, "uuid_v4 valid format", is_uuid(u1))
+assert_eq(s, "uuid_v4 version nibble 4", u1[14], "4")
+assert_true(s, "uuid_v4 variant nibble", u1[19] == "8" or u1[19] == "9" or u1[19] == "a" or u1[19] == "b")
+assert_true(s, "uuid_v4 distinct", u1 != u2)
+let ud = uuid_v4_from_rng(new_rng(42))
+assert_true(s, "uuid_v4_from_rng valid", is_uuid(ud))
+assert_true(s, "is_uuid rejects non-hex", not is_uuid("zzzzzzzz-zzzz-4zzz-8zzz-zzzzzzzzzzzz"))
+assert_true(s, "is_uuid accepts uppercase hex", is_uuid("550E8400-E29B-41D4-A716-446655440000"))
+
+// 2. Base64 O(N) & MIME whitespace tolerance
+let b64 = encode("Pano self-hosted language")
+assert_eq(s, "base64 roundtrip", decode(b64), "Pano self-hosted language")
+assert_eq(s, "base64 ignores whitespace", decode(b64[:8] + "\r\n " + b64[8:]), "Pano self-hosted language")
+assert_eq(s, "base64url roundtrip", url_decode(url_encode("a+b/c=d?")), "a+b/c=d?")
+
+// 3. Diff slicing
+let du = diff_unified("a\nb\nc\n", "a\nx\nc\n")
+assert_true(s, "diff unified delete+insert", index_of(du, "-b") >= 0 and index_of(du, "+x") >= 0)
+
+report(s)

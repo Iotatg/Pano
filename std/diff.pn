@@ -6,13 +6,7 @@ fn diff_split_lines(text: string) -> any {
     normalized = replace(normalized, "\r", "\n")
     let parts = split(normalized, "\n")
     if len(parts) > 0 and parts[len(parts) - 1] == "" {
-        var trimmed = []
-        var i = 0
-        while i < len(parts) - 1 {
-            trimmed.push(parts[i])
-            i = i + 1
-        }
-        return trimmed
+        return parts[:-1]
     }
     return parts
 }

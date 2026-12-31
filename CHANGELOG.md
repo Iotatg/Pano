@@ -3,6 +3,21 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.6.0] - 2026-12-31
+
+### Added
+- **`std/uuid.pn`:** adds CSPRNG `uuid_v4()` backed by `/dev/urandom`
+  (`random_bytes(16)`), enforcing RFC 4122 version 4 and variant bits.
+- **Tests:** `tests/test_v360.pn`.
+
+### Fixed
+- **`std/uuid.pn`:** `is_uuid` now strictly validates hex digits (previously
+  only checked length and hyphens).
+- **`std/base64.pn`:** converted `encode_bytes` to O(N) chunked joining and
+  stripped ASCII whitespace (`\r`, `\n`, space) in `decode_bytes`.
+- **`std/diff.pn`:** simplified `diff_split_lines` trailing-empty trim with
+  `parts[:-1]`.
+
 ## [3.5.0] - 2026-12-31
 
 ### Fixed
