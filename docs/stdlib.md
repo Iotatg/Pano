@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **124** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **126** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -16,14 +16,14 @@ Every module and exported symbol uses plain English names.
 | Module | Purpose | Key Exports |
 |---|---|---|
 | [`std/webgl.pn`](../std/webgl.pn) | WebGL2 constants (draw modes, depth/cull/blend factors, textures, framebuffers, scissor) | `GL_TRIANGLES`, `GL_POINTS`, `GL_BLEND`, `GL_TEXTURE_2D`, `GL_FRAMEBUFFER`, `GL_DYNAMIC_DRAW` |
-| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, quaternions, meshes, procedural textures, Phong/steel/sky/textured/glow/fire shaders | `v3`, `q_slerp`, `m4_perspective`, `mesh_blade`, `mesh_cylinder`, `tex_stone`, `steel_init`, `sky_init`, `glow_draw`, `fire_draw` |
+| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, quaternions, `m4_invert`, raycasting, terrain, meshes, textures, Phong/steel/sky/glow/fire shaders | `v3`, `q_slerp`, `m4_invert`, `ray_intersect_sphere`, `mesh_terrain`, `mesh_blade`, `steel_init`, `glow_draw`, `fire_draw` |
 
 Build a browser bundle with `pano web <file.pn> -o out.html` (WebGL2 runtime)
 or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 
 ---
 
-## Core (25 modules)
+## Core (26 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -39,6 +39,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/error.pn`](../std/error.pn) | Structured error chains and context wrappers | `error_new`, `error_wrap`, `error_format`, `error_depth` |
 | [`std/events.pn`](../std/events.pn) | Wildcard topic pub/sub event bus with dispatch log | `events_new`, `events_subscribe`, `events_publish`, `events_log` |
 | [`std/fsm.pn`](../std/fsm.pn) | Deterministic finite state machine with transition history | `fsm_new`, `fsm_allow`, `fsm_send`, `fsm_state`, `fsm_can`, `fsm_history` |
+| [`std/ecs.pn`](../std/ecs.pn) | Lightweight Entity-Component-System (entities, stores, multi-component queries) | `ecs_new`, `ecs_spawn`, `ecs_set`, `ecs_get`, `ecs_query`, `ecs_destroy` |
 | [`std/graph.pn`](../std/graph.pn) | Directed and undirected adjacency-list graphs | `graph_new`, `graph_add_edge`, `graph_bfs`, `graph_shortest_path`, `graph_topo_sort` |
 | [`std/pathfind.pn`](../std/pathfind.pn) | A* (4/8-dir) and Dijkstra 2D grid pathfinding | `astar_grid`, `dijkstra_grid` |
 | [`std/heap.pn`](../std/heap.pn) | Min-heap, deque, and hash set containers | `heap_new`, `heap_push`, `heap_pop`, `deque_new`, `deque_push_back`, `deque_push_front`, `deque_pop_front`, `set_new`, `set_add`, `set_has`, `set_len`, `set_union`, `set_intersect` |
@@ -53,7 +54,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/slice.pn`](../std/slice.pn) | Contiguous slice operations | `slice_sub`, `slice_windows`, `slice_split_at`, `slice_swap`, `slice_rotate_left` |
 | [`std/trie.pn`](../std/trie.pn) | Prefix trie with sorted autocomplete | `trie_new`, `trie_insert`, `trie_has`, `trie_starts_with`, `trie_autocomplete` |
 
-## Text & Formats (27 modules)
+## Text & Formats (28 modules)
 
 | Module | Purpose | Key Exports |
 |---|---|---|
@@ -76,6 +77,7 @@ or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 | [`std/schema.pn`](../std/schema.pn) | Declarative runtime schema validator (type, range, regex, nested fields) | `schema_validate` |
 | [`std/search.pn`](../std/search.pn) | In-memory inverted index and TF-ranked full-text search | `search_new`, `search_index`, `search_query` |
 | [`std/semver.pn`](../std/semver.pn) | Semantic Versioning parsing, comparison, and range checks | `parse_version`, `format_version`, `compare_version`, `satisfies`, `bump_patch` |
+| [`std/ppm.pn`](../std/ppm.pn) | P3 PPM image encoder/decoder and raster primitives (rect, circle, line) | `ppm_new`, `ppm_set`, `ppm_circle`, `ppm_line`, `ppm_encode_p3`, `ppm_decode_p3` |
 | [`std/svg.pn`](../std/svg.pn) | SVG vector graphics primitives and bar chart generator | `svg_doc`, `svg_rect`, `svg_circle`, `svg_line`, `svg_polyline`, `svg_text`, `svg_bar_chart` |
 | [`std/table.pn`](../std/table.pn) | Pure-Pano ASCII and Markdown table renderers | `table_render_ascii`, `table_render_md` |
 | [`std/template.pn`](../std/template.pn) | Text template engine (`{{key}}`, `{{nested.key}}`, `{{#if}}...{{else}}...{{/if}}`) | `template_render` |

@@ -1,0 +1,131 @@
+// std/ppm.pn — Pure-Pano P3 PPM image encoder/decoder and raster primitives.
+
+fn ppm_clamp(v: int) -> int {
+    if v < 0 { return 0 }
+    if v > 255 { return 255 }
+    return v
+}
+
+export fn ppm_new(width: int, height: int, bg: array) -> any {
+    var data = []
+    let r = ppm_clamp(bg[0])
+    let g = ppm_clamp(bg[1])
+    let b = ppm_clamp(bg[2])
+    var i = 0
+    let total = width * height
+    while i < total {
+        data.push(r)
+        data.push(g)
+        data.push(b)
+        i = i + 1
+    }
+    return {"width": width, "height": height, "data": data}
+}
+
+export fn ppm_set(img: any, x: int, y: int, rgb: array) {
+    if x < 0 or y < 0 or x >= img["width"] or y >= img["height"] { return }
+    let idx = (y * img["width"] + x) * 3
+    img["data"][idx] = ppm_clamp(rgb[0])
+    img["data"][idx + 1] = ppm_clamp(rgb[1])
+    img["data"][idx + 2] = ppm_clamp(rgb[2])
+}
+
+export fn ppm_get(img: any, x: int, y: int) -> array {
+    if x < 0 or y < 0 or x >= img["width"] or y >= img["height"] { return [0, 0, 0] }
+    let idx = (y * img["width"] + x) * 3
+    return [img["data"][idx], img["data"][idx + 1], img["data"][idx + 2]]
+}
+
+export fn ppm_rect(img: any, x: int, y: int, w: int, h: int, rgb: array) {
+    var py = y
+    while py < y + h {
+        var px = x
+        while px < x + w {
+            ppm_set(img, px, py, rgb)
+            px = px + 1
+        }
+        py = py + 1
+    }
+}
+
+export fn ppm_circle(img: any, cx: int, cy: int, radius: int, rgb: array) {
+    let r2 = radius * radius
+    var py = cy - radius
+    while py <= cy + radius {
+        var px = cx - radius
+        while px <= cx + radius {
+            let dx = px - cx
+            let dy = py - cy
+            if dx * dx + dy * dy <= r2 { ppm_set(img, px, py, rgb) }
+            px = px + 1
+        }
+        py = py + 1
+    }
+}
+
+export fn ppm_line(img: any, x0_in: int, y0_in: int, x1: int, y1: int, rgb: array) {
+    var x0 = x0_in
+    var y0 = y0_in
+    let dx = abs(x1 - x0)
+    var sx = -1
+    if x0 < x1 { sx = 1 }
+    let dy = -abs(y1 - y0)
+    var sy = -1
+    if y0 < y1 { sy = 1 }
+    var err = dx + dy
+    while true {
+        ppm_set(img, x0, y0, rgb)
+        if x0 == x1 and y0 == y1 { break }
+        let e2 = err * 2
+        if e2 >= dy { err = err + dy; x0 = x0 + sx }
+        if e2 <= dx { err = err + dx; y0 = y0 + sy }
+    }
+}
+
+export fn ppm_encode_p3(img: any) -> string {
+    let w = img["width"]
+    let h = img["height"]
+    let data = img["data"]
+    var lines = ["P3", str(w) + " " + str(h), "255"]
+    var y = 0
+    while y < h {
+        var row = []
+        var x = 0
+        while x < w {
+            let idx = (y * w + x) * 3
+            row.push(str(data[idx]) + " " + str(data[idx + 1]) + " " + str(data[idx + 2]))
+            x = x + 1
+        }
+        lines.push(row.join(" "))
+        y = y + 1
+    }
+    return lines.join("\n") + "\n"
+}
+
+export fn ppm_decode_p3(text: string) -> any {
+    let raw_lines = text.split("\n")
+    var tokens = []
+    var i = 0
+    while i < len(raw_lines) {
+        let ln = trim(raw_lines[i])
+        if len(ln) == 0 or starts_with(ln, "#") { i = i + 1; continue }
+        let parts = ln.split(" ")
+        var j = 0
+        while j < len(parts) {
+            let tok = trim(parts[j])
+            if len(tok) > 0 { tokens.push(tok) }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if len(tokens) < 4 or tokens[0] != "P3" { return null }
+    let w = int(tokens[1])
+    let h = int(tokens[2])
+    var data = []
+    var k = 4
+    while k < len(tokens) and len(data) < w * h * 3 {
+        data.push(ppm_clamp(int(tokens[k])))
+        k = k + 1
+    }
+    return {"width": w, "height": h, "data": data}
+}

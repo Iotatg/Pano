@@ -333,7 +333,7 @@ rm -f "$rt_pn"
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn" "tests/test_v1100.pn" "tests/test_v1110.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -528,6 +528,20 @@ EOF
         fail "JS backend parity on compound /= float and int division" "$(diff -u /tmp/pano_t_fdiv_native.out /tmp/pano_t_fdiv_node.out 2>&1 || true)"
     fi
     rm -f "$fdiv_pn" "$fdiv_js" /tmp/pano_t_fdiv_native.out /tmp/pano_t_fdiv_node.out
+
+    xmf_pn="$ROOT/tests/_tmp_xmf_$$.pn"
+    xmf_js="/tmp/pano_t_xmf.js"
+    cat >"$xmf_pn" <<'EOF'
+import { v3_len } from "../std/gl3d"
+print(v3_len([3.0, 4.0, 0.0]) / 2)
+EOF
+    if "$PANO" emit-js "$xmf_pn" -o "$xmf_js" >/dev/null 2>&1 \
+        && [ "$(node "$xmf_js" 2>&1)" = "2.5" ]; then
+        pass "JS backend inherits cross-module float division (v3_len / 2 == 2.5)"
+    else
+        fail "JS backend inherits cross-module float division" "$(node "$xmf_js" 2>&1 || true)"
+    fi
+    rm -f "$xmf_pn" "$xmf_js"
 fi
 
 script_pn="$(mktemp /tmp/pano_t_script_XXXXXX.pn)"
@@ -720,6 +734,25 @@ EOF
         fail "WebGL2 offscreen framebuffer, RGBA texture & read_pixel" "$(grep -oE 'fb_(ok|bad)[^<"]*' /tmp/pano_t_fb_dom.html 2>/dev/null || cat /tmp/pano_t_fb.log 2>/dev/null)"
     fi
     rm -f "$fb_pn" "$fb_html" /tmp/pano_t_fb.log /tmp/pano_t_fb_dom.html /tmp/pano_t_fb_chrome.log
+
+    ter_html="/tmp/pano_t_webgl_terrain.html"
+    ter_probe="/tmp/pano_t_webgl_terrain_probe.html"
+    if "$PANO" web "$ROOT/examples/webgl_terrain.pn" -o "$ter_html" >/tmp/pano_t_ter.log 2>&1; then
+        sed 's#</body>#<script>try{pf_frame(0.9,0.016);var err=document.getElementById("pano-error");document.body.dataset.panoTerProbe=(!err||!err.textContent)?"ok":"err:"+err.textContent;}catch(e){document.body.dataset.panoTerProbe="exc:"+e}</script></body>#' "$ter_html" > "$ter_probe"
+        if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+            --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+            --virtual-time-budget=3000 --dump-dom "file://$ter_probe" >/tmp/pano_t_ter_dom.html 2>/tmp/pano_t_ter_chrome.log \
+            && grep -q 'data-pano-gl="ok"' /tmp/pano_t_ter_dom.html \
+            && grep -q 'data-pano-ter-probe="ok"' /tmp/pano_t_ter_dom.html \
+            && grep -q 'glErr=0' /tmp/pano_t_ter_dom.html; then
+            pass "headless Chrome WebGL2 procedural fBM terrain (glErr=0)"
+        else
+            fail "headless Chrome WebGL2 procedural fBM terrain" "$(grep -oE 'data-pano-ter-probe="[^"]*"|glErr=[0-9-]+' /tmp/pano_t_ter_dom.html 2>/dev/null | tr '\n' ' ')"
+        fi
+    else
+        fail "pano web examples/webgl_terrain.pn build" "$(cat /tmp/pano_t_ter.log 2>/dev/null)"
+    fi
+    rm -f "$ter_html" "$ter_probe" /tmp/pano_t_ter.log /tmp/pano_t_ter_dom.html /tmp/pano_t_ter_chrome.log
 else
     echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
 fi

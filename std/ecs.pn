@@ -1,0 +1,85 @@
+// std/ecs.pn — Lightweight pure-Pano Entity-Component-System (ECS).
+
+export fn ecs_new() -> any {
+    return {"next_id": 1, "alive": {}, "stores": {}}
+}
+
+export fn ecs_spawn(w: any) -> int {
+    let id = w["next_id"]
+    w["next_id"] = id + 1
+    w["alive"][str(id)] = true
+    return id
+}
+
+export fn ecs_alive(w: any, entity: int) -> bool {
+    let k = str(entity)
+    return w["alive"].has(k) and w["alive"][k]
+}
+
+export fn ecs_destroy(w: any, entity: int) {
+    let k = str(entity)
+    if not w["alive"].has(k) { return }
+    w["alive"][k] = false
+    for cname in w["stores"] {
+        let store = w["stores"][cname]
+        if store.has(k) { store[k] = null }
+    }
+}
+
+export fn ecs_set(w: any, entity: int, comp: string, data: any) {
+    if not ecs_alive(w, entity) { return }
+    if not w["stores"].has(comp) { w["stores"][comp] = {} }
+    w["stores"][comp][str(entity)] = data
+}
+
+export fn ecs_has(w: any, entity: int, comp: string) -> bool {
+    if not ecs_alive(w, entity) { return false }
+    if not w["stores"].has(comp) { return false }
+    let k = str(entity)
+    return w["stores"][comp].has(k) and w["stores"][comp][k] != null
+}
+
+export fn ecs_get(w: any, entity: int, comp: string) -> any {
+    if not ecs_has(w, entity, comp) { return null }
+    return w["stores"][comp][str(entity)]
+}
+
+export fn ecs_remove(w: any, entity: int, comp: string) {
+    if not w["stores"].has(comp) { return }
+    let k = str(entity)
+    if w["stores"][comp].has(k) { w["stores"][comp][k] = null }
+}
+
+export fn ecs_query(w: any, required: array) -> array {
+    var out = []
+    if len(required) == 0 {
+        for ek in w["alive"] {
+            if w["alive"][ek] { out.push(int(ek)) }
+        }
+        return out
+    }
+    let first = required[0]
+    if not w["stores"].has(first) { return out }
+    let base = w["stores"][first]
+    for ek in base {
+        if base[ek] == null { continue }
+        let eid = int(ek)
+        if not ecs_alive(w, eid) { continue }
+        var ok = true
+        var i = 1
+        while i < len(required) {
+            if not ecs_has(w, eid, required[i]) { ok = false; break }
+            i = i + 1
+        }
+        if ok { out.push(eid) }
+    }
+    return out
+}
+
+export fn ecs_count(w: any) -> int {
+    var c = 0
+    for ek in w["alive"] {
+        if w["alive"][ek] { c = c + 1 }
+    }
+    return c
+}

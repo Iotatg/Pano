@@ -3,6 +3,22 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.11.0] - 2026-12-31
+
+### Added
+- **4×4 inverse, raycasting & procedural terrain (`std/gl3d.pn`):**
+  added `m4_invert`, `ray_intersect_plane_y`, `ray_intersect_sphere`,
+  `ray_intersect_aabb`, and `mesh_terrain` (smooth-normal heightmap mesh).
+- **2 new pure-Pano stdlib modules (126 total):**
+  - `std/ecs.pn` (`ecs_new`, `ecs_spawn`, `ecs_destroy`, `ecs_alive`, `ecs_set`, `ecs_get`, `ecs_has`, `ecs_remove`, `ecs_query`, `ecs_count`)
+  - `std/ppm.pn` (`ppm_new`, `ppm_set`, `ppm_get`, `ppm_rect`, `ppm_circle`, `ppm_line`, `ppm_encode_p3`, `ppm_decode_p3`)
+- **Procedural fBM terrain showcase (`examples/webgl_terrain.pn`):** combines
+  `std/noise` heightmap, `mesh_terrain`, twilight sky dome, glowing beacon, and
+  rising dynamic spark particles.
+- **Tests (`tests/test_v1110.pn`, `bin/pano-test`):** covers `m4_invert`,
+  raycasting, terrain upward winding, ECS, PPM roundtrip, cross-module JS
+  `div_float` parity (`v3_len / 2 == 2.5`), and headless Chrome terrain render.
+
 ## [1.10.0] - 2026-12-31
 
 ### Added

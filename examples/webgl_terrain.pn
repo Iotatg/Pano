@@ -1,0 +1,101 @@
+// examples/webgl_terrain.pn — Procedural fBM terrain showcase using std/noise
+// and std/gl3d (sky dome, textured heightmap terrain, glowing beacon, sparks).
+// Build: ./bin/pano web examples/webgl_terrain.pn -o /tmp/webgl_terrain.html
+
+import { noise_heightmap } from "../std/noise"
+import {
+    v3, m4_mul, m4_translate, m4_scale, m4_perspective, m4_look_at, camera_orbit,
+    mesh_sphere, mesh_terrain, tex_stone,
+    render_init, render_upload, render_begin, render_draw,
+    sky_init, sky_draw, textured_init, textured_draw,
+    glow_init, glow_draw, fire_init, fire_upload, fire_update, fire_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Procedural Terrain", 960, 600)
+var g_sky = null
+var g_tex_prog = null
+var g_glow = null
+var g_fire = null
+var g_stone_tex = -1
+var g_terrain = null
+var g_beacon = null
+var g_particles = null
+var g_count = 48
+var g_yaw = 0.72
+var g_pitch = 0.42
+var g_dist = 14.5
+
+fn hash01(seed: float) -> float {
+    let s = sin(seed * 127.1 + 311.7) * 43758.5453
+    return s - float(floor(s))
+}
+
+fn fill_sparks(t: float) -> any {
+    var pos = []
+    var sizes = []
+    var heats = []
+    var i = 0
+    while i < g_count {
+        let fi = float(i)
+        let raw = t * (0.4 + hash01(fi + 5.0) * 0.6) + hash01(fi + 11.0)
+        let life = raw - float(floor(raw))
+        let ang = hash01(fi + 23.0) * 6.283185307179586 + t * 0.6
+        let r = 0.35 + life * 1.65
+        pos.push(cos(ang) * r)
+        pos.push(1.8 + life * 3.2)
+        pos.push(sin(ang) * r)
+        sizes.push((1.0 - life * 0.65) * 1.35)
+        heats.push(1.0 - life)
+        i = i + 1
+    }
+    return {"pos": pos, "size": sizes, "heat": heats}
+}
+
+if g_r["ok"] {
+    g_sky = sky_init()
+    g_tex_prog = textured_init()
+    g_glow = glow_init()
+    g_fire = fire_init()
+    g_stone_tex = webgl_texture_rgba(64, 64, tex_stone(64))
+    let hm = noise_heightmap(28, 28, 0.16, 42, 4)
+    g_terrain = render_upload(g_r, mesh_terrain(hm, 0.45, 3.6))
+    g_beacon = render_upload(g_r, mesh_sphere(0.45, 22, 14))
+    let p0 = fill_sparks(0.0)
+    g_particles = fire_upload(p0["pos"], p0["size"], p0["heat"])
+    webgl_animate("frame")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let sx = webgl_canvas_width()
+    let sy = webgl_canvas_height()
+    if sx <= 0 or sy <= 0 { return null }
+
+    if webgl_mouse_down() {
+        g_yaw = g_yaw - webgl_mouse_dx() * 0.006
+        g_pitch = g_pitch - webgl_mouse_dy() * 0.006
+        if g_pitch < 0.1 { g_pitch = 0.1 }
+        if g_pitch > 1.3 { g_pitch = 1.3 }
+    }
+    if webgl_key_down("a") or webgl_key_down("arrowleft") { g_yaw = g_yaw - 1.4 * dt }
+    if webgl_key_down("d") or webgl_key_down("arrowright") { g_yaw = g_yaw + 1.4 * dt }
+
+    let eye = camera_orbit(v3(0.0, 1.4, 0.0), g_yaw + t * 0.12, g_pitch, g_dist)
+    let view = m4_look_at(eye, v3(0.0, 1.4, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(0.88, float(sx) / float(sy), 0.1, 140.0)
+    let light_pos = v3(6.0 * cos(t * 0.35), 9.0, 6.0 * sin(t * 0.35))
+
+    let _bg = render_begin([0.04, 0.05, 0.09, 1.0], eye, light_pos)
+    let _sk = sky_draw(g_sky, [0.06, 0.10, 0.24], [0.42, 0.26, 0.28], [0.05, 0.05, 0.08])
+    let _tr = textured_draw(g_tex_prog, g_terrain, g_stone_tex, 0.32, m4_translate(0.0, -0.4, 0.0), view, proj, eye, light_pos, [1.0, 0.90, 0.78], [0.82, 0.92, 0.85], 0.28)
+    let beacon_m = m4_translate(0.0, 2.35 + 0.2 * sin(t * 2.1), 0.0)
+    let _bc = render_draw(g_r, g_beacon, beacon_m, view, proj, eye, light_pos, [1.0, 0.65, 0.22], 64.0)
+    let _gl = glow_draw(g_glow, g_beacon, m4_mul(beacon_m, m4_scale(1.8, 1.8, 1.8)), view, proj, eye, [1.0, 0.48, 0.12], 0.65, 2.4, t)
+    let pf = fill_sparks(t)
+    let _fu = fire_update(g_particles, pf["pos"], pf["size"], pf["heat"])
+    let _fd = fire_draw(g_fire, g_particles, view, proj, 280.0)
+
+    let err = webgl_gl_error()
+    webgl_log("Procedural fBM Terrain · glErr=" + str(err))
+    return null
+}

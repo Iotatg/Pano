@@ -1317,3 +1317,145 @@ export fn textured_draw(tx: any, gpu: any, tex_id: int, uv_scale: float, model: 
     webgl_draw_elements(GL_TRIANGLES, gpu["count"])
     return null
 }
+
+// ---------- mat4 inverse, raycasting & procedural terrain ----------
+
+export fn m4_invert(m: array) -> any {
+    let a00 = m[0]
+    let a01 = m[1]
+    let a02 = m[2]
+    let a03 = m[3]
+    let a10 = m[4]
+    let a11 = m[5]
+    let a12 = m[6]
+    let a13 = m[7]
+    let a20 = m[8]
+    let a21 = m[9]
+    let a22 = m[10]
+    let a23 = m[11]
+    let a30 = m[12]
+    let a31 = m[13]
+    let a32 = m[14]
+    let a33 = m[15]
+
+    let b00 = a00 * a11 - a01 * a10
+    let b01 = a00 * a12 - a02 * a10
+    let b02 = a00 * a13 - a03 * a10
+    let b03 = a01 * a12 - a02 * a11
+    let b04 = a01 * a13 - a03 * a11
+    let b05 = a02 * a13 - a03 * a12
+    let b06 = a20 * a31 - a21 * a30
+    let b07 = a20 * a32 - a22 * a30
+    let b08 = a20 * a33 - a23 * a30
+    let b09 = a21 * a32 - a22 * a31
+    let b10 = a21 * a33 - a23 * a31
+    let b11 = a22 * a33 - a23 * a32
+
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+    if abs(det) < 1e-12 { return null }
+    let inv = 1.0 / det
+    return [
+        (a11 * b11 - a12 * b10 + a13 * b09) * inv,
+        (a02 * b10 - a01 * b11 - a03 * b09) * inv,
+        (a31 * b05 - a32 * b04 + a33 * b03) * inv,
+        (a22 * b04 - a21 * b05 - a23 * b03) * inv,
+        (a12 * b08 - a10 * b11 - a13 * b07) * inv,
+        (a00 * b11 - a02 * b08 + a03 * b07) * inv,
+        (a32 * b02 - a30 * b05 - a33 * b01) * inv,
+        (a20 * b05 - a22 * b02 + a23 * b01) * inv,
+        (a10 * b10 - a11 * b08 + a13 * b06) * inv,
+        (a01 * b08 - a00 * b10 - a03 * b06) * inv,
+        (a30 * b04 - a31 * b02 + a33 * b00) * inv,
+        (a21 * b02 - a20 * b04 - a23 * b00) * inv,
+        (a11 * b07 - a10 * b09 - a12 * b06) * inv,
+        (a00 * b09 - a01 * b07 + a02 * b06) * inv,
+        (a31 * b01 - a30 * b03 - a32 * b00) * inv,
+        (a20 * b03 - a21 * b01 + a22 * b00) * inv
+    ]
+}
+
+export fn ray_intersect_plane_y(orig: array, dir: array, plane_y: float) -> float {
+    if abs(dir[1]) < 1e-8 { return -1.0 }
+    let t = (plane_y - orig[1]) / dir[1]
+    if t < 0.0 { return -1.0 }
+    return t
+}
+
+export fn ray_intersect_sphere(orig: array, dir: array, center: array, radius: float) -> float {
+    let oc = v3_sub(orig, center)
+    let a = v3_dot(dir, dir)
+    let b = 2.0 * v3_dot(oc, dir)
+    let c = v3_dot(oc, oc) - radius * radius
+    let disc = b * b - 4.0 * a * c
+    if disc < 0.0 { return -1.0 }
+    let sq = sqrt(disc)
+    let t0 = (-b - sq) / (2.0 * a)
+    if t0 >= 0.0 { return t0 }
+    let t1 = (-b + sq) / (2.0 * a)
+    if t1 >= 0.0 { return t1 }
+    return -1.0
+}
+
+export fn ray_intersect_aabb(orig: array, dir: array, bmin: array, bmax: array) -> float {
+    var tmin = -1e20
+    var tmax = 1e20
+    var axis = 0
+    while axis < 3 {
+        if abs(dir[axis]) < 1e-8 {
+            if orig[axis] < bmin[axis] or orig[axis] > bmax[axis] { return -1.0 }
+        } else {
+            var t1 = (bmin[axis] - orig[axis]) / dir[axis]
+            var t2 = (bmax[axis] - orig[axis]) / dir[axis]
+            if t1 > t2 { let tmp = t1; t1 = t2; t2 = tmp }
+            if t1 > tmin { tmin = t1 }
+            if t2 < tmax { tmax = t2 }
+            if tmin > tmax { return -1.0 }
+        }
+        axis = axis + 1
+    }
+    if tmax < 0.0 { return -1.0 }
+    if tmin >= 0.0 { return tmin }
+    return tmax
+}
+
+export fn mesh_terrain(heightmap: array, cell_size: float, height_scale: float) -> any {
+    let rows = len(heightmap)
+    if rows < 2 { return {"positions": [], "normals": [], "indices": [], "count": 0, "vertices": 0} }
+    let cols = len(heightmap[0])
+    let off_x = float(cols - 1) * cell_size * 0.5
+    let off_z = float(rows - 1) * cell_size * 0.5
+    var pos = []
+    var r = 0
+    while r < rows {
+        var c = 0
+        while c < cols {
+            pos.push(float(c) * cell_size - off_x)
+            pos.push(float(heightmap[r][c]) * height_scale)
+            pos.push(float(r) * cell_size - off_z)
+            c = c + 1
+        }
+        r = r + 1
+    }
+    var idx = []
+    r = 0
+    while r < rows - 1 {
+        var c = 0
+        while c < cols - 1 {
+            let a = r * cols + c
+            let b = a + 1
+            let d = (r + 1) * cols + c
+            let e = d + 1
+            // Upward (+Y) winding: (d - a) x (b - a) = (0,0,1) x (1,0,0) = (0, +1, 0)
+            idx.push(a)
+            idx.push(d)
+            idx.push(b)
+            idx.push(b)
+            idx.push(d)
+            idx.push(e)
+            c = c + 1
+        }
+        r = r + 1
+    }
+    let nor = mesh_compute_normals(pos, idx)
+    return {"positions": pos, "normals": nor, "indices": idx, "count": len(idx), "vertices": rows * cols}
+}
