@@ -470,11 +470,17 @@ fn parse_postfix(p: any) -> any {
             }
             if is_slice {
                 var send = null
-                if not (peek(p)["kind"] == "OP" and peek(p)["value"] == "]") {
+                var sstep = null
+                if not (peek(p)["kind"] == "OP" and (peek(p)["value"] == "]" or peek(p)["value"] == ":")) {
                     send = parse_expr(p)
                 }
+                if match_op(p, ":") {
+                    if not (peek(p)["kind"] == "OP" and peek(p)["value"] == "]") {
+                        sstep = parse_expr(p)
+                    }
+                }
                 expect_op(p, "]", "E202", "close slice with ']'")
-                expr = {"k": "Slice", "obj": expr, "start": sstart, "end": send, "line": expr["line"], "col": expr["col"]}
+                expr = {"k": "Slice", "obj": expr, "start": sstart, "end": send, "step": sstep, "line": expr["line"], "col": expr["col"]}
             } else {
                 expect_op(p, "]", "E202", "close index with ']'")
                 expr = {"k": "Index", "obj": expr, "idx": sstart, "line": expr["line"], "col": expr["col"]}

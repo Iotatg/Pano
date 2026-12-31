@@ -3,6 +3,23 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [4.0.0] - 2026-12-31
+
+### Added
+- **Stepped array & UTF-8 string slicing (`arr[a:b:step]`, `s[::-1]`,
+  `arr[::2]`) across all 3 backends** (`parser.pn`, `checker.pn`,
+  `runtime_c.pn`, `codegen_full.pn`, `jsgen.pn`, `runtime/pano_web.js`,
+  `vm.pn`), supporting positive/negative strides, zero-step error throwing, and
+  code-point-accurate UTF-8 reversal.
+- **Tests:** `tests/test_v400.pn` and expanded 3-backend slicing parity check
+  in `bin/pano-test`.
+
+### Fixed
+- **C11 string escaping bug (`compiler/codegen_full.pn`):** `c_str_escape` now
+  emits fixed 3-digit octal escapes (`\000`, `\NNN`) instead of `\xHH` / `\0`,
+  preventing C11 compilers from greedily merging a non-ASCII UTF-8 byte escape
+  with following ASCII hex/digit characters (e.g., `"\u03b1a"` or `"\00"`).
+
 ## [3.9.0] - 2026-12-31
 
 ### Added

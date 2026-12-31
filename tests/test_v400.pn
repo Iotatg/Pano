@@ -1,0 +1,40 @@
+// tests/test_v400.pn — Pano v4.0.0 tests: stepped slicing ([a:b:step], [::-1], UTF-8) across backends.
+
+import { new_suite, assert_true, assert_eq, report } from "../std/test"
+
+let s = new_suite("pano-v4.0.0")
+
+let nums = [0, 1, 2, 3, 4, 5, 6, 7]
+assert_eq(s, "arr[::2]", nums[::2].join(","), "0,2,4,6")
+assert_eq(s, "arr[1::2]", nums[1::2].join(","), "1,3,5,7")
+assert_eq(s, "arr[1:6:2]", nums[1:6:2].join(","), "1,3,5")
+assert_eq(s, "arr[::-1]", nums[::-1].join(","), "7,6,5,4,3,2,1,0")
+assert_eq(s, "arr[::-2]", nums[::-2].join(","), "7,5,3,1")
+assert_eq(s, "arr[5:1:-1]", nums[5:1:-1].join(","), "5,4,3,2")
+assert_eq(s, "arr[5:1:-2]", nums[5:1:-2].join(","), "5,3")
+assert_eq(s, "arr[1:5:-1] empty", len(nums[1:5:-1]), 0)
+assert_eq(s, "arr[6:2:1] empty", len(nums[6:2:1]), 0)
+
+let word = "abcdefg"
+assert_eq(s, "str[::2]", word[::2], "aceg")
+assert_eq(s, "str[::-1]", word[::-1], "gfedcba")
+assert_eq(s, "str[5:1:-2]", word[5:1:-2], "fd")
+assert_eq(s, "str[:3:2]", word[:3:2], "ac")
+assert_eq(s, "str[::-1] chained upper", word[0:4][::-1].upper(), "DCBA")
+
+// UTF-8 code-point aware stepped reverse & stride
+let u = "a\u03b1\uD83D\uDE00z!"
+assert_eq(s, "utf8 reverse len", len(u[::-1]), 5)
+assert_eq(s, "utf8 reverse exact", u[::-1], "!z\uD83D\uDE00\u03b1a")
+assert_eq(s, "utf8 stride 2", u[::2], "a\uD83D\uDE00!")
+
+// Step 0 throws catchable error
+var threw_zero = false
+try {
+    let _x = nums[::0]
+} catch err {
+    threw_zero = true
+}
+assert_true(s, "slice step 0 throws", threw_zero)
+
+report(s)

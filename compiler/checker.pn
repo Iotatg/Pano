@@ -723,6 +723,7 @@ fn check_expr(c: any, e: any) -> string {
         let ot = check_expr(c, e["obj"])
         if e["start"] != null { check_expr(c, e["start"]) }
         if e["end"] != null { check_expr(c, e["end"]) }
+        if e.has("step") and e["step"] != null { check_expr(c, e["step"]) }
         if ot == "string" { return "string" }
         if ot == "array" { return "array" }
         return "any"

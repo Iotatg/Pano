@@ -211,26 +211,68 @@ fn eval_expr(rt: any, e: any) -> any {
     if k == "Slice" {
         let obj = eval_expr(rt, e["obj"])
         let n = len(obj)
-        var st = 0
-        if e["start"] != null { st = eval_expr(rt, e["start"]) }
-        var en = n
-        if e["end"] != null { en = eval_expr(rt, e["end"]) }
-        if st < 0 { st = st + n }
-        if en < 0 { en = en + n }
-        if st < 0 { st = 0 }
-        if st > n { st = n }
-        if en < 0 { en = 0 }
-        if en > n { en = n }
-        if type_of(obj) == "string" {
-            if en <= st { return "" }
-            return substring(obj, st, en)
+        var step = 1
+        if e.has("step") and e["step"] != null { step = eval_expr(rt, e["step"]) }
+        if step == 0 {
+            rt["err_val"] = "slice step cannot be zero"
+            rt["throwing"] = true
+            return null
+        }
+        let is_str = type_of(obj) == "string"
+        if step == 1 {
+            var st = 0
+            if e["start"] != null { st = eval_expr(rt, e["start"]) }
+            var en = n
+            if e["end"] != null { en = eval_expr(rt, e["end"]) }
+            if st < 0 { st = st + n }
+            if en < 0 { en = en + n }
+            if st < 0 { st = 0 }
+            if st > n { st = n }
+            if en < 0 { en = 0 }
+            if en > n { en = n }
+            if is_str {
+                if en <= st { return "" }
+                return substring(obj, st, en)
+            }
+            return obj[st:en]
         }
         var out = []
-        var si = st
-        while si < en {
-            out.push(obj[si])
-            si = si + 1
+        if step > 0 {
+            var st = 0
+            if e["start"] != null { st = eval_expr(rt, e["start"]) }
+            var en = n
+            if e["end"] != null { en = eval_expr(rt, e["end"]) }
+            if st < 0 { st = st + n }
+            if en < 0 { en = en + n }
+            if st < 0 { st = 0 }
+            if st > n { st = n }
+            if en < 0 { en = 0 }
+            if en > n { en = n }
+            var si = st
+            while si < en {
+                out.push(obj[si])
+                si = si + step
+            }
+        } else {
+            var st = n - 1
+            if e["start"] != null { st = eval_expr(rt, e["start"]) }
+            var en = -1
+            if e["end"] != null {
+                en = eval_expr(rt, e["end"])
+                if en < 0 { en = en + n }
+            }
+            if st < 0 { st = st + n }
+            if st < -1 { st = -1 }
+            if st >= n { st = n - 1 }
+            if en < -1 { en = -1 }
+            if en >= n { en = n - 1 }
+            var si = st
+            while si > en {
+                out.push(obj[si])
+                si = si + step
+            }
         }
+        if is_str { return out.join("") }
         return out
     }
     if k == "Field" {

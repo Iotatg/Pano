@@ -20,11 +20,10 @@ fn c_str_escape(text: string) -> string {
         else if b == 10 { esc = "\\n" }
         else if b == 13 { esc = "\\r" }
         else if b == 9 { esc = "\\t" }
-        else if b == 0 { esc = "\\0" }
+        else if b == 0 { esc = "\\000" }
         else if b < 32 or b > 126 {
-            // Emit non-ASCII bytes as hex escapes so C string literals stay pure ASCII.
-            let hex = "0123456789abcdef"
-            esc = "\\x" + hex[b div 16] + hex[b % 16]
+            // Fixed 3-digit octal escapes never swallow following hex/decimal digits in C11.
+            esc = "\\" + str(b div 64) + str((b div 8) % 8) + str(b % 8)
         }
         if len(esc) > 0 {
             if i > run_start { parts.push(utf8_string(raw[run_start:i])) }
@@ -287,7 +286,9 @@ fn emit_full_expr(state: any, e: any) -> string {
         if e["start"] != null { sc = emit_full_expr(state, e["start"]) }
         var ec = "pn_null()"
         if e["end"] != null { ec = emit_full_expr(state, e["end"]) }
-        return "pn_slice(" + emit_full_expr(state, e["obj"]) + ", " + sc + ", " + ec + ")"
+        var stc = "pn_null()"
+        if e.has("step") and e["step"] != null { stc = emit_full_expr(state, e["step"]) }
+        return "pn_slice(" + emit_full_expr(state, e["obj"]) + ", " + sc + ", " + ec + ", " + stc + ")"
     }
     if k == "Field" {
         return "pn_dict_get(" + emit_full_expr(state, e["obj"]) + ", pn_str(\"" + c_str_escape(e["name"]) + "\"))"

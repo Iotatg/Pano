@@ -280,7 +280,9 @@ fn js_emit_expr(state: any, e: any) -> string {
         if e["start"] != null { sc = js_emit_expr(state, e["start"]) }
         var ec = "null"
         if e["end"] != null { ec = js_emit_expr(state, e["end"]) }
-        return "__pano.slice(" + js_emit_expr(state, e["obj"]) + ", " + sc + ", " + ec + ")"
+        var stc = "null"
+        if e.has("step") and e["step"] != null { stc = js_emit_expr(state, e["step"]) }
+        return "__pano.slice(" + js_emit_expr(state, e["obj"]) + ", " + sc + ", " + ec + ", " + stc + ")"
     }
     if k == "Field" {
         return "__pano.field(" + js_emit_expr(state, e["obj"]) + ", \"" + js_str_escape(e["name"]) + "\")"

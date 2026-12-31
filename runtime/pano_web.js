@@ -110,30 +110,41 @@
     }
     return null;
   }
-  function slice(obj, start, end) {
+  function slice(obj, start, end, stepArg) {
     if (obj === null || obj === undefined) return null;
-    if (typeof obj === "string") {
-      var cps = Array.from(obj);
-      var n = cps.length;
-      var s = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
-      var e = (end === null || end === undefined) ? n : Math.trunc(num(end));
-      if (s < 0) s += n;
-      if (e < 0) e += n;
-      if (s < 0) s = 0; else if (s > n) s = n;
-      if (e < 0) e = 0; else if (e > n) e = n;
-      return s >= e ? "" : cps.slice(s, e).join("");
+    var step = (stepArg === null || stepArg === undefined) ? 1 : Math.trunc(num(stepArg));
+    if (step === 0) throw new Error("slice step cannot be zero");
+    var isStr = typeof obj === "string";
+    if (!isStr && !Array.isArray(obj)) throw new Error("cannot slice value");
+    var seq = isStr ? Array.from(obj) : obj;
+    var n = seq.length;
+    var out = [];
+    if (step === 1) {
+      var s1 = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
+      var e1 = (end === null || end === undefined) ? n : Math.trunc(num(end));
+      if (s1 < 0) s1 += n;
+      if (e1 < 0) e1 += n;
+      if (s1 < 0) s1 = 0; else if (s1 > n) s1 = n;
+      if (e1 < 0) e1 = 0; else if (e1 > n) e1 = n;
+      out = s1 >= e1 ? [] : seq.slice(s1, e1);
+    } else if (step > 0) {
+      var s2 = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
+      var e2 = (end === null || end === undefined) ? n : Math.trunc(num(end));
+      if (s2 < 0) s2 += n;
+      if (e2 < 0) e2 += n;
+      if (s2 < 0) s2 = 0; else if (s2 > n) s2 = n;
+      if (e2 < 0) e2 = 0; else if (e2 > n) e2 = n;
+      for (var i = s2; i < e2; i += step) out.push(seq[i]);
+    } else {
+      var s3 = (start === null || start === undefined) ? n - 1 : Math.trunc(num(start));
+      var e3 = (end === null || end === undefined) ? -1 : Math.trunc(num(end));
+      if (s3 < 0) s3 += n;
+      if (end !== null && end !== undefined && e3 < 0) e3 += n;
+      if (s3 < -1) s3 = -1; else if (s3 >= n) s3 = n - 1;
+      if (e3 < -1) e3 = -1; else if (e3 >= n) e3 = n - 1;
+      for (var j = s3; j > e3; j += step) out.push(seq[j]);
     }
-    if (Array.isArray(obj)) {
-      var an = obj.length;
-      var as = (start === null || start === undefined) ? 0 : Math.trunc(num(start));
-      var ae = (end === null || end === undefined) ? an : Math.trunc(num(end));
-      if (as < 0) as += an;
-      if (ae < 0) ae += an;
-      if (as < 0) as = 0; else if (as > an) as = an;
-      if (ae < 0) ae = 0; else if (ae > an) ae = an;
-      return as >= ae ? [] : obj.slice(as, ae);
-    }
-    throw new Error("cannot slice value");
+    return isStr ? out.join("") : out;
   }
   function set(obj, idx, val) {
     if (Array.isArray(obj)) {
