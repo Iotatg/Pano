@@ -12,7 +12,7 @@ import { mj_dump, mj_parse } from "./mcp"
 fn lsp_send(msg: any, framed: bool) {
     let body = mj_dump(msg)
     if framed {
-        stdout_raw("Content-Length: " + str(len(body)) + "\r\n\r\n" + body)
+        stdout_raw("Content-Length: " + str(len(utf8_bytes(body))) + "\r\n\r\n" + body)
     } else {
         print(body)
     }
@@ -138,7 +138,70 @@ fn lsp_builtin_docs() -> any {
         "now": "fn now() -> float — Monotonic/epoch seconds.",
         "args": "fn args() -> array — CLI arguments.",
         "exit": "fn exit(code?: int) -> null",
+        "sqrt": "fn sqrt(x: float) -> float",
+        "sin": "fn sin(x: float) -> float",
+        "cos": "fn cos(x: float) -> float",
+        "tan": "fn tan(x: float) -> float",
+        "asin": "fn asin(x: float) -> float",
+        "acos": "fn acos(x: float) -> float",
+        "atan": "fn atan(x: float) -> float",
+        "atan2": "fn atan2(y: float, x: float) -> float",
+        "pow": "fn pow(x: float, y: float) -> float",
+        "floor": "fn floor(x: float) -> int",
+        "ceil": "fn ceil(x: float) -> int",
+        "round": "fn round(x: float) -> int",
+        "exp": "fn exp(x: float) -> float",
+        "log": "fn log(x: float) -> float",
+        "webgl_init": "fn webgl_init(title: string, width: int, height: int) -> bool — Initialize WebGL2 canvas & HUD.",
+        "webgl_shader": "fn webgl_shader(type: int, src: string) -> int — Compile GLSL ES 3.00 shader.",
+        "webgl_program": "fn webgl_program(vs: int, fs: int) -> int — Link WebGL2 shader program.",
+        "webgl_use_program": "fn webgl_use_program(prog: int) -> null — Activate program and disable stale attribs.",
+        "webgl_blend_func": "fn webgl_blend_func(src: int, dst: int) -> null — Configure blend factors.",
+        "webgl_depth_mask": "fn webgl_depth_mask(enabled: bool) -> null — Toggle depth buffer writes.",
+        "webgl_buffer_dynamic": "fn webgl_buffer_dynamic(data: array) -> int — Create DYNAMIC_DRAW float buffer.",
+        "webgl_buffer_update": "fn webgl_buffer_update(buf: int, data: array) -> null — Upload updated float data.",
+        "webgl_texture_rgba": "fn webgl_texture_rgba(w: int, h: int, pixels: array) -> int — Upload RGBA8 texture with mipmaps.",
+        "webgl_framebuffer": "fn webgl_framebuffer(tex_id: int) -> int — Create offscreen FBO with depth attachment.",
+        "webgl_bind_framebuffer": "fn webgl_bind_framebuffer(fb_id: int) -> null — Bind FBO (-1 for screen).",
+        "webgl_read_pixel": "fn webgl_read_pixel(x: int, y: int) -> array — Read RGBA pixel bytes.",
+        "webgl_gl_error": "fn webgl_gl_error() -> int — Return current WebGL error code (0 = OK).",
     }
+}
+
+fn lsp_fmt_fn_sig(s: any) -> string {
+    var ps = []
+    var j = 0
+    while j < len(s["params"]) {
+        let p = s["params"][j]
+        var item = p["name"]
+        if len(p["ty"]) > 0 { item = item + ": " + p["ty"] }
+        ps.push(item)
+        j = j + 1
+    }
+    return "fn " + s["name"] + "(" + ps.join(", ") + ") -> " + s["ret"]
+}
+
+fn lsp_definition(uri: string, source: string, line0: int, col0: int) -> any {
+    let word = lsp_word_at(source, line0, col0)
+    if len(word) == 0 { return null }
+    let ctx = make_context("<def>", source)
+    let prog = parse(ctx, tokenize(ctx))
+    let stmts = prog["stmts"]
+    var i = 0
+    while i < len(stmts) {
+        let s = stmts[i]
+        let k = s["k"]
+        if (k == "Fn" or k == "Struct" or k == "Let") and s["name"] == word {
+            var dl = 0
+            if s.has("line") and s["line"] > 0 { dl = s["line"] - 1 }
+            return {
+                "uri": uri,
+                "range": {"start": {"line": dl, "character": 0}, "end": {"line": dl, "character": len(word)}},
+            }
+        }
+        i++
+    }
+    return null
 }
 
 fn lsp_hover(source: string, line0: int, col0: int) -> any {
@@ -156,7 +219,7 @@ fn lsp_hover(source: string, line0: int, col0: int) -> any {
     while i < len(stmts) {
         let s = stmts[i]
         if s["k"] == "Fn" and s["name"] == word {
-            let sig = "fn " + s["name"] + "(" + str(len(s["params"])) + " params) -> " + s["ret"]
+            let sig = lsp_fmt_fn_sig(s)
             return {"contents": {"kind": "markdown", "value": "```pano\n" + sig + "\n```"}}
         }
         if s["k"] == "Struct" and s["name"] == word {
@@ -276,6 +339,7 @@ export fn run_lsp_server(version: string) {
                 "capabilities": {
                     "textDocumentSync": 1,
                     "hoverProvider": true,
+                    "definitionProvider": true,
                     "completionProvider": {"triggerCharacters": [".", ":"]},
                     "documentFormattingProvider": true,
                     "documentSymbolProvider": true,
@@ -332,6 +396,15 @@ export fn run_lsp_server(version: string) {
             var src = ""
             if docs.has(uri) { src = docs[uri] }
             lsp_reply(id, lsp_hover(src, pos["line"], pos["character"]), framed)
+            continue
+        }
+        if method == "textDocument/definition" {
+            let td = params["textDocument"]
+            let uri = td["uri"]
+            let pos = params["position"]
+            var src = ""
+            if docs.has(uri) { src = docs[uri] }
+            lsp_reply(id, lsp_definition(uri, src, pos["line"], pos["character"]), framed)
             continue
         }
         if method == "textDocument/completion" {

@@ -8,7 +8,7 @@ fn make_runtime(prog: any) -> any {
         if s["k"] == "Fn" { funcs[s["name"]] = s }
         i = i + 1
     }
-    return {"envs": [{}], "funcs": funcs, "ret": false, "ret_val": null, "brk": false, "cont": false}
+    return {"envs": [{}], "funcs": funcs, "ret": false, "ret_val": null, "brk": false, "cont": false, "throwing": false, "err_val": null}
 }
 
 fn vm_env_get(rt: any, name: string) -> any {
@@ -38,7 +38,7 @@ fn run_block(rt: any, stmts: any) {
     var i = 0
     while i < len(stmts) {
         run_stmt(rt, stmts[i])
-        if rt["ret"] or rt["brk"] or rt["cont"] { return }
+        if rt["ret"] or rt["brk"] or rt["cont"] or rt["throwing"] { return }
         i = i + 1
     }
 }
@@ -95,7 +95,7 @@ fn run_stmt(rt: any, s: any) {
     if k == "While" {
         while eval_expr(rt, s["cond"]) {
             run_block(rt, s["body"])
-            if rt["ret"] { return }
+            if rt["ret"] or rt["throwing"] { return }
             if rt["brk"] { rt["brk"] = false; break }
             if rt["cont"] { rt["cont"] = false }
         }
@@ -107,10 +107,28 @@ fn run_stmt(rt: any, s: any) {
         while i < len(iter) {
             rt["envs"][len(rt["envs"]) - 1][s["var"]] = iter[i]
             run_block(rt, s["body"])
-            if rt["ret"] { return }
+            if rt["ret"] or rt["throwing"] { return }
             if rt["brk"] { rt["brk"] = false; break }
             if rt["cont"] { rt["cont"] = false }
             i = i + 1
+        }
+        return
+    }
+    if k == "Throw" {
+        rt["err_val"] = eval_expr(rt, s["val"])
+        rt["throwing"] = true
+        return
+    }
+    if k == "Try" {
+        run_block(rt, s["body"])
+        if rt["throwing"] {
+            let err = rt["err_val"]
+            rt["throwing"] = false
+            rt["err_val"] = null
+            if len(s["catch"]) > 0 {
+                rt["envs"][len(rt["envs"]) - 1][s["err"]] = err
+                run_block(rt, s["catch"])
+            }
         }
         return
     }
@@ -173,7 +191,11 @@ fn eval_expr(rt: any, e: any) -> any {
         if op == "+" { return l + r }
         if op == "-" { return l - r }
         if op == "*" { return l * r }
-        if op == "/" or op == "div" { return l div r }
+        if op == "/" {
+            if type_of(l) == "float" or type_of(r) == "float" { return float(l) / float(r) }
+            return l div r
+        }
+        if op == "div" { return l div r }
         if op == "%" { return l % r }
         if op == "==" { return l == r }
         if op == "!=" { return l != r }
@@ -209,7 +231,44 @@ fn eval_expr(rt: any, e: any) -> any {
             if name == "str" { return str(vals[0]) }
             if name == "int" { return int(vals[0]) }
             if name == "float" { return float(vals[0]) }
+            if name == "bool" { return bool(vals[0]) }
             if name == "abs" { return abs(vals[0]) }
+            if name == "min" {
+                var m = vals[0]
+                var mi = 1
+                while mi < len(vals) { if vals[mi] < m { m = vals[mi] }; mi = mi + 1 }
+                return m
+            }
+            if name == "max" {
+                var mx = vals[0]
+                var xi = 1
+                while xi < len(vals) { if vals[xi] > mx { mx = vals[xi] }; xi = xi + 1 }
+                return mx
+            }
+            if name == "sum" {
+                var total = 0
+                var si = 0
+                while si < len(vals[0]) { total = total + vals[0][si]; si = si + 1 }
+                return total
+            }
+            if name == "ord" { return ord(vals[0]) }
+            if name == "chr" { return chr(vals[0]) }
+            if name == "substring" { return substring(vals[0], vals[1], vals[2]) }
+            if name == "index_of" { return index_of(vals[0], vals[1]) }
+            if name == "starts_with" { return starts_with(vals[0], vals[1]) }
+            if name == "ends_with" { return ends_with(vals[0], vals[1]) }
+            if name == "trim" { return trim(vals[0]) }
+            if name == "lower" { return lower(vals[0]) }
+            if name == "upper" { return upper(vals[0]) }
+            if name == "replace" { return replace(vals[0], vals[1], vals[2]) }
+            if name == "split" {
+                if len(vals) < 2 { return split(vals[0], " ") }
+                return split(vals[0], vals[1])
+            }
+            if name == "join" {
+                if len(vals) < 2 { return join(vals[0], " ") }
+                return join(vals[0], vals[1])
+            }
             if name == "type_of" { return type_of(vals[0]) }
             if name == "sqrt" { return sqrt(vals[0]) }
             if name == "sin" { return sin(vals[0]) }
@@ -244,19 +303,33 @@ fn eval_expr(rt: any, e: any) -> any {
                 rt["ret"] = false
                 rt["ret_val"] = null
                 rt["envs"].pop()
+                if rt["throwing"] { return null }
                 return result
             }
         }
     }
     if k == "Method" {
         let obj = eval_expr(rt, e["obj"])
-        if e["name"] == "push" { obj.push(eval_expr(rt, e["args"][0])); return null }
-        if e["name"] == "pop" { return obj.pop() }
-        if e["name"] == "len" { return len(obj) }
-        if e["name"] == "has" { return obj.has(eval_expr(rt, e["args"][0])) }
-        if e["name"] == "upper" { return upper(obj) }
-        if e["name"] == "lower" { return lower(obj) }
-        if e["name"] == "trim" { return trim(obj) }
+        let mname = e["name"]
+        if mname == "push" { obj.push(eval_expr(rt, e["args"][0])); return null }
+        if mname == "pop" { return obj.pop() }
+        if mname == "len" { return len(obj) }
+        if mname == "has" { return obj.has(eval_expr(rt, e["args"][0])) }
+        if mname == "upper" { return upper(obj) }
+        if mname == "lower" { return lower(obj) }
+        if mname == "trim" { return trim(obj) }
+        if mname == "split" {
+            if len(e["args"]) == 0 { return split(obj, " ") }
+            return split(obj, eval_expr(rt, e["args"][0]))
+        }
+        if mname == "join" {
+            if len(e["args"]) == 0 { return join(obj, " ") }
+            return join(obj, eval_expr(rt, e["args"][0]))
+        }
+        if mname == "replace" { return replace(obj, eval_expr(rt, e["args"][0]), eval_expr(rt, e["args"][1])) }
+        if mname == "index_of" { return index_of(obj, eval_expr(rt, e["args"][0])) }
+        if mname == "starts_with" { return starts_with(obj, eval_expr(rt, e["args"][0])) }
+        if mname == "ends_with" { return ends_with(obj, eval_expr(rt, e["args"][0])) }
     }
     return null
 }
@@ -268,8 +341,42 @@ export fn execute(prog: any) {
         let s = prog["stmts"][i]
         if s["k"] != "Fn" and s["k"] != "Struct" and s["k"] != "Import" {
             run_stmt(rt, s)
-            if rt["ret"] { break }
+            if rt["ret"] or rt["throwing"] { break }
         }
         i = i + 1
     }
+    if rt["throwing"] {
+        print("uncaught error: " + str(rt["err_val"]))
+        exit(1)
+    }
+}
+
+export fn vm_new_session() -> any {
+    return {"envs": [{}], "funcs": {}, "ret": false, "ret_val": null, "brk": false, "cont": false, "throwing": false, "err_val": null}
+}
+
+export fn vm_eval_program(rt: any, prog: any) -> any {
+    var last = null
+    var i = 0
+    let stmts = prog["stmts"]
+    while i < len(stmts) {
+        let s = stmts[i]
+        if s["k"] == "Fn" {
+            rt["funcs"][s["name"]] = s
+            last = null
+        } else if s["k"] == "ExprStmt" {
+            last = eval_expr(rt, s["expr"])
+        } else {
+            run_stmt(rt, s)
+            last = null
+        }
+        if rt["throwing"] {
+            let err = rt["err_val"]
+            rt["throwing"] = false
+            rt["err_val"] = null
+            return {"ok": false, "err": err}
+        }
+        i = i + 1
+    }
+    return {"ok": true, "value": last}
 }

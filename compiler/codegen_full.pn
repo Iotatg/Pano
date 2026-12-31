@@ -222,8 +222,14 @@ fn emit_full_expr(state: any, e: any) -> string {
         if name == "pop" { return "pn_list_pop(" + obj + ")" }
         if name == "len" { return "pn_len(" + obj + ")" }
         if name == "has" { return "pn_dict_has(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
-        if name == "split" { return "pn_split(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
-        if name == "join" { return "pn_join(" + obj + ", " + emit_full_expr(state, args[0]) + ")" }
+        if name == "split" {
+            if len(args) == 0 { return "pn_split(" + obj + ", pn_str(\" \"))" }
+            return "pn_split(" + obj + ", " + emit_full_expr(state, args[0]) + ")"
+        }
+        if name == "join" {
+            if len(args) == 0 { return "pn_join(" + obj + ", pn_str(\" \"))" }
+            return "pn_join(" + obj + ", " + emit_full_expr(state, args[0]) + ")"
+        }
         if name == "trim" { return "pn_trim(" + obj + ")" }
         if name == "lower" { return "pn_lower(" + obj + ")" }
         if name == "upper" { return "pn_upper(" + obj + ")" }

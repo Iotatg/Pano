@@ -8,16 +8,33 @@ import { summarize_program } from "./ast"
 import { check } from "./checker"
 import { format_source } from "./fmt"
 
+fn mj_hex_val(ch: string) -> int {
+    let c = ord(ch)
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    return -1
+}
+
+fn mj_hex2(n: int) -> string {
+    let h = "0123456789abcdef"
+    return h[(n div 16) % 16] + h[n % 16]
+}
+
 fn mj_esc(text: string) -> string {
     var out = ""
     var i = 0
     while i < len(text) {
         let ch = text[i]
+        let code = ord(ch)
         if ch == "\\" { out = out + "\\\\" }
         else if ch == "\"" { out = out + "\\\"" }
         else if ch == "\n" { out = out + "\\n" }
         else if ch == "\r" { out = out + "\\r" }
         else if ch == "\t" { out = out + "\\t" }
+        else if code == 8 { out = out + "\\b" }
+        else if code == 12 { out = out + "\\f" }
+        else if code >= 0 and code < 32 { out = out + "\\u00" + mj_hex2(code) }
         else { out = out + ch }
         i++
     }
@@ -63,10 +80,37 @@ fn mj_str(p: any) -> string {
         let ch = s[p["i"]]
         if ch == "\\" and p["i"] + 1 < n {
             let nx = s[p["i"] + 1]
-            if nx == "n" { out = out + "\n" }
-            else if nx == "t" { out = out + "\t" }
-            else if nx == "r" { out = out + "\r" }
-            else { out = out + nx }
+            if nx == "n" { out = out + "\n"; p["i"] = p["i"] + 2; continue }
+            if nx == "t" { out = out + "\t"; p["i"] = p["i"] + 2; continue }
+            if nx == "r" { out = out + "\r"; p["i"] = p["i"] + 2; continue }
+            if nx == "b" { out = out + chr(8); p["i"] = p["i"] + 2; continue }
+            if nx == "f" { out = out + chr(12); p["i"] = p["i"] + 2; continue }
+            if nx == "u" and p["i"] + 5 < n {
+                let d0 = mj_hex_val(s[p["i"] + 2])
+                let d1 = mj_hex_val(s[p["i"] + 3])
+                let d2 = mj_hex_val(s[p["i"] + 4])
+                let d3 = mj_hex_val(s[p["i"] + 5])
+                if d0 >= 0 and d1 >= 0 and d2 >= 0 and d3 >= 0 {
+                    var cp = d0 * 4096 + d1 * 256 + d2 * 16 + d3
+                    p["i"] = p["i"] + 6
+                    if cp >= 55296 and cp <= 56319 and p["i"] + 5 < n and s[p["i"]] == "\\" and s[p["i"] + 1] == "u" {
+                        let e0 = mj_hex_val(s[p["i"] + 2])
+                        let e1 = mj_hex_val(s[p["i"] + 3])
+                        let e2 = mj_hex_val(s[p["i"] + 4])
+                        let e3 = mj_hex_val(s[p["i"] + 5])
+                        if e0 >= 0 and e1 >= 0 and e2 >= 0 and e3 >= 0 {
+                            let low = e0 * 4096 + e1 * 256 + e2 * 16 + e3
+                            if low >= 56320 and low <= 57343 {
+                                cp = 65536 + (cp - 55296) * 1024 + (low - 56320)
+                                p["i"] = p["i"] + 6
+                            }
+                        }
+                    }
+                    out = out + chr(cp)
+                    continue
+                }
+            }
+            out = out + nx
             p["i"] = p["i"] + 2
             continue
         }
@@ -116,17 +160,49 @@ fn mj_val(p: any) -> any {
         }
         return obj
     }
-    if ch == "t" { p["i"] = p["i"] + 4; return true }
-    if ch == "f" { p["i"] = p["i"] + 5; return false }
-    if ch == "n" { p["i"] = p["i"] + 4; return null }
+    if ch == "t" {
+        if p["i"] + 4 <= n and substring(s, p["i"], p["i"] + 4) == "true" { p["i"] = p["i"] + 4; return true }
+        throw "invalid JSON literal"
+    }
+    if ch == "f" {
+        if p["i"] + 5 <= n and substring(s, p["i"], p["i"] + 5) == "false" { p["i"] = p["i"] + 5; return false }
+        throw "invalid JSON literal"
+    }
+    if ch == "n" {
+        if p["i"] + 4 <= n and substring(s, p["i"], p["i"] + 4) == "null" { p["i"] = p["i"] + 4; return null }
+        throw "invalid JSON literal"
+    }
     let start = p["i"]
     if s[p["i"]] == "-" { p["i"] = p["i"] + 1 }
+    var is_float = false
     while p["i"] < n {
         let c = ord(s[p["i"]])
         if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
         else { break }
     }
-    return int(substring(s, start, p["i"]))
+    if p["i"] < n and s[p["i"]] == "." {
+        is_float = true
+        p["i"] = p["i"] + 1
+        while p["i"] < n {
+            let c = ord(s[p["i"]])
+            if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
+            else { break }
+        }
+    }
+    if p["i"] < n and (s[p["i"]] == "e" or s[p["i"]] == "E") {
+        is_float = true
+        p["i"] = p["i"] + 1
+        if p["i"] < n and (s[p["i"]] == "+" or s[p["i"]] == "-") { p["i"] = p["i"] + 1 }
+        while p["i"] < n {
+            let c = ord(s[p["i"]])
+            if c >= 48 and c <= 57 { p["i"] = p["i"] + 1 }
+            else { break }
+        }
+    }
+    let raw_num = substring(s, start, p["i"])
+    if len(raw_num) == 0 or raw_num == "-" { throw "invalid JSON number" }
+    if is_float { return float(raw_num) }
+    return int(raw_num)
 }
 
 export fn mj_parse(text: string) -> any {
@@ -150,6 +226,7 @@ fn mcp_tools_list() -> any {
         {"name": "pano_check", "description": "Fast pre-compile static check of Pano source code", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
         {"name": "pano_ast", "description": "Summarize the AST of Pano source code", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
         {"name": "pano_fmt", "description": "Format Pano source code idempotently", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
+        {"name": "pano_doc", "description": "List exported functions and constants from Pano source code", "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}},
         {"name": "pano_version", "description": "Return Pano compiler version", "inputSchema": {"type": "object", "properties": {}}},
     ]
 }
@@ -164,6 +241,22 @@ fn mcp_handle_tool(id: any, name: string, tool_args: any, version: string) -> st
     let src = str(tool_args["source"])
     if name == "pano_fmt" {
         return mcp_text_result(id, format_source(src), false)
+    }
+    if name == "pano_doc" {
+        let lines = src.split("\n")
+        var out = []
+        var li = 0
+        while li < len(lines) {
+            let tr = trim(lines[li])
+            if starts_with(tr, "export fn ") or starts_with(tr, "export let ") {
+                var sig = tr
+                let brace = index_of(sig, "{")
+                if brace > 0 { sig = trim(substring(sig, 0, brace)) }
+                out.push(sig)
+            }
+            li = li + 1
+        }
+        return mcp_text_result(id, out.join("\n"), false)
     }
     let t0 = now()
     let ctx = make_context("<mcp>", src)

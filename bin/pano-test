@@ -151,25 +151,39 @@ mcp_out="$(printf '%s\n%s\n%s\n' \
     | "$PANO" mcp 2>&1 || true)"
 if echo "$mcp_out" | grep -q '"name":"pano-mcp"' \
     && echo "$mcp_out" | grep -q '"pano_check"' \
+    && echo "$mcp_out" | grep -q '"pano_doc"' \
     && echo "$mcp_out" | grep -q 'E304'; then
     pass "pano mcp (JSON-RPC 2.0 stdio)"
 else
     fail "pano mcp" "$mcp_out"
 fi
 
-lsp_out="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' \
+mcp_u_out="$(printf '%s\n%s\n' \
+    '{"jsonrpc":"2.0","id":1.5,"method":"tools/call","params":{"name":"pano_doc","arguments":{"source":"export fn \u0041b(x: int) -> int { return x }\n"}}}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pano_check","arguments":{"source":"let ok = 1.5\n"}}}' \
+    | "$PANO" mcp 2>&1 || true)"
+if echo "$mcp_u_out" | grep -q '"id":1.5' && echo "$mcp_u_out" | grep -q 'export fn Ab(x: int) -> int' && echo "$mcp_u_out" | grep -q '"id":2'; then
+    pass "pano mcp (JSON floats, \\uXXXX escapes, pano_doc)"
+else
+    fail "pano mcp (floats/unicode/doc)" "$mcp_u_out"
+fi
+
+lsp_out="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///a.pn","text":"let x: int = \"bad\"\nfn greet(name: string) -> string { return name }\n"}}}' \
     '{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///a.pn"},"position":{"line":1,"character":4}}}' \
     '{"jsonrpc":"2.0","id":3,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":"file:///a.pn"}}}' \
-    '{"jsonrpc":"2.0","id":4,"method":"shutdown"}' \
+    '{"jsonrpc":"2.0","id":4,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///a.pn"},"position":{"line":1,"character":4}}}' \
+    '{"jsonrpc":"2.0","id":5,"method":"shutdown"}' \
     '{"jsonrpc":"2.0","method":"exit"}' \
     | "$PANO" lsp 2>&1 || true)"
 if echo "$lsp_out" | grep -q '"name":"pano-lsp"' \
     && echo "$lsp_out" | grep -q 'textDocument/publishDiagnostics' \
     && echo "$lsp_out" | grep -q 'E304' \
-    && echo "$lsp_out" | grep -q 'fn greet'; then
-    pass "pano lsp (line-delimited JSON-RPC)"
+    && echo "$lsp_out" | grep -q 'fn greet(name: string) -> string' \
+    && echo "$lsp_out" | grep -q '"definitionProvider":true' \
+    && echo "$lsp_out" | grep -q '"id":4.*"uri":"file:///a.pn"'; then
+    pass "pano lsp (hover signature, definition, diagnostics)"
 else
     fail "pano lsp (line-delimited)" "$lsp_out"
 fi
@@ -228,6 +242,50 @@ else
     fail "pano test rejects static error before compile" "expected non-zero exit"
 fi
 rm -f "$bad_test"
+
+tdir_tmp="$(mktemp -d /tmp/pano_tdir_XXXXXX)"
+printf 'assert(1 + 1 == 2)\n' > "$tdir_tmp/test_a.pn"
+printf 'assert("ok".upper() == "OK")\n' > "$tdir_tmp/test_b.pn"
+tdir_out="$("$PANO" test "$tdir_tmp" 2>&1 || true)"
+if echo "$tdir_out" | grep -q "2 passed, 0 failed"; then
+    pass "pano test directory discovery"
+else
+    fail "pano test directory discovery" "$tdir_out"
+fi
+rm -rf "$tdir_tmp"
+
+repl_out="$(printf 'fn sq(n: int) -> int {\n  return n * n\n}\nsq(9)\nlet xs = [1, 2, 3]\nsum(xs)\n1.0 / 2.0\n:vars\n:quit\n' | "$PANO" repl 2>&1 || true)"
+if echo "$repl_out" | grep -q '81' && echo "$repl_out" | grep -q '6' && echo "$repl_out" | grep -q '0.5' && echo "$repl_out" | grep -q 'funcs: sq'; then
+    pass "pano repl (multi-line fn, builtins, float div, :vars)"
+else
+    fail "pano repl" "$repl_out"
+fi
+
+vm_pn="$(mktemp /tmp/pano_vm_XXXXXX.pn)"
+cat >"$vm_pn" <<'EOF'
+let xs = [3, 1, 4]
+print(min(xs[0], xs[1], xs[2]))
+print(max(xs[0], xs[1], xs[2]))
+print(sum(xs))
+print(1.0 / 2.0)
+print(chr(ord("A") + 2))
+print("  hi  ".trim().upper())
+print(["a", "b"].join("-"))
+print("a,b,c".split(",").len())
+try {
+    throw "boom"
+} catch e {
+    print("caught:" + e)
+}
+EOF
+vm_out="$("$PANO" run "$vm_pn" 2>&1 || true)"
+vm_exp="$(printf '1\n4\n8\n0.5\nC\nHI\na-b\n3\ncaught:boom')"
+if [ "$vm_out" = "$vm_exp" ]; then
+    pass "vm.pn fallback parity (float div, builtins, try/catch)"
+else
+    fail "vm.pn fallback parity" "$vm_out"
+fi
+rm -f "$vm_pn"
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then

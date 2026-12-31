@@ -3,6 +3,37 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.8.0] - 2026-12-31
+
+### Added
+- **Interactive REPL (`pano repl`):** zero-compile-wait Pano shell backed by
+  `compiler/vm.pn` (`vm_new_session` / `vm_eval_program`) with multi-line brace
+  buffering, expression auto-printing, and `:help`/`:vars`/`:reset`/`:quit`.
+- **`pano test <file|dir ...>`:** directory discovery automatically collects
+  and sorts `test_*.pn` files inside passed directories.
+- **LSP upgrades (`compiler/lsp.pn`):** `textDocument/definition` support for
+  functions, structs, and top-level bindings; typed function parameter signatures
+  in `hover`; hover docs for math and key `webgl_*` builtins; UTF-8 byte-length
+  `Content-Length` headers.
+- **MCP upgrades (`compiler/mcp.pn`):** added `pano_doc` tool for inspecting
+  exported symbols from source text.
+- **VM parity (`compiler/vm.pn`):** added `try`/`catch`/`throw`, `bool`, `min`,
+  `max`, `sum`, `ord`, `chr`, `substring`, `index_of`, `starts_with`,
+  `ends_with`, `trim`, `lower`, `upper`, `replace`, `split`, `join`, and string
+  methods (`split`, `join`, `replace`, `index_of`, `starts_with`, `ends_with`).
+
+### Fixed
+- **VM float division (`compiler/vm.pn`):** `/` now performs float division
+  when either operand is a float instead of always flooring with `div`.
+- **JSON parser/serializer in `mcp.pn` (shared by `pano lsp`):** added float
+  and exponent number parsing, `\uXXXX` (including surrogate pairs), `\b`, `\f`
+  decoding, strict `true`/`false`/`null` checks, and control-char escaping.
+- **Full C11 optional string method args (`compiler/codegen_full.pn`):**
+  `.split()` and `.join()` with zero arguments now default to `" "` instead of
+  indexing missing `args[0]`.
+- **`pano doctor` (`compiler/main.pn`):** removed dead `or true` guard in favor
+  of `fs_is_dir("std")`.
+
 ## [1.7.0] - 2026-12-31
 
 ### Added

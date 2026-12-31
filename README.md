@@ -48,8 +48,9 @@ make selfhost
 ./bin/pano check examples/fib.pn
 ./bin/pano check examples/errors_demo.pn --json
 
-# Instant AST execution without invoking gcc
+# Instant execution or interactive REPL (scalar fast path is native)
 ./bin/pano run examples/fib.pn
+./bin/pano repl
 
 # Fast header-free scalar native build (-O0) or release build (-O3 -march=native)
 ./bin/pano-build examples/fib.pn -o /tmp/fib
@@ -66,6 +67,7 @@ make selfhost
 # Unified native build and test runner (static check + gcc + execute)
 ./bin/pano build examples/fib.pn -o /tmp/fib
 ./bin/pano test tests/test_v130.pn
+./bin/pano test tests/
 
 # WebGL2 3D: build a self-contained browser bundle or plain ES2020 JavaScript
 ./bin/pano web examples/webgl_cube.pn -o /tmp/webgl_cube.html
