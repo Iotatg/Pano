@@ -631,6 +631,25 @@ else
 fi
 rm -f "$al_pn" "$al_js" "$al_bin" /tmp/pano_al.log /tmp/pano_al_js.log /tmp/pano_al_nat.out /tmp/pano_al_node.out
 
+mf_pn="$(mktemp /tmp/pano_mfast_XXXXXX.pn)"
+cat >"$mf_pn" <<'EOF'
+fn hypot(a: float, b: float) -> float {
+    return sqrt(a * a + b * b)
+}
+let h: float = hypot(3.0, 4.0)
+print(h == 5.0)
+print(floor(2.9) == 2 and ceil(2.1) == 3 and round(2.6) == 3)
+print(abs(-3.5) == 3.5)
+print(pow(2.0, 10.0) == 1024.0)
+EOF
+if "$PANO" emit-c "$mf_pn" 2>/dev/null | grep -q 'extern double sqrt' \
+    && [ "$("$PANO" run "$mf_pn" 2>&1)" = "$(printf 'true\ntrue\ntrue\ntrue')" ]; then
+    pass "scalar fast path math builtins (sqrt/floor/ceil/round/fabs/pow)"
+else
+    fail "scalar fast path math builtins" "$("$PANO" run "$mf_pn" 2>&1 || true)"
+fi
+rm -f "$mf_pn"
+
 script_pn="$(mktemp /tmp/pano_t_script_XXXXXX.pn)"
 script_html="/tmp/pano_t_script.html"
 cat >"$script_pn" <<'EOF'

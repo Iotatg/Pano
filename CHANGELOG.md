@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.18.0] - 2026-12-31
+
+### Added
+- **Unboxed scalar math fast path (`compiler/codegen.pn`, `compiler/main.pn`):**
+  `can_emit_fast` and `emit_c` now lower `sqrt`, `sin`, `cos`, `tan`, `asin`,
+  `acos`, `atan`, `atan2`, `pow`, `exp`, `log`, `floor`, `ceil`, `round`, and
+  float `abs` (`fabs`) directly to unboxed `double` calls with lazy header-free
+  `extern double` declarations and `-lm` linking in `pano run`.
+- **Extended benchmarks (`bin/pano-bench`):** now also times batch checks of
+  `compiler/*.pn` and all 126 `std/*.pn` modules, plus `pano web` bundling of
+  `examples/webgl_swords.pn`.
+
 ## [1.17.0] - 2026-12-31
 
 ### Added

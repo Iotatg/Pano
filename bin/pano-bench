@@ -47,6 +47,10 @@ t_p_rel="$(bench_ms "pano-build --release (-O3)" 7 "$PANO_BUILD" "$FIB_PN" -o /t
 t_r_rel="$(bench_ms "rustc -O" 7 rustc -O "$RS_FILE" -o /tmp/pano_bench_rs_rel)"
 t_p_run="$(bench_ms "native fib(30) (-O3)" 7 /tmp/pano_bench_pn_rel)"
 t_r_run="$(bench_ms "rustc fib(30) (-O)" 7 /tmp/pano_bench_rs_rel)"
+t_p_cmp="$(bench_ms "batch check compiler/*.pn" 5 "$PANO" check --batch "$ROOT"/compiler/*.pn)"
+t_p_std="$(bench_ms "batch check std/*.pn (126)" 5 "$PANO" check --batch "$ROOT"/std/*.pn)"
+t_p_web="$(bench_ms "pano web webgl_swords.pn" 5 "$PANO" web "$ROOT/examples/webgl_swords.pn" -o /tmp/pano_bench_swords.html)"
+rm -f /tmp/pano_bench_swords.html
 
 echo ""
 out_p="$(/tmp/pano_bench_pn_rel)"

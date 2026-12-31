@@ -14,7 +14,7 @@ import { run_mcp_server } from "./mcp"
 import { run_lsp_server } from "./lsp"
 import { run_pkg_cli } from "./pkg_cli"
 
-let VERSION = "1.17.0"
+let VERSION = "1.18.0"
 
 fn print_usage() {
     print("pano " + VERSION + " — self-hosted Pano compiler")
@@ -512,7 +512,7 @@ if cmd == "run" {
         let rtc = "/tmp/pano_cli_run_" + str(getpid()) + ".c"
         let rtb = "/tmp/pano_cli_run_" + str(getpid())
         write_file(rtc, emit_c(prog))
-        let rcr = process_run("gcc -O0 -pipe " + rtc + " -o " + rtb + " 2>&1")
+        let rcr = process_run("gcc -O0 -pipe " + rtc + " -lm -o " + rtb + " 2>&1")
         fs_remove(rtc)
         if rcr["code"] == 0 {
             let rrr = process_run(rtb + " 2>&1")

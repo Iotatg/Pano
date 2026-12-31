@@ -211,8 +211,25 @@ fn emit_expr(state: any, e: any) -> string {
                 return emit_print(state, e["args"])
             }
             if name == "abs" {
+                let at = infer_type(state, e["args"][0])
+                if at == "float" {
+                    state["need_math"] = true
+                    return "fabs(" + emit_expr(state, e["args"][0]) + ")"
+                }
                 state["need_llabs"] = true
                 return "llabs(" + emit_expr(state, e["args"][0]) + ")"
+            }
+            if name == "sqrt" or name == "sin" or name == "cos" or name == "tan" or name == "asin" or name == "acos" or name == "atan" or name == "exp" or name == "log" {
+                state["need_math"] = true
+                return name + "((double)(" + emit_expr(state, e["args"][0]) + "))"
+            }
+            if name == "floor" or name == "ceil" or name == "round" {
+                state["need_math"] = true
+                return "((long long)" + name + "((double)(" + emit_expr(state, e["args"][0]) + ")))"
+            }
+            if name == "atan2" or name == "pow" {
+                state["need_math"] = true
+                return name + "((double)(" + emit_expr(state, e["args"][0]) + "), (double)(" + emit_expr(state, e["args"][1]) + "))"
             }
             if name == "len" {
                 let ty = infer_type(state, e["args"][0])
@@ -381,6 +398,7 @@ export fn emit_c(prog: any) -> string {
         "need_exit": false,
         "need_idiv": false,
         "need_imod": false,
+        "need_math": false,
     }
     var body = ""
     i = 0
@@ -425,6 +443,9 @@ export fn emit_c(prog: any) -> string {
     if state["need_puts"] { head = head + "extern int puts(const char*);\n" }
     if state["need_printf"] { head = head + "extern int printf(const char*, ...);\n" }
     if state["need_llabs"] { head = head + "extern long long llabs(long long);\n" }
+    if state["need_math"] {
+        head = head + "extern double fabs(double);\nextern double sqrt(double);\nextern double sin(double);\nextern double cos(double);\nextern double tan(double);\nextern double asin(double);\nextern double acos(double);\nextern double atan(double);\nextern double atan2(double, double);\nextern double pow(double, double);\nextern double exp(double);\nextern double log(double);\nextern double floor(double);\nextern double ceil(double);\nextern double round(double);\n"
+    }
     if state["need_exit"] { head = head + "extern void exit(int);\n" }
     if state["need_strlen"] or state["need_strcat"] { head = head + "extern unsigned long strlen(const char*);\n" }
     if state["need_strcmp"] { head = head + "extern int strcmp(const char*, const char*);\n" }
@@ -550,7 +571,19 @@ fn fast_expr(st: any, e: any) -> string {
             return "bad"
         }
         if name == "abs" {
-            if len(ats) == 1 and ats[0] == "int" { return "int" }
+            if len(ats) == 1 and (ats[0] == "int" or ats[0] == "float") { return ats[0] }
+            return "bad"
+        }
+        if name == "sqrt" or name == "sin" or name == "cos" or name == "tan" or name == "asin" or name == "acos" or name == "atan" or name == "exp" or name == "log" {
+            if len(ats) == 1 and fast_num(ats[0]) { return "float" }
+            return "bad"
+        }
+        if name == "floor" or name == "ceil" or name == "round" {
+            if len(ats) == 1 and fast_num(ats[0]) { return "int" }
+            return "bad"
+        }
+        if name == "atan2" or name == "pow" {
+            if len(ats) == 2 and fast_num(ats[0]) and fast_num(ats[1]) { return "float" }
             return "bad"
         }
         if name == "int" {
