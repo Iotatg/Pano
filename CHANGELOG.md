@@ -3,6 +3,18 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [3.5.0] - 2026-12-31
+
+### Fixed
+- **`std/semver.pn`:** fixed SemVer caret rules for `0.y.z` and `0.0.z`, added
+  `+build` metadata stripping in `parse_version`, added space-separated compound
+  range checks (`>=1.2.0 <2.0.0`), and added `bump_minor` and `bump_major`.
+
+### Added
+- **`std/stats.pn`:** switched `stats_sorted` to native C `qsort`
+  (`out.sort()`), and added `stats_covariance` and `stats_corr` (Pearson r).
+- **Tests:** `tests/test_v350.pn`.
+
 ## [3.4.0] - 2026-12-31
 
 ### Changed

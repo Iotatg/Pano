@@ -7,18 +7,7 @@ fn stats_sorted(values: any) -> any {
         out.push(float(values[i]))
         i++
     }
-    let n = len(out)
-    i = 1
-    while i < n {
-        let key = out[i]
-        var j = i - 1
-        while j >= 0 and out[j] > key {
-            out[j + 1] = out[j]
-            j--
-        }
-        out[j + 1] = key
-        i++
-    }
+    out.sort()
     return out
 }
 
@@ -135,4 +124,29 @@ export fn stats_linear_regression(xs: any, ys: any) -> any {
         r2 = (sxy * sxy) / (sxx * syy)
     }
     return {"slope": slope, "intercept": intercept, "r2": r2}
+}
+
+export fn stats_covariance(xs: any, ys: any) -> float {
+    let n = len(xs)
+    if n == 0 or n != len(ys) {
+        throw "stats_covariance: inputs must be non-empty and equal length"
+    }
+    let mx = stats_mean(xs)
+    let my = stats_mean(ys)
+    var acc = 0.0
+    var i = 0
+    while i < n {
+        acc += (float(xs[i]) - mx) * (float(ys[i]) - my)
+        i++
+    }
+    return acc / float(n)
+}
+
+export fn stats_corr(xs: any, ys: any) -> float {
+    let sx = stats_stddev(xs)
+    let sy = stats_stddev(ys)
+    if sx == 0.0 or sy == 0.0 {
+        throw "stats_corr: zero variance input"
+    }
+    return stats_covariance(xs, ys) / (sx * sy)
 }
