@@ -377,16 +377,20 @@ export fn check(ctx: any, prog: any) {
                 var vis = {}
                 imported_sigs = chk_load_exports(dep, vis)
             }
+            var aliases = null
+            if s.has("aliases") { aliases = s["aliases"] }
             var ni = 0
             while ni < len(s["names"]) {
                 let nm = s["names"][ni]
-                if imported_sigs != null and imported_sigs["fns"].has(nm) {
+                var orig = nm
+                if aliases != null and aliases.has(nm) { orig = aliases[nm] }
+                if imported_sigs != null and imported_sigs["fns"].has(orig) {
                     if not c["funcs"].has(nm) {
-                        c["funcs"][nm] = imported_sigs["fns"][nm]
+                        c["funcs"][nm] = imported_sigs["fns"][orig]
                     }
                     define_var(c, nm, "fn", false, "import", s["line"], s["col"])
-                } else if imported_sigs != null and imported_sigs["vars"].has(nm) {
-                    define_var(c, nm, imported_sigs["vars"][nm], false, "import", s["line"], s["col"])
+                } else if imported_sigs != null and imported_sigs["vars"].has(orig) {
+                    define_var(c, nm, imported_sigs["vars"][orig], false, "import", s["line"], s["col"])
                 } else {
                     define_var(c, nm, "any", false, "import", s["line"], s["col"])
                 }

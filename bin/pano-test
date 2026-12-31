@@ -606,6 +606,31 @@ EOF
     rm -f "$xmf_pn" "$xmf_js"
 fi
 
+al_pn="$ROOT/tests/_tmp_alias_$$.pn"
+al_js="/tmp/pano_t_alias.js"
+al_bin="/tmp/pano_t_alias_bin"
+cat >"$al_pn" <<'EOF'
+import { parse_json as jp, stringify as js_dump } from "../std/json"
+import { v3_len as vlen } from "../std/gl3d"
+let obj = jp("{\"ok\":true,\"n\":42}")
+print(js_dump(obj["n"]))
+print(vlen([3.0, 4.0, 0.0]) == 5.0)
+print("\x41\u0042")
+print(len("\u03b1") == 1 and len(utf8_bytes("\u03b1")) == 2)
+print(len("\uD83D\uDE00") == 1 and len(utf8_bytes("\uD83D\uDE00")) == 4)
+EOF
+if "$PANO" build "$al_pn" -o "$al_bin" >/tmp/pano_al.log 2>&1 \
+    && "$PANO" emit-js "$al_pn" -o "$al_js" >/tmp/pano_al_js.log 2>&1 \
+    && "$al_bin" >/tmp/pano_al_nat.out 2>&1 \
+    && node "$al_js" >/tmp/pano_al_node.out 2>&1 \
+    && diff -u /tmp/pano_al_nat.out /tmp/pano_al_node.out >/dev/null \
+    && grep -q '^AB$' /tmp/pano_al_nat.out; then
+    pass "import aliases (as) + \\xHH / \\uXXXX escapes parity (native & JS)"
+else
+    fail "import aliases / hex-unicode escapes" "$(cat /tmp/pano_al.log /tmp/pano_al_nat.out /tmp/pano_al_node.out 2>/dev/null | head -10)"
+fi
+rm -f "$al_pn" "$al_js" "$al_bin" /tmp/pano_al.log /tmp/pano_al_js.log /tmp/pano_al_nat.out /tmp/pano_al_node.out
+
 script_pn="$(mktemp /tmp/pano_t_script_XXXXXX.pn)"
 script_html="/tmp/pano_t_script.html"
 cat >"$script_pn" <<'EOF'

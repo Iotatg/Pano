@@ -3,6 +3,22 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.16.0] - 2026-12-31
+
+### Added
+- **Import aliases (`import { name as alias } from "..."`):** supported across
+  `compiler/parser.pn`, `compiler/checker.pn`, `compiler/codegen_full.pn`, and
+  `compiler/jsgen.pn` (`as` remains contextual so existing variables never break).
+- **`\xHH` and `\uXXXX` string escapes (`compiler/lexer.pn`):** full UTF-8 byte
+  encoding including UTF-16 surrogate pairs (`\uD83D\uDE00`) in Pano source literals.
+- **Tests (`bin/pano-test`):** native + JS parity test covering `import ... as`
+  aliases and `\xHH` / `\uXXXX` / surrogate-pair escapes.
+
+### Fixed
+- **Unicode code-point `len()` in JS backend (`runtime/pano_web.js`):**
+  `len()` now counts surrogate pairs (e.g. emoji `"\uD83D\uDE00"`) as `1` code
+  point instead of JS UTF-16 `.length` (`2`), matching native C11 `pn_utf8_len`.
+
 ## [1.15.0] - 2026-12-31
 
 ### Fixed

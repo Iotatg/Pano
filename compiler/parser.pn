@@ -264,12 +264,25 @@ fn parse_stmt(p: any) -> any {
         if t["value"] == "import" {
             advance(p)
             var names = []
+            var aliases = {}
             if match_op(p, "{") {
                 skip_newlines(p)
                 while peek(p)["kind"] != "EOF" and not (peek(p)["kind"] == "OP" and peek(p)["value"] == "}") {
                     let it = peek(p)
                     if it["kind"] == "IDENT" or it["kind"] == "KW" {
-                        names.push(advance(p)["value"])
+                        let orig = advance(p)["value"]
+                        var local_name = orig
+                        if (peek(p)["kind"] == "IDENT" or peek(p)["kind"] == "KW") and peek(p)["value"] == "as" {
+                            advance(p)
+                            let al = peek(p)
+                            if al["kind"] == "IDENT" or al["kind"] == "KW" {
+                                local_name = advance(p)["value"]
+                                if local_name != orig {
+                                    aliases[local_name] = orig
+                                }
+                            }
+                        }
+                        names.push(local_name)
                     } else {
                         advance(p)
                     }
@@ -286,7 +299,7 @@ fn parse_stmt(p: any) -> any {
                     imp_path = pt["value"]
                 }
             }
-            return {"k": "Import", "names": names, "path": imp_path, "line": t["line"], "col": t["col"]}
+            return {"k": "Import", "names": names, "aliases": aliases, "path": imp_path, "line": t["line"], "col": t["col"]}
         }
         if t["value"] == "try" {
             advance(p)

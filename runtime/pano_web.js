@@ -214,7 +214,19 @@
   }
   function len(v) {
     if (v === null || v === undefined) return 0;
-    if (typeof v === "string" || Array.isArray(v)) return v.length;
+    if (typeof v === "string") {
+      var c = 0;
+      for (var i = 0; i < v.length; i++) {
+        var code = v.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff && i + 1 < v.length) {
+          var next = v.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) i++;
+        }
+        c++;
+      }
+      return c;
+    }
+    if (Array.isArray(v)) return v.length;
     if (typeof v === "object") return Object.keys(v).length;
     return 0;
   }

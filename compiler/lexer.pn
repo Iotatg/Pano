@@ -3,6 +3,33 @@
 import { make_token, is_keyword } from "./token"
 import { report_error } from "./diagnostics"
 
+fn lex_hex_val(b: int) -> int {
+    if b >= 48 and b <= 57 { return b - 48 }
+    if b >= 65 and b <= 70 { return b - 55 }
+    if b >= 97 and b <= 102 { return b - 87 }
+    return -1
+}
+
+fn lex_push_utf8(buf: any, cp: int) {
+    if cp < 0 or cp > 1114111 { buf.push(63); return }
+    if cp < 128 { buf.push(cp); return }
+    if cp < 2048 {
+        buf.push(bit_or(192, bit_shr(cp, 6)))
+        buf.push(bit_or(128, bit_and(cp, 63)))
+        return
+    }
+    if cp < 65536 {
+        buf.push(bit_or(224, bit_shr(cp, 12)))
+        buf.push(bit_or(128, bit_and(bit_shr(cp, 6), 63)))
+        buf.push(bit_or(128, bit_and(cp, 63)))
+        return
+    }
+    buf.push(bit_or(240, bit_shr(cp, 18)))
+    buf.push(bit_or(128, bit_and(bit_shr(cp, 12), 63)))
+    buf.push(bit_or(128, bit_and(bit_shr(cp, 6), 63)))
+    buf.push(bit_or(128, bit_and(cp, 63)))
+}
+
 fn slice_ascii(raw: any, start: int, end: int) -> string {
     var buf = []
     var i = start
@@ -89,7 +116,44 @@ export fn tokenize(ctx: any) -> any {
                     else if nx == 48 { buf.push(0) }
                     else if nx == 92 { buf.push(92) }
                     else if nx == 34 { buf.push(34) }
-                    else { buf.push(nx) }
+                    else if nx == 120 and i + 3 < n {
+                        let h0 = lex_hex_val(raw[i + 2])
+                        let h1 = lex_hex_val(raw[i + 3])
+                        if h0 >= 0 and h1 >= 0 {
+                            buf.push(h0 * 16 + h1)
+                            i = i + 4
+                            col = col + 4
+                            continue
+                        }
+                        buf.push(nx)
+                    } else if nx == 117 and i + 5 < n {
+                        let u0 = lex_hex_val(raw[i + 2])
+                        let u1 = lex_hex_val(raw[i + 3])
+                        let u2 = lex_hex_val(raw[i + 4])
+                        let u3 = lex_hex_val(raw[i + 5])
+                        if u0 >= 0 and u1 >= 0 and u2 >= 0 and u3 >= 0 {
+                            var cp = u0 * 4096 + u1 * 256 + u2 * 16 + u3
+                            i = i + 6
+                            col = col + 6
+                            if cp >= 55296 and cp <= 56319 and i + 5 < n and raw[i] == 92 and raw[i + 1] == 117 {
+                                let v0 = lex_hex_val(raw[i + 2])
+                                let v1 = lex_hex_val(raw[i + 3])
+                                let v2 = lex_hex_val(raw[i + 4])
+                                let v3 = lex_hex_val(raw[i + 5])
+                                if v0 >= 0 and v1 >= 0 and v2 >= 0 and v3 >= 0 {
+                                    let low = v0 * 4096 + v1 * 256 + v2 * 16 + v3
+                                    if low >= 56320 and low <= 57343 {
+                                        cp = 65536 + (cp - 55296) * 1024 + (low - 56320)
+                                        i = i + 6
+                                        col = col + 6
+                                    }
+                                }
+                            }
+                            lex_push_utf8(buf, cp)
+                            continue
+                        }
+                        buf.push(nx)
+                    } else { buf.push(nx) }
                     i = i + 2
                     col = col + 2
                     continue
