@@ -5,18 +5,17 @@
 import { noise_heightmap } from "../std/noise"
 import {
     v3, m4_mul, m4_translate, m4_scale, m4_perspective, m4_look_at, camera_orbit,
-    mesh_sphere, mesh_terrain, tex_stone,
+    mesh_sphere, mesh_terrain,
     render_init, render_upload, render_begin, render_draw,
-    sky_init, sky_draw, textured_init, textured_draw,
+    sky_init, sky_draw, terrain_init, terrain_draw,
     glow_init, glow_draw, fire_init, fire_upload, fire_update, fire_draw
 } from "../std/gl3d"
 
 var g_r = render_init("Pano 3D — Procedural Terrain", 960, 600)
 var g_sky = null
-var g_tex_prog = null
+var g_ter_prog = null
 var g_glow = null
 var g_fire = null
-var g_stone_tex = -1
 var g_terrain = null
 var g_beacon = null
 var g_particles = null
@@ -53,12 +52,11 @@ fn fill_sparks(t: float) -> any {
 
 if g_r["ok"] {
     g_sky = sky_init()
-    g_tex_prog = textured_init()
+    g_ter_prog = terrain_init()
     g_glow = glow_init()
     g_fire = fire_init()
-    g_stone_tex = webgl_texture_rgba(64, 64, tex_stone(64))
-    let hm = noise_heightmap(28, 28, 0.16, 42, 4)
-    g_terrain = render_upload(g_r, mesh_terrain(hm, 0.45, 3.6))
+    let hm = noise_heightmap(32, 32, 0.14, 42, 4)
+    g_terrain = render_upload(g_r, mesh_terrain(hm, 0.42, 4.2))
     g_beacon = render_upload(g_r, mesh_sphere(0.45, 22, 14))
     let p0 = fill_sparks(0.0)
     g_particles = fire_upload(p0["pos"], p0["size"], p0["heat"])
@@ -87,7 +85,7 @@ fn frame(t: float, dt: float) {
 
     let _bg = render_begin([0.04, 0.05, 0.09, 1.0], eye, light_pos)
     let _sk = sky_draw(g_sky, [0.06, 0.10, 0.24], [0.42, 0.26, 0.28], [0.05, 0.05, 0.08])
-    let _tr = textured_draw(g_tex_prog, g_terrain, g_stone_tex, 0.32, m4_translate(0.0, -0.4, 0.0), view, proj, eye, light_pos, [1.0, 0.90, 0.78], [0.82, 0.92, 0.85], 0.28)
+    let _tr = terrain_draw(g_ter_prog, g_terrain, m4_translate(0.0, -0.8, 0.0), view, proj, eye, light_pos, [1.0, 0.92, 0.80], 3.2)
     let beacon_m = m4_translate(0.0, 2.35 + 0.2 * sin(t * 2.1), 0.0)
     let _bc = render_draw(g_r, g_beacon, beacon_m, view, proj, eye, light_pos, [1.0, 0.65, 0.22], 64.0)
     let _gl = glow_draw(g_glow, g_beacon, m4_mul(beacon_m, m4_scale(1.8, 1.8, 1.8)), view, proj, eye, [1.0, 0.48, 0.12], 0.65, 2.4, t)

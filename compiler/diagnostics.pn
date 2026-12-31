@@ -50,13 +50,18 @@ fn json_escape(text: string) -> string {
     var out = ""
     var i = 0
     let n = len(text)
+    let hex = "0123456789abcdef"
     while i < n {
         let ch = text[i]
+        let code = ord(ch)
         if ch == "\\" { out = out + "\\\\" }
         else if ch == "\"" { out = out + "\\\"" }
         else if ch == "\n" { out = out + "\\n" }
         else if ch == "\r" { out = out + "\\r" }
         else if ch == "\t" { out = out + "\\t" }
+        else if code == 8 { out = out + "\\b" }
+        else if code == 12 { out = out + "\\f" }
+        else if code >= 0 and code < 32 { out = out + "\\u00" + hex[(code div 16) % 16] + hex[code % 16] }
         else { out = out + ch }
         i = i + 1
     }

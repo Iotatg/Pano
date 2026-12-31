@@ -2,7 +2,8 @@
 
 import { new_suite, assert_true, assert_eq, report } from "../std/test"
 import { noise_heightmap } from "../std/noise"
-import { v3, v3_sub, v3_cross, v3_dot, v3_len, m4_mul, m4_translate, m4_rotate_y, m4_scale, m4_invert, ray_intersect_plane_y, ray_intersect_sphere, ray_intersect_aabb, mesh_terrain } from "../std/gl3d"
+import { parse_json, stringify } from "../std/json"
+import { v3, v3_sub, v3_cross, v3_dot, v3_len, m4_mul, m4_translate, m4_rotate_y, m4_scale, m4_invert, ray_intersect_plane_y, ray_intersect_sphere, ray_intersect_aabb, mesh_terrain, terrain_fragment_src } from "../std/gl3d"
 import { ecs_new, ecs_spawn, ecs_destroy, ecs_alive, ecs_set, ecs_get, ecs_has, ecs_remove, ecs_query, ecs_count } from "../std/ecs"
 import { ppm_new, ppm_set, ppm_get, ppm_rect, ppm_circle, ppm_line, ppm_encode_p3, ppm_decode_p3 } from "../std/ppm"
 
@@ -82,6 +83,21 @@ let dec = ppm_decode_p3(p3)
 assert_eq(s, "ppm roundtrip width", dec["width"], 8)
 let px = ppm_get(dec, 2, 3)
 assert_true(s, "ppm roundtrip pixel", px[0] == 255 and px[1] == 128 and px[2] == 0)
+
+// terrain shader & std/json scientific notation / \uXXXX / strict literals
+assert_true(s, "terrain shader elevation", index_of(terrain_fragment_src(), "u_height_scale") >= 0)
+let j = parse_json("{\"n\":1.5e2,\"e\":1e-3,\"u\":\"\\u0041\\u03b1\",\"b\":true,\"z\":null}")
+assert_true(s, "json sci float", near(j["n"], 150.0) and near(j["e"], 0.001))
+assert_eq(s, "json unicode escape", j["u"], "A" + chr(945))
+assert_true(s, "json literals", j["b"] == true and j["z"] == null)
+assert_true(s, "json escape ctrl", index_of(stringify(chr(7)), "\\u0007") >= 0)
+var bad_json_caught = false
+try {
+    let _x = parse_json("truX")
+} catch _e {
+    bad_json_caught = true
+}
+assert_true(s, "json rejects bad literal", bad_json_caught)
 
 if not report(s) {
     exit(1)

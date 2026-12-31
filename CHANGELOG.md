@@ -3,6 +3,22 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.12.0] - 2026-12-31
+
+### Added
+- **Elevation & slope terrain shader (`std/gl3d.pn`):** added `terrain_vertex_src`,
+  `terrain_fragment_src`, `terrain_init`, and `terrain_draw` (valley → grass →
+  rock → snow shading with atmospheric twilight fog). Updated
+  `examples/webgl_terrain.pn` to render smooth biome-shaded mountains.
+
+### Fixed
+- **Strict JSON parser & serializer (`std/json.pn`):** added scientific
+  notation floats (`1.5e2`, `1e-3`), `\uXXXX` (including surrogate pairs), `\b`,
+  `\f` decoding, control-character escaping (`\u00XX`), and strict
+  `true`/`false`/`null`/number validation (throws on malformed literals).
+- **Diagnostics JSON escaping (`compiler/diagnostics.pn`):** `json_escape` now
+  escapes control characters `< 32` (`\b`, `\f`, `\u00XX`).
+
 ## [1.11.0] - 2026-12-31
 
 ### Added
