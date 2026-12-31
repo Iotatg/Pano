@@ -1,0 +1,442 @@
+// std/gl3d.pn — Pure-Pano 3D math, geometry builders, Phong shaders, and
+// WebGL2 renderer helpers used by Pano 3D browser applications.
+
+import { GL_TRIANGLES, GL_DEPTH_TEST, GL_CULL_FACE, GL_BACK, GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_LEQUAL } from "./webgl"
+
+// ---------- vec3 ----------
+
+export fn v3(x: float, y: float, z: float) -> array {
+    return [x, y, z]
+}
+
+export fn v3_add(a: array, b: array) -> array {
+    return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+export fn v3_sub(a: array, b: array) -> array {
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+export fn v3_mul(a: array, s: float) -> array {
+    return [a[0] * s, a[1] * s, a[2] * s]
+}
+
+export fn v3_neg(a: array) -> array {
+    return [-a[0], -a[1], -a[2]]
+}
+
+export fn v3_dot(a: array, b: array) -> float {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+export fn v3_cross(a: array, b: array) -> array {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+export fn v3_len(a: array) -> float {
+    return sqrt(v3_dot(a, a))
+}
+
+export fn v3_norm(a: array) -> array {
+    let l = v3_len(a)
+    if l <= 0.000001 { return [0.0, 1.0, 0.0] }
+    return [a[0] / l, a[1] / l, a[2] / l]
+}
+
+export fn v3_lerp(a: array, b: array, t: float) -> array {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+export fn v3_add_scaled(a: array, b: array, s: float) -> array {
+    return [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s]
+}
+
+export fn v3_rot_y(a: array, angle: float) -> array {
+    let c = cos(angle)
+    let s = sin(angle)
+    return [a[0] * c + a[2] * s, a[1], -a[0] * s + a[2] * c]
+}
+
+export fn v3_rot_x(a: array, angle: float) -> array {
+    let c = cos(angle)
+    let s = sin(angle)
+    return [a[0], a[1] * c - a[2] * s, a[1] * s + a[2] * c]
+}
+
+// ---------- mat4 (column-major, WebGL/GLSL layout) ----------
+
+export fn m4_identity() -> array {
+    return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+export fn m4_mul(a: array, b: array) -> array {
+    var out = []
+    var c = 0
+    while c < 4 {
+        var r = 0
+        while r < 4 {
+            let v = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
+            out.push(v)
+            r = r + 1
+        }
+        c = c + 1
+    }
+    return out
+}
+
+export fn m4_translate(x: float, y: float, z: float) -> array {
+    return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0]
+}
+
+export fn m4_scale(x: float, y: float, z: float) -> array {
+    return [x, 0.0, 0.0, 0.0, 0.0, y, 0.0, 0.0, 0.0, 0.0, z, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+export fn m4_rotate_x(angle: float) -> array {
+    let c = cos(angle)
+    let s = sin(angle)
+    return [1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+export fn m4_rotate_y(angle: float) -> array {
+    let c = cos(angle)
+    let s = sin(angle)
+    return [c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+export fn m4_rotate_z(angle: float) -> array {
+    let c = cos(angle)
+    let s = sin(angle)
+    return [c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+export fn m4_rotate_axis(axis: array, angle: float) -> array {
+    let a = v3_norm(axis)
+    let x = a[0]
+    let y = a[1]
+    let z = a[2]
+    let c = cos(angle)
+    let s = sin(angle)
+    let t = 1.0 - c
+    return [
+        t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0.0,
+        t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0.0,
+        t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    ]
+}
+
+export fn m4_perspective(fovy: float, aspect: float, near: float, far: float) -> array {
+    let f = 1.0 / tan(fovy / 2.0)
+    let nf = 1.0 / (near - far)
+    return [
+        f / aspect, 0.0, 0.0, 0.0,
+        0.0, f, 0.0, 0.0,
+        0.0, 0.0, (far + near) * nf, -1.0,
+        0.0, 0.0, 2.0 * far * near * nf, 0.0
+    ]
+}
+
+export fn m4_look_at(eye: array, target: array, up: array) -> array {
+    let f = v3_norm(v3_sub(target, eye))
+    let s = v3_norm(v3_cross(f, up))
+    let u = v3_cross(s, f)
+    return [
+        s[0], u[0], -f[0], 0.0,
+        s[1], u[1], -f[1], 0.0,
+        s[2], u[2], -f[2], 0.0,
+        -v3_dot(s, eye), -v3_dot(u, eye), v3_dot(f, eye), 1.0
+    ]
+}
+
+export fn m4_transpose(m: array) -> array {
+    var out = []
+    var c = 0
+    while c < 4 {
+        var r = 0
+        while r < 4 {
+            out.push(m[r * 4 + c])
+            r = r + 1
+        }
+        c = c + 1
+    }
+    return out
+}
+
+export fn m4_mul_point(m: array, p: array) -> array {
+    return [
+        m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+        m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+        m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]
+    ]
+}
+
+export fn camera_orbit(target: array, yaw: float, pitch: float, dist: float) -> array {
+    let cp = cos(pitch)
+    let x = target[0] + dist * cp * sin(yaw)
+    let y = target[1] + dist * sin(pitch)
+    let z = target[2] + dist * cp * cos(yaw)
+    return [x, y, z]
+}
+
+// ---------- Geometry builders ----------
+
+export fn mesh_cube() -> any {
+    let positions = [
+        1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0, 1.0,
+        -1.0, -1.0, -1.0, -1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, 1.0, -1.0,
+        -1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0,
+        -1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0,
+        -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 1.0,
+        1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0
+    ]
+    var normals = []
+    var face = 0
+    while face < 6 {
+        var nx = 0.0
+        var ny = 0.0
+        var nz = 0.0
+        if face == 0 { nx = 1.0 }
+        if face == 1 { nx = -1.0 }
+        if face == 2 { ny = 1.0 }
+        if face == 3 { ny = -1.0 }
+        if face == 4 { nz = 1.0 }
+        if face == 5 { nz = -1.0 }
+        var k = 0
+        while k < 4 {
+            normals.push(nx)
+            normals.push(ny)
+            normals.push(nz)
+            k = k + 1
+        }
+        face = face + 1
+    }
+    var indices = []
+    var f = 0
+    while f < 6 {
+        let b = f * 4
+        indices.push(b)
+        indices.push(b + 1)
+        indices.push(b + 2)
+        indices.push(b)
+        indices.push(b + 2)
+        indices.push(b + 3)
+        f = f + 1
+    }
+    return {"positions": positions, "normals": normals, "indices": indices, "count": len(indices), "vertices": 24}
+}
+
+export fn mesh_plane(size: float) -> any {
+    let s = size
+    let positions = [-s, 0.0, -s, s, 0.0, -s, s, 0.0, s, -s, 0.0, s]
+    let normals = [0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0]
+    let indices = [0, 2, 1, 0, 3, 2]
+    return {"positions": positions, "normals": normals, "indices": indices, "count": 6, "vertices": 4}
+}
+
+export fn mesh_sphere(radius: float, segments: int, rings: int) -> any {
+    var positions = []
+    var normals = []
+    var phi = 0
+    while phi <= rings {
+        let v = float(phi) / float(rings)
+        let theta_phi = v * 3.141592653589793
+        let sp = sin(theta_phi)
+        let cp = cos(theta_phi)
+        var seg = 0
+        while seg <= segments {
+            let u = float(seg) / float(segments)
+            let theta = u * 6.283185307179586
+            let nx = sp * cos(theta)
+            let ny = cp
+            let nz = sp * sin(theta)
+            positions.push(nx * radius)
+            positions.push(ny * radius)
+            positions.push(nz * radius)
+            normals.push(nx)
+            normals.push(ny)
+            normals.push(nz)
+            seg = seg + 1
+        }
+        phi = phi + 1
+    }
+    var indices = []
+    var r = 0
+    while r < rings {
+        var s = 0
+        while s < segments {
+            let a = r * (segments + 1) + s
+            let b = a + segments + 1
+            indices.push(a)
+            indices.push(a + 1)
+            indices.push(b)
+            indices.push(a + 1)
+            indices.push(b + 1)
+            indices.push(b)
+            s = s + 1
+        }
+        r = r + 1
+    }
+    return {"positions": positions, "normals": normals, "indices": indices, "count": len(indices), "vertices": (segments + 1) * (rings + 1)}
+}
+
+export fn mesh_torus(major: float, minor: float, seg_major: int, seg_minor: int) -> any {
+    var positions = []
+    var normals = []
+    var i = 0
+    while i <= seg_major {
+        let u = float(i) / float(seg_major) * 6.283185307179586
+        let cu = cos(u)
+        let su = sin(u)
+        var j = 0
+        while j <= seg_minor {
+            let v = float(j) / float(seg_minor) * 6.283185307179586
+            let cv = cos(v)
+            let sv = sin(v)
+            let nx = cu * cv
+            let ny = sv
+            let nz = su * cv
+            positions.push((major + minor * cv) * cu)
+            positions.push(minor * sv)
+            positions.push((major + minor * cv) * su)
+            normals.push(nx)
+            normals.push(ny)
+            normals.push(nz)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    var indices = []
+    var a = 0
+    while a < seg_major {
+        var b = 0
+        while b < seg_minor {
+            let p0 = a * (seg_minor + 1) + b
+            let p1 = p0 + seg_minor + 1
+            indices.push(p0)
+            indices.push(p0 + 1)
+            indices.push(p1)
+            indices.push(p0 + 1)
+            indices.push(p1 + 1)
+            indices.push(p1)
+            b = b + 1
+        }
+        a = a + 1
+    }
+    return {"positions": positions, "normals": normals, "indices": indices, "count": len(indices), "vertices": (seg_major + 1) * (seg_minor + 1)}
+}
+
+// ---------- Shaders (GLSL ES 3.00 / WebGL2) ----------
+
+export fn phong_vertex_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location = 0) in vec3 a_pos;",
+        "layout(location = 1) in vec3 a_norm;",
+        "uniform mat4 u_model;",
+        "uniform mat4 u_view;",
+        "uniform mat4 u_proj;",
+        "out vec3 v_world;",
+        "out vec3 v_normal;",
+        "void main() {",
+        "  vec4 w = u_model * vec4(a_pos, 1.0);",
+        "  v_world = w.xyz;",
+        "  v_normal = mat3(u_model) * a_norm;",
+        "  gl_Position = u_proj * u_view * w;",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+export fn phong_fragment_src() -> string {
+    let lines = [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 v_world;",
+        "in vec3 v_normal;",
+        "out vec4 frag;",
+        "uniform vec3 u_eye;",
+        "uniform vec3 u_light_pos;",
+        "uniform vec3 u_light_color;",
+        "uniform vec3 u_color;",
+        "uniform float u_ambient;",
+        "uniform float u_shine;",
+        "void main() {",
+        "  vec3 n = normalize(v_normal);",
+        "  vec3 l = normalize(u_light_pos - v_world);",
+        "  vec3 v = normalize(u_eye - v_world);",
+        "  vec3 h = normalize(l + v);",
+        "  float diff = max(dot(n, l), 0.0);",
+        "  float spec = pow(max(dot(n, h), 0.0), u_shine) * 0.5;",
+        "  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * 0.2;",
+        "  vec3 col = u_color * (u_ambient + diff * 0.85) * u_light_color + vec3(spec) * u_light_color + vec3(0.35, 0.55, 0.9) * rim;",
+        "  col = col / (col + vec3(1.0));",
+        "  frag = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);",
+        "}"
+    ]
+    return lines.join("\n")
+}
+
+// ---------- Renderer ----------
+
+export fn render_init(title: string, width: int, height: int) -> any {
+    if not webgl_init(title, width, height) {
+        print("WebGL2 unavailable — cannot start 3D renderer")
+        return {"ok": false}
+    }
+    webgl_enable(GL_DEPTH_TEST)
+    webgl_enable(GL_CULL_FACE)
+    webgl_cull_face(GL_BACK)
+    webgl_depth_func(GL_LEQUAL)
+    webgl_clear_color(0.043, 0.055, 0.078, 1.0)
+    let vs = webgl_shader(GL_VERTEX_SHADER, phong_vertex_src())
+    let fs = webgl_shader(GL_FRAGMENT_SHADER, phong_fragment_src())
+    let prog = webgl_program(vs, fs)
+    return {
+        "ok": true,
+        "program": prog,
+        "a_pos": webgl_attrib(prog, "a_pos"),
+        "a_norm": webgl_attrib(prog, "a_norm"),
+        "u_model": webgl_uniform(prog, "u_model"),
+        "u_view": webgl_uniform(prog, "u_view"),
+        "u_proj": webgl_uniform(prog, "u_proj"),
+        "u_eye": webgl_uniform(prog, "u_eye"),
+        "u_light_pos": webgl_uniform(prog, "u_light_pos"),
+        "u_light_color": webgl_uniform(prog, "u_light_color"),
+        "u_color": webgl_uniform(prog, "u_color"),
+        "u_ambient": webgl_uniform(prog, "u_ambient"),
+        "u_shine": webgl_uniform(prog, "u_shine")
+    }
+}
+
+export fn render_upload(r: any, mesh: any) -> any {
+    let pos_buf = webgl_buffer(mesh["positions"])
+    let norm_buf = webgl_buffer(mesh["normals"])
+    let idx_buf = webgl_index_buffer(mesh["indices"])
+    return {"pos": pos_buf, "norm": norm_buf, "idx": idx_buf, "count": mesh["count"]}
+}
+
+export fn render_begin(col: array, eye: array, light_pos: array) -> any {
+    webgl_clear_color(col[0], col[1], col[2], col[3])
+    webgl_clear(GL_COLOR_BUFFER_BIT + GL_DEPTH_BUFFER_BIT)
+    return {"eye": eye, "light_pos": light_pos}
+}
+
+export fn render_draw(r: any, gpu: any, model: array, view: array, proj: array, eye: array, light_pos: array, color: array, shine: float) -> any {
+    webgl_use_program(r["program"])
+    webgl_uniform_matrix4(r["u_model"], model)
+    webgl_uniform_matrix4(r["u_view"], view)
+    webgl_uniform_matrix4(r["u_proj"], proj)
+    webgl_uniform3f(r["u_eye"], eye[0], eye[1], eye[2])
+    webgl_uniform3f(r["u_light_pos"], light_pos[0], light_pos[1], light_pos[2])
+    webgl_uniform3f(r["u_light_color"], 1.0, 0.96, 0.9)
+    webgl_uniform3f(r["u_color"], color[0], color[1], color[2])
+    webgl_uniform1f(r["u_ambient"], 0.16)
+    webgl_uniform1f(r["u_shine"], shine)
+    webgl_bind_attrib(r["a_pos"], gpu["pos"], 3)
+    webgl_bind_attrib(r["a_norm"], gpu["norm"], 3)
+    webgl_bind_index_buffer(gpu["idx"])
+    webgl_draw_elements(GL_TRIANGLES, gpu["count"])
+    return null
+}

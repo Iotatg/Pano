@@ -1,0 +1,37 @@
+// std/webgl.pn — WebGL2 constants for Pano 3D browser programs.
+
+export let GL_POINTS = 0
+export let GL_LINES = 1
+export let GL_LINE_STRIP = 2
+export let GL_LINE_LOOP = 3
+export let GL_TRIANGLES = 4
+export let GL_TRIANGLE_STRIP = 5
+export let GL_TRIANGLE_FAN = 6
+
+export let GL_COLOR_BUFFER_BIT = 16384
+export let GL_DEPTH_BUFFER_BIT = 256
+export let GL_STENCIL_BUFFER_BIT = 1024
+
+export let GL_DEPTH_TEST = 2929
+export let GL_CULL_FACE = 2884
+export let GL_BLEND = 3042
+export let GL_BACK = 1029
+export let GL_FRONT = 1028
+export let GL_FRONT_AND_BACK = 1032
+export let GL_LEQUAL = 515
+export let GL_LESS = 513
+export let GL_GREATER = 516
+
+export let GL_FLOAT = 5126
+export let GL_UNSIGNED_INT = 5125
+export let GL_UNSIGNED_SHORT = 5123
+export let GL_ARRAY_BUFFER = 34962
+export let GL_ELEMENT_ARRAY_BUFFER = 34963
+export let GL_STATIC_DRAW = 35044
+
+export let GL_SRC_ALPHA = 770
+export let GL_ONE_MINUS_SRC_ALPHA = 771
+export let GL_ONE = 1
+
+export let GL_VERTEX_SHADER = 35633
+export let GL_FRAGMENT_SHADER = 35632

@@ -3,6 +3,32 @@
 All notable changes to Pano are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.0] - 2026-12-31
+
+### Added
+- **WebGL2 3D runtime and browser target:** `pano web <file.pn> [-o out.html]`
+  produces a self-contained HTML/WebGL2 app, and `pano emit-js <file.pn>` emits
+  plain ES2020 JavaScript using the embedded browser runtime
+  (`runtime/pano_web.js`, `compiler/web_runtime.pn`).
+- **Pano→JavaScript backend (`compiler/jsgen.pn`):** full AST emitter with
+  runtime bundle and HTML shell generation, UTF-8-safe string escaping, and
+  float-aware division (`fdiv`/`idiv`).
+- **3D standard library:** `std/webgl.pn` (GL constants) and `std/gl3d.pn`
+  (vec3/mat4 math, procedural cube/plane/sphere/torus meshes, Phong shaders,
+  renderer with orbit camera and input).
+- **Showcase and tests:** `examples/webgl_cube.pn` animated scene and
+  `tests/test_webgl.pn` math/mesh/winding checks.
+- **Math builtins across backends:** `tan`, `asin`, `acos`, `atan`, `atan2`,
+  `pow`, `round` in checker, scalar C, full runtime, interpreter, and JS.
+
+### Fixed
+- **Scalar C11 float literals (`compiler/codegen.pn`):** integer-looking float
+  literals now emit with a decimal point, preventing accidental integer division.
+- **Interpreter math builtins (`compiler/vm.pn`):** `sqrt`, trig, `pow`,
+  `floor`, `ceil`, `round`, `exp`, `log` dispatch correctly.
+- **WebGL renderer:** torus triangle winding, torus bounds, and float projection
+  division corrected; Unicode status text preserved in HTML output.
+
 ## [1.4.0] - 2026-12-31
 
 ### Changed

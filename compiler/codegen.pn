@@ -112,7 +112,13 @@ fn emit_print(state: any, args: any) -> string {
 fn emit_expr(state: any, e: any) -> string {
     let k = e["k"]
     if k == "Int" { return str(e["v"]) + "LL" }
-    if k == "Float" { return str(e["v"]) }
+    if k == "Float" {
+        var fs = str(e["v"])
+        if index_of(fs, ".") < 0 and index_of(fs, "e") < 0 and index_of(fs, "E") < 0 {
+            fs = fs + ".0"
+        }
+        return fs
+    }
     if k == "Bool" {
         if e["v"] { return "1" }
         return "0"

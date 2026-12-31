@@ -295,6 +295,13 @@ fn emit_full_expr(state: any, e: any) -> string {
             if name == "ceil" { return "pn_ceil(" + ac[0] + ")" }
             if name == "exp" { return "pn_exp(" + ac[0] + ")" }
             if name == "log" { return "pn_log(" + ac[0] + ")" }
+            if name == "tan" { return "pn_tan(" + ac[0] + ")" }
+            if name == "asin" { return "pn_asin(" + ac[0] + ")" }
+            if name == "acos" { return "pn_acos(" + ac[0] + ")" }
+            if name == "atan" { return "pn_atan(" + ac[0] + ")" }
+            if name == "atan2" { return "pn_atan2(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "pow" { return "pn_pow(" + ac[0] + ", " + ac[1] + ")" }
+            if name == "round" { return "pn_round(" + ac[0] + ")" }
             if name == "tcp_listen" { return "pn_tcp_listen(" + ac[0] + ", " + ac[1] + ")" }
             if name == "tcp_accept" { return "pn_tcp_accept(" + ac[0] + ")" }
             if name == "tcp_connect" { return "pn_tcp_connect(" + ac[0] + ", " + ac[1] + ")" }

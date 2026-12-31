@@ -55,6 +55,13 @@ fn builtin_signatures() -> any {
         "ceil": {"min": 1, "max": 1, "ret": "int"},
         "exp": {"min": 1, "max": 1, "ret": "float"},
         "log": {"min": 1, "max": 1, "ret": "float"},
+        "tan": {"min": 1, "max": 1, "ret": "float"},
+        "asin": {"min": 1, "max": 1, "ret": "float"},
+        "acos": {"min": 1, "max": 1, "ret": "float"},
+        "atan": {"min": 1, "max": 1, "ret": "float"},
+        "atan2": {"min": 2, "max": 2, "ret": "float"},
+        "pow": {"min": 2, "max": 2, "ret": "float"},
+        "round": {"min": 1, "max": 1, "ret": "int"},
         "tcp_listen": {"min": 2, "max": 2, "ret": "int"},
         "tcp_accept": {"min": 1, "max": 1, "ret": "int"},
         "tcp_connect": {"min": 2, "max": 2, "ret": "int"},
@@ -85,6 +92,47 @@ fn builtin_signatures() -> any {
         "process_run": {"min": 1, "max": 1, "ret": "dict"},
         "args": {"min": 0, "max": 0, "ret": "array"},
         "now": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_init": {"min": 3, "max": 3, "ret": "bool"},
+        "webgl_viewport": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_canvas_width": {"min": 0, "max": 0, "ret": "int"},
+        "webgl_canvas_height": {"min": 0, "max": 0, "ret": "int"},
+        "webgl_clear_color": {"min": 4, "max": 4, "ret": "null"},
+        "webgl_clear": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_enable": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_disable": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_depth_func": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_cull_face": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_viewport_auto": {"min": 0, "max": 0, "ret": "null"},
+        "webgl_shader": {"min": 2, "max": 2, "ret": "int"},
+        "webgl_program": {"min": 2, "max": 2, "ret": "int"},
+        "webgl_use_program": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_uniform": {"min": 2, "max": 2, "ret": "int"},
+        "webgl_attrib": {"min": 2, "max": 2, "ret": "int"},
+        "webgl_uniform1i": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_uniform1f": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_uniform2f": {"min": 3, "max": 3, "ret": "null"},
+        "webgl_uniform3f": {"min": 4, "max": 4, "ret": "null"},
+        "webgl_uniform4f": {"min": 5, "max": 5, "ret": "null"},
+        "webgl_uniform_matrix4": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_buffer": {"min": 1, "max": 1, "ret": "int"},
+        "webgl_index_buffer": {"min": 1, "max": 1, "ret": "int"},
+        "webgl_bind_attrib": {"min": 3, "max": 3, "ret": "null"},
+        "webgl_bind_index_buffer": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_draw_arrays": {"min": 3, "max": 3, "ret": "null"},
+        "webgl_draw_elements": {"min": 2, "max": 2, "ret": "null"},
+        "webgl_animate": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_key_down": {"min": 1, "max": 1, "ret": "bool"},
+        "webgl_mouse_down": {"min": 0, "max": 0, "ret": "bool"},
+        "webgl_mouse_x": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_mouse_y": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_mouse_dx": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_mouse_dy": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_wheel": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_elapsed": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_fps": {"min": 0, "max": 0, "ret": "float"},
+        "webgl_fullscreen": {"min": 0, "max": 0, "ret": "null"},
+        "webgl_set_title": {"min": 1, "max": 1, "ret": "null"},
+        "webgl_log": {"min": 1, "max": 1, "ret": "null"},
         "exit": {"min": 0, "max": 1, "ret": "null"},
     }
 }
@@ -432,6 +480,9 @@ fn check_expr(c: any, e: any) -> string {
         let op = e["op"]
         if (op == "/" or op == "div" or op == "%") and e["r"]["k"] == "Int" and e["r"]["v"] == 0 {
             report_error(c["ctx"], "E309", "division by zero", e["r"]["line"], e["r"]["col"], "divisor cannot be constant 0")
+        }
+        if (op == "/" or op == "div") and (lt == "float" or rt == "float") {
+            e["div_float"] = true
         }
         if op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or" {
             return "bool"

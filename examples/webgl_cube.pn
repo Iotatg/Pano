@@ -1,0 +1,97 @@
+// examples/webgl_cube.pn — Pano 3D showcase: lit spinning cube, torus, orbiting
+// spheres and floor, with orbit camera controls (drag / WASD / arrows / wheel).
+// Build: ./bin/pano web examples/webgl_cube.pn -o /tmp/webgl_cube.html
+
+import {
+    v3, m4_mul, m4_translate, m4_scale, m4_rotate_x, m4_rotate_y, m4_rotate_z,
+    m4_perspective, m4_look_at, camera_orbit,
+    mesh_cube, mesh_plane, mesh_sphere, mesh_torus,
+    render_init, render_upload, render_begin, render_draw
+} from "../std/gl3d"
+
+var g_r = render_init("Pano 3D — Neon Orbit", 960, 600)
+var g_cube = null
+var g_torus = null
+var g_sphere = null
+var g_orb1 = null
+var g_orb2 = null
+var g_plane = null
+var g_yaw = 0.78
+var g_pitch = 0.34
+var g_dist = 10.4
+
+if g_r["ok"] {
+    g_cube = render_upload(g_r, mesh_cube())
+    g_torus = render_upload(g_r, mesh_torus(1.0, 0.34, 48, 20))
+    g_sphere = render_upload(g_r, mesh_sphere(0.42, 28, 18))
+    g_orb1 = render_upload(g_r, mesh_sphere(0.22, 20, 14))
+    g_orb2 = render_upload(g_r, mesh_sphere(0.16, 18, 12))
+    g_plane = render_upload(g_r, mesh_plane(1.0))
+    webgl_animate("frame")
+} else {
+    webgl_log("WebGL2 is unavailable in this browser.")
+}
+
+fn frame(t: float, dt: float) {
+    if not g_r["ok"] { return null }
+    let sx = webgl_canvas_width()
+    let sy = webgl_canvas_height()
+    if sx <= 0 or sy <= 0 { return null }
+
+    if webgl_mouse_down() {
+        g_yaw = g_yaw - webgl_mouse_dx() * 0.006
+        g_pitch = g_pitch - webgl_mouse_dy() * 0.006
+        if g_pitch < -1.35 { g_pitch = -1.35 }
+        if g_pitch > 1.35 { g_pitch = 1.35 }
+    }
+    let wheel = webgl_wheel()
+    if wheel != 0.0 {
+        g_dist = g_dist + wheel * 0.012
+        if g_dist < 4.0 { g_dist = 4.0 }
+        if g_dist > 22.0 { g_dist = 22.0 }
+    }
+    var turn = 0.0
+    if webgl_key_down("a") or webgl_key_down("arrowleft") { turn = turn - 1.8 }
+    if webgl_key_down("d") or webgl_key_down("arrowright") { turn = turn + 1.8 }
+    g_yaw = g_yaw + turn * dt
+    var lift = 0.0
+    if webgl_key_down("w") or webgl_key_down("arrowup") { lift = lift + 1.2 }
+    if webgl_key_down("s") or webgl_key_down("arrowdown") { lift = lift - 1.2 }
+    g_pitch = g_pitch + lift * dt
+    if g_pitch < -1.35 { g_pitch = -1.35 }
+    if g_pitch > 1.35 { g_pitch = 1.35 }
+
+    let eye = camera_orbit(v3(0.0, 0.1, 0.0), g_yaw, g_pitch, g_dist)
+    let view = m4_look_at(eye, v3(0.0, 0.1, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = m4_perspective(1.05, float(sx) / float(sy), 0.1, 120.0)
+    let light_pos = v3(4.6 * cos(t * 0.55), 6.2, 4.6 * sin(t * 0.55))
+    let _bg = render_begin([0.035, 0.045, 0.068, 1.0], eye, light_pos)
+
+    // floor
+    let floor_m = m4_mul(m4_translate(0.0, -1.85, 0.0), m4_scale(16.0, 1.0, 16.0))
+    let _f = render_draw(g_r, g_plane, floor_m, view, proj, eye, light_pos, [0.07, 0.11, 0.16], 24.0)
+
+    // hero cube
+    let cube_m = m4_mul(m4_rotate_y(t * 0.7), m4_mul(m4_rotate_x(t * 0.38), m4_scale(1.14, 1.14, 1.14)))
+    let _c = render_draw(g_r, g_cube, cube_m, view, proj, eye, light_pos, [0.16, 0.62, 0.95], 48.0)
+
+    // tilted torus on the left
+    let torus_m = m4_mul(m4_translate(-3.45, 0.2 + 0.18 * sin(t * 1.1), 0.25), m4_mul(m4_rotate_y(-t * 0.45), m4_mul(m4_rotate_x(1.05), m4_rotate_z(t * 0.3))))
+    let _t = render_draw(g_r, g_torus, torus_m, view, proj, eye, light_pos, [0.96, 0.38, 0.58], 36.0)
+
+    // center sphere bobbing on the right
+    let sphere_m = m4_mul(m4_translate(2.75, 0.55 * sin(t * 1.3), 0.4 + 0.25 * cos(t * 0.8)), m4_scale(0.95, 0.95, 0.95))
+    let _s = render_draw(g_r, g_sphere, sphere_m, view, proj, eye, light_pos, [0.98, 0.72, 0.24], 64.0)
+
+    // two orbiting satellites
+    let a1 = t * 1.15
+    let orb1_m = m4_mul(m4_translate(2.75 + 1.35 * cos(a1), 0.55 * sin(t * 1.3) + 0.75 * sin(a1 * 1.6), 0.4 + 1.35 * sin(a1)), m4_scale(1.0, 1.0, 1.0))
+    let _o1 = render_draw(g_r, g_orb1, orb1_m, view, proj, eye, light_pos, [0.35, 0.95, 0.72], 40.0)
+    let a2 = -t * 0.85 + 1.8
+    let orb2_m = m4_mul(m4_translate(2.75 + 1.75 * cos(a2), 0.55 * sin(t * 1.3) - 0.5 * sin(a2), 0.4 + 1.75 * sin(a2)), m4_scale(1.0, 1.0, 1.0))
+    let _o2 = render_draw(g_r, g_orb2, orb2_m, view, proj, eye, light_pos, [0.78, 0.55, 1.0], 40.0)
+
+    let fps = float(round(webgl_fps() * 10.0)) / 10.0
+    webgl_log("Pano 3D · drag to orbit · WASD/arrows · wheel zoom · " + str(fps) + " fps")
+    return null
+}

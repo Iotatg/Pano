@@ -1,6 +1,6 @@
 # Pano Standard Library Reference
 
-Pano ships **119** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
+Pano ships **121** pure-Pano (`.pn`) standard library modules under [`std/`](../std).
 Every module and exported symbol uses plain English names.
 
 > **Honesty note:** Some modules implement real OS/POSIX primitives via the
@@ -8,6 +8,18 @@ Every module and exported symbol uses plain English names.
 > `std/fs.pn`, `std/net.pn`, `std/process.pn`, and `std/env.pn`). Others are
 > deterministic single-threaded userspace models (`std/os.pn`, `std/concurrency.pn`,
 > `std/sync.pn`), which is noted inline below.
+
+---
+
+## WebGL and 3D (2 modules)
+
+| Module | Purpose | Key Exports |
+|---|---|---|
+| [`std/webgl.pn`](../std/webgl.pn) | Raw WebGL2 constants and helper wrappers over browser `webgl_*` builtins | `GL_TRIANGLES`, `GL_DEPTH_TEST`, `GL_VERTEX_SHADER`, `GL_FRAGMENT_SHADER`, `GL_COLOR_BUFFER_BIT` |
+| [`std/gl3d.pn`](../std/gl3d.pn) | Pure-Pano 3D math, procedural meshes, Phong shaders, and renderer | `v3`, `v3_add`, `v3_norm`, `m4_perspective`, `m4_look_at`, `mesh_cube`, `mesh_sphere`, `mesh_torus`, `render_init`, `render_draw` |
+
+Build a browser bundle with `pano web <file.pn> -o out.html` (WebGL2 runtime)
+or emit plain ES2020 JavaScript with `pano emit-js <file.pn> -o out.js`.
 
 ---
 

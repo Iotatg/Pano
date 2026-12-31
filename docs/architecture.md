@@ -138,3 +138,19 @@ by **median**:
   guarantees.
 - Run `make bench` on your own hardware to observe current numbers rather than
   relying on static figures.
+
+
+## JavaScript and WebGL2 backend
+
+`compiler/jsgen.pn` translates checked Pano ASTs to ES2020 JavaScript:
+`emit_js_bundle` prepends the browser/runtime prelude from
+`runtime/pano_web.js` (embedded into `compiler/web_runtime.pn` by
+`tools/embed_web_runtime.js`), while `emit_web_bundle` wraps it in a
+self-contained HTML page with a WebGL2 canvas and HUD. The checker annotates
+statically float divisions with `div_float` so the JS backend emits
+`__pano.fdiv` instead of integer floor division.
+
+`std/webgl.pn` exposes GL constants and `std/gl3d.pn` provides pure-Pano vec3,
+mat4, procedural meshes (cube, plane, sphere, torus), Phong shaders, and a
+renderer. Browser input and animation are bridged through the runtime's
+`webgl_animate` requestAnimationFrame loop.

@@ -133,8 +133,11 @@ else
     fail "pano doc std/math.pn"
 fi
 
-if "$PANO" syntax | grep -q "div" && "$PANO" doctor | grep -q "Stage-2" \
-    && "$PANO" explain "$ROOT/examples/hello.pn" | grep -q "Fn greet" \
+syntax_txt="$("$PANO" syntax 2>&1 || true)"
+doctor_txt="$("$PANO" doctor 2>&1 || true)"
+explain_txt="$("$PANO" explain "$ROOT/examples/hello.pn" 2>&1 || true)"
+if echo "$syntax_txt" | grep -q "div" && echo "$doctor_txt" | grep -q "Stage-2" \
+    && echo "$explain_txt" | grep -q "Fn greet" \
     && "$PANO" verify "$ROOT/examples/hello.pn" >/dev/null 2>&1; then
     pass "pano syntax / doctor / explain / verify"
 else
@@ -228,7 +231,7 @@ rm -f "$bad_test"
 
 # 6. Native Stage-2 compiled pure-Pano test suites & demos (ZERO Python, ZERO legacy bootstrap!)
 if command -v gcc >/dev/null 2>&1; then
-    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn"; do
+    for suite in "tests/test_compiler.pn" "tests/test_all.pn" "tests/test_runtime.pn" "tests/test_std_extended.pn" "tests/test_rust_parity.pn" "tests/test_production_sprint.pn" "tests/test_sprint2.pn" "tests/test_sprint3.pn" "tests/test_sprint4.pn" "tests/test_v110.pn" "tests/test_v120.pn" "tests/test_v130.pn" "tests/test_webgl.pn"; do
         sc="/tmp/pano_s2_suite.c"
         sb="/tmp/pano_s2_suite"
         if "$PANO" emit-full "$ROOT/$suite" -o "$sc" && gcc -O0 -pipe "$sc" -lm -o "$sb"; then
@@ -348,6 +351,72 @@ if command -v gcc >/dev/null 2>&1; then
     done
     rm -f "$sc" "$sb"
 fi
+
+# 6b. WebGL / JavaScript backend checks
+web_html="/tmp/pano_t_webgl.html"
+js_out="/tmp/pano_t_webgl.js"
+if "$PANO" web "$ROOT/examples/webgl_cube.pn" -o "$web_html" >/tmp/pano_t_web.log 2>&1 \
+    && grep -q 'pano-canvas' "$web_html" \
+    && grep -q 'getContext("webgl2"' "$web_html" \
+    && grep -q 'function pf_frame' "$web_html"; then
+    pass "pano web emits self-contained WebGL2 HTML"
+else
+    fail "pano web emits self-contained WebGL2 HTML" "$(cat /tmp/pano_t_web.log 2>/dev/null)"
+fi
+if "$PANO" emit-js "$ROOT/examples/webgl_cube.pn" -o "$js_out" >/tmp/pano_t_js.log 2>&1 \
+    && grep -q 'function pf_frame' "$js_out"; then
+    if command -v node >/dev/null 2>&1; then
+        if node --check "$js_out" >/dev/null 2>&1; then
+            pass "pano emit-js output passes node --check"
+        else
+            fail "pano emit-js output passes node --check"
+        fi
+    else
+        pass "pano emit-js output generated (node unavailable, syntax check skipped)"
+    fi
+else
+    fail "pano emit-js output generated" "$(cat /tmp/pano_t_js.log 2>/dev/null)"
+fi
+if command -v node >/dev/null 2>&1; then
+    fast_pn="$(mktemp /tmp/pano_t_fast_XXXXXX.pn)"
+    fast_js="/tmp/pano_t_fast.js"
+    cat >"$fast_pn" <<'EOF'
+print(1.0 / 2.0)
+print(7.0 / 2.0)
+print(7 div 2)
+print(7 / 2)
+print(-7 div 2)
+print((1.0) / 4.0)
+EOF
+    if "$PANO" run "$fast_pn" >/tmp/pano_t_fast_native.out 2>&1 \
+        && "$PANO" emit-js "$fast_pn" -o "$fast_js" >/dev/null 2>&1 \
+        && node "$fast_js" >/tmp/pano_t_fast_node.out 2>&1 \
+        && diff -u /tmp/pano_t_fast_native.out /tmp/pano_t_fast_node.out >/dev/null; then
+        pass "JS backend parity on scalar arithmetic and float division"
+    else
+        fail "JS backend parity on scalar arithmetic and float division" "$(diff -u /tmp/pano_t_fast_native.out /tmp/pano_t_fast_node.out 2>&1 || true)"
+    fi
+    rm -f "$fast_pn" "$fast_js" /tmp/pano_t_fast_native.out /tmp/pano_t_fast_node.out
+fi
+chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+if [ -n "$chrome_bin" ] && [ -s "$web_html" ]; then
+    web_probe="/tmp/pano_t_webgl_probe.html"
+    sed 's#</body>#<script>try{pf_frame(0.5,0.016);document.body.dataset.panoProbe="ok"}catch(e){document.getElementById("pano-error").textContent=String(e)}</script></body>#' "$web_html" > "$web_probe"
+    if timeout 45 "$chrome_bin" --headless=new --no-sandbox --disable-dev-shm-usage \
+        --enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist \
+        --virtual-time-budget=3000 --dump-dom "file://$web_probe" >/tmp/pano_t_webgl_dom.html 2>/tmp/pano_t_webgl_chrome.log \
+        && grep -q 'data-pano-gl="ok"' /tmp/pano_t_webgl_dom.html \
+        && grep -q 'data-pano-probe="ok"' /tmp/pano_t_webgl_dom.html \
+        && grep -q 'drag to orbit' /tmp/pano_t_webgl_dom.html; then
+        pass "headless Chrome WebGL2 renders and runs frame"
+    else
+        fail "headless Chrome WebGL2 renders and runs frame" "$(cat /tmp/pano_t_webgl_chrome.log 2>/dev/null | tail -5)"
+    fi
+    rm -f "$web_probe" /tmp/pano_t_webgl_dom.html /tmp/pano_t_webgl_chrome.log
+else
+    echo "SKIP  headless Chrome WebGL2 check (chrome unavailable)"
+fi
+rm -f "$web_html" "$js_out" /tmp/pano_t_web.log /tmp/pano_t_js.log
 
 # 7. Zero Python files audit
 py_count="$(find "$ROOT" -not -path '*/.git/*' -name '*.py' | wc -l)"

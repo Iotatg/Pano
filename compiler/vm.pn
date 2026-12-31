@@ -195,6 +195,20 @@ fn eval_expr(rt: any, e: any) -> any {
             if name == "float" { return float(vals[0]) }
             if name == "abs" { return abs(vals[0]) }
             if name == "type_of" { return type_of(vals[0]) }
+            if name == "sqrt" { return sqrt(vals[0]) }
+            if name == "sin" { return sin(vals[0]) }
+            if name == "cos" { return cos(vals[0]) }
+            if name == "tan" { return tan(vals[0]) }
+            if name == "asin" { return asin(vals[0]) }
+            if name == "acos" { return acos(vals[0]) }
+            if name == "atan" { return atan(vals[0]) }
+            if name == "atan2" { return atan2(vals[0], vals[1]) }
+            if name == "pow" { return pow(vals[0], vals[1]) }
+            if name == "floor" { return floor(vals[0]) }
+            if name == "ceil" { return ceil(vals[0]) }
+            if name == "round" { return round(vals[0]) }
+            if name == "exp" { return exp(vals[0]) }
+            if name == "log" { return log(vals[0]) }
             if name == "range" {
                 if len(vals) == 1 { return range(vals[0]) }
                 if len(vals) == 2 { return range(vals[0], vals[1]) }
